@@ -30,6 +30,11 @@ namespace ZNFramework
 		ZNScene* GetScene() const override;
 
 	private:
+		// Initialize() steps, in order
+		void CreateCoreResources(ZNGraphicsDevice* inDevice);
+		void RegisterWindowEvents(ZNWindow* inWindow);
+		void InitializeImGui(ZNWindow* inWindow);
+
 		// window
 		class ZNTimer* timer;
 
@@ -39,10 +44,7 @@ namespace ZNFramework
 		class ZNSwapChain* swapChain = nullptr;
 		class ZNRootSignature* rootSignature = nullptr;
 		class ZNTableDescriptorHeap* tableDescriptorHeap = nullptr;
-		class ZNShader* gbufferShader = nullptr;
-		class ZNShader* gbufferInstancedShader = nullptr;
 		class ZNShader* shadowDepthShader = nullptr;
-		class ZNShader* shadowDepthInstancedShader = nullptr;
 		class ZNConstantBuffer* constantBuffer = nullptr;
 		class ZNDepthStencilBuffer* depthStencilBuffer = nullptr;
 

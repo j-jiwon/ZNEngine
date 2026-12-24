@@ -128,6 +128,7 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\BloomChain.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DirectionalLight.h" />
@@ -216,6 +217,7 @@
     <ClInclude Include="ZNFramework\UI\ZNImGuiLayer.h" />
     <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h" />
     <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.h" />
+    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ZNFramework\Application\Platform\ApplicationPlatform.h" />
@@ -228,6 +230,7 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\BloomChain.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DirectionalLight.cpp" />
@@ -262,6 +265,7 @@
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_tables.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_widgets.cpp" />
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp" />
+    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp" />
     <ClCompile Include="ZNFramework\Window\Platform\Win32\Window.cpp" />
     <ClCompile Include="ZNFramework\ZNCamera.cpp" />
     <ClCompile Include="ZNFramework\ZNColor.cpp" />
