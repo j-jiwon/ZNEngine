@@ -76,8 +76,5 @@
     <ClInclude Include="Framework\TestGameScene.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Framework\Math\Helper.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
   </ItemGroup>
 </Project>

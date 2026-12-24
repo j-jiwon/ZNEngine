@@ -7,7 +7,7 @@ namespace ZNFramework
 	{
 	public:
 		ZNTableDescriptorHeap() = default;
-		~ZNTableDescriptorHeap() = default;
+		virtual ~ZNTableDescriptorHeap() = default;
 
 		virtual void Init(uint32 inCount) = 0;
 	};

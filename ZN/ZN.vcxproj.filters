@@ -87,7 +87,6 @@
     <ClInclude Include="ZNFramework.h" />
     <ClInclude Include="ZNFramework\ZNCamera.h" />
     <ClInclude Include="ZNFramework\ZNColor.h" />
-    <ClInclude Include="ZNFramework\ZNGeometry.h" />
     <ClInclude Include="ZNFramework\ZNTimer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ZNUtils.h" />
     <ClInclude Include="ZNInclude.h" />

@@ -8,7 +8,7 @@ namespace ZNFramework
 	public:
 		enum { FRAME_BUFFER_COUNT = 2 };
 		ZNSwapChain() = default;
-		~ZNSwapChain() = default;
+		virtual ~ZNSwapChain() = default;
 
 		virtual uint32_t Width() = 0;
 		virtual uint32_t Height() = 0;

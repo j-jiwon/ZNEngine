@@ -39,7 +39,6 @@ namespace ZNFramework
 		class ZNSwapChain* swapChain = nullptr;
 		class ZNRootSignature* rootSignature = nullptr;
 		class ZNTableDescriptorHeap* tableDescriptorHeap = nullptr;
-		class ZNShader* defaultShader = nullptr;
 		class ZNShader* gbufferShader = nullptr;
 		class ZNShader* gbufferInstancedShader = nullptr;
 		class ZNShader* shadowDepthShader = nullptr;

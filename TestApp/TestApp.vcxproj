@@ -137,7 +137,6 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Framework\Math\Helper.h" />
     <ClInclude Include="Framework\CCTVScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />

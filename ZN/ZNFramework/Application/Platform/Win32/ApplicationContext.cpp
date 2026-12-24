@@ -98,8 +98,6 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
     rootSignature = ZNFramework::Platform::CreateRootSignature();
     GraphicsContext::GetInstance().SetRootSignature(rootSignature);
 
-    defaultShader = ZNFramework::Platform::CreateShader();
-
     constantBuffer = ZNFramework::Platform::CreateConstantBuffer();
     GraphicsContext::GetInstance().SetConstantBuffer(constantBuffer);
     
@@ -137,12 +135,6 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
     inWindow->AddEventHandler(handler, HandlerResizeEvent, HandlerMouseEvent, HandlerKeyboardEvent);
 
     OnResize(inWindow->Width(), inWindow->Height());
-
-    // Load default shader
-    {
-        std::filesystem::path shaderPath = GetResourcePath() / L"Shaders" / L"default.hlsli";
-        defaultShader->Load(shaderPath);
-    }
 
     // Load shadow depth shader for shadow pass
     {

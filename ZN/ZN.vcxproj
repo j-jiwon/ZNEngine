@@ -196,7 +196,6 @@
     <ClInclude Include="ZNFramework\ZNInputDef.h" />
     <ClInclude Include="ZNFramework\ZNCamera.h" />
     <ClInclude Include="ZNFramework\ZNColor.h" />
-    <ClInclude Include="ZNFramework\ZNGeometry.h" />
     <ClInclude Include="ZNFramework\ZNTimer.h" />
     <ClInclude Include="ZNFramework\ZNLog.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ZNUtils.h" />

@@ -14,6 +14,8 @@ namespace ZNFramework
 	class ZNWindow
 	{
 	public:
+		virtual ~ZNWindow() = default;
+
 		virtual void Create(uint32 inWidth, uint32 inHeight) = 0;
 		virtual void Destroy() = 0;
 		virtual void Show() = 0;

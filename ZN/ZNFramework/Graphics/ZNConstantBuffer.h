@@ -7,7 +7,7 @@ namespace ZNFramework
 	{
 	public:
 		ZNConstantBuffer() = default;
-		~ZNConstantBuffer() = default;
+		virtual ~ZNConstantBuffer() = default;
 
 		virtual void Init(uint32 inSize, uint32 inCount) = 0;
 	};

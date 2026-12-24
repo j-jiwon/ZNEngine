@@ -9,7 +9,7 @@ namespace ZNFramework
 	{
 	public:
 		ZNApplication();
-		~ZNApplication();
+		virtual ~ZNApplication();
 		int Run();		// process message
 
 		virtual void OnInitialize() = 0;

@@ -6,7 +6,7 @@ namespace ZNFramework
 	{
 	public:
 		ZNDepthStencilBuffer() = default;
-		~ZNDepthStencilBuffer() = default;
+		virtual ~ZNDepthStencilBuffer() = default;
 
 		virtual void Init() = 0;
 	};
