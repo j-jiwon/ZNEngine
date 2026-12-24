@@ -1,0 +1,24 @@
+#include "World.h"
+
+using namespace ZNSim;
+
+World::World(const WorldDesc& desc)
+	: environment(desc.environment)
+{
+	objects.reserve(desc.objects.size());
+	for (const ObjectDesc& d : desc.objects)
+		objects.push_back({ d.name, d.shape, d.moves, d.pose, d.pose, d.velocity, d.look });
+}
+
+const Object* World::Find(const std::string& name) const
+{
+	for (const Object& object : objects)
+		if (object.name == name)
+			return &object;
+	return nullptr;
+}
+
+Object* World::Find(const std::string& name)
+{
+	return const_cast<Object*>(static_cast<const World*>(this)->Find(name));
+}

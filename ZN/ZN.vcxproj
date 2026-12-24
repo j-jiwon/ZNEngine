@@ -69,7 +69,7 @@
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
       <AdditionalOptions>/Qpar /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include;$(ProjectDir)ZNFramework;$(ProjectDir);$(ProjectDir)ZNFramework\ThirdParty;$(ProjectDir)ZNFramework\ThirdParty\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include;$(ProjectDir)ZNFramework;$(ProjectDir);$(ProjectDir)ZNFramework\ThirdParty;$(ProjectDir)ZNFramework\ThirdParty\imgui;$(SolutionDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
@@ -100,7 +100,7 @@
       <RuntimeTypeInfo>true</RuntimeTypeInfo>
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
       <AdditionalOptions>/Qpar /utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include;$(ProjectDir)ZNFramework;$(ProjectDir);$(ProjectDir)ZNFramework\ThirdParty;$(ProjectDir)ZNFramework\ThirdParty\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include;$(ProjectDir)ZNFramework;$(ProjectDir);$(ProjectDir)ZNFramework\ThirdParty;$(ProjectDir)ZNFramework\ThirdParty\imgui;$(SolutionDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
@@ -184,6 +184,7 @@
     <ClInclude Include="ZNFramework\Scene\ZNGameObject.h" />
     <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h" />
     <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
+    <ClInclude Include="ZNFramework\Scene\WorldView.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.h" />
@@ -210,6 +211,7 @@
     <ClInclude Include="ZNFramework\Math\ZNMatrix2.h" />
     <ClInclude Include="ZNFramework\Math\ZNMatrix3.h" />
     <ClInclude Include="ZNFramework\Math\ZNMatrix4.h" />
+    <ClInclude Include="ZNFramework\Math\ZNQuaternion.h" />
     <ClInclude Include="ZNFramework\Math\ZNVector2.h" />
     <ClInclude Include="ZNFramework\Math\ZNVector3.h" />
     <ClInclude Include="ZNFramework\Math\ZNVector4.h" />
@@ -258,6 +260,7 @@
     <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNScene.cpp" />
+    <ClCompile Include="ZNFramework\Scene\WorldView.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.cpp" />
@@ -271,20 +274,15 @@
     <ClCompile Include="ZNFramework\ZNColor.cpp" />
     <ClCompile Include="ZNFramework\ZNTimer.cpp" />
     <ClCompile Include="ZNFramework\ZNLog.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNLinearTransform2.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNLinearTransform3.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNMatrix2.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNMatrix3.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNVector2.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNVector3.cpp" />
-    <ClCompile Include="ZNFramework\Math\ZNVector4.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="claude.md" />
     <None Include="ZNFramework\Scene\ZNGameObject.h.bak" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ZNSim\ZNSim.vcxproj">
+      <Project>{3b0c6b0e-6d0b-4e39-9a53-0c5c0b1e7a11}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -1,0 +1,48 @@
+#pragma once
+#include "ZNObjectHandle.h"
+#include "ZNSim/World.h"
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace ZNSim { class Simulation; }
+
+namespace ZNFramework
+{
+	class ZNScene;
+	class ZNMesh;
+	class ZNMaterial;
+
+	// Shows a simulated world in a scene: one game object per world object. Copies one way only,
+	// world -> scene. Moving a scene object by hand does nothing to the world.
+	class WorldView
+	{
+	public:
+		explicit WorldView(ZNScene& scene);
+		~WorldView();
+		WorldView(const WorldView&) = delete;
+		WorldView& operator=(const WorldView&) = delete;
+
+		// Which material an ObjectDesc::look name means. The caller keeps ownership.
+		void SetLook(const std::string& look, ZNMaterial* material);
+
+		// Creates the scene objects, replacing the ones from an earlier Build(). Objects whose look
+		// was never set are skipped with a warning.
+		void Build(const ZNSim::World& world);
+
+		// Every frame: move the scene objects to where the simulation is now.
+		void Sync(const ZNSim::Simulation& simulation);
+
+	private:
+		ZNMesh* MeshFor(const ZNSim::Object& object, ZNMaterial* material);
+
+		ZNScene& scene;
+		std::unordered_map<std::string, ZNMaterial*> looks;
+		// Unit-sized and shared per (shape, look), so equal-looking objects are drawn instanced.
+		std::map<std::pair<ZNSim::Shape::Type, std::string>, std::unique_ptr<ZNMesh>> meshes;
+		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
+	};
+}

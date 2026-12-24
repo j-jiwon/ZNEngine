@@ -59,7 +59,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include\;$(SolutionDir)ZN;$(SolutionDir)ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;$(SolutionDir)ZN\ZNFramework\ThirdParty\imgui;$(SolutionDir)ZN\ZNFramework;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include\;$(SolutionDir)ZN;$(SolutionDir)ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;$(SolutionDir)ZN\ZNFramework\ThirdParty\imgui;$(SolutionDir)ZN\ZNFramework;$(SolutionDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -92,7 +92,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include\;$(SolutionDir)ZN;$(SolutionDir)\ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;$(SolutionDir)ZN\ZNFramework\ThirdParty\imgui;$(SolutionDir)ZN\ZNFramework;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Library\Include\;$(SolutionDir)ZN;$(SolutionDir)\ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;$(SolutionDir)ZN\ZNFramework\ThirdParty\imgui;$(SolutionDir)ZN\ZNFramework;$(SolutionDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -121,6 +121,7 @@
   <ItemGroup>
     <ClCompile Include="App.cpp" />
     <ClCompile Include="Framework\CCTVScene.cpp" />
+    <ClCompile Include="Framework\FallingBallScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
     <ClCompile Include="Framework\SceneModels.cpp" />
@@ -136,9 +137,13 @@
     <ProjectReference Include="..\ZN\ZN.vcxproj">
       <Project>{55b268e0-3aaa-4f8c-a526-2a7c9f81cc35}</Project>
     </ProjectReference>
+    <ProjectReference Include="..\ZNSim\ZNSim.vcxproj">
+      <Project>{3b0c6b0e-6d0b-4e39-9a53-0c5c0b1e7a11}</Project>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Framework\CCTVScene.h" />
+    <ClInclude Include="Framework\FallingBallScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />
     <ClInclude Include="Framework\SceneManager.h" />

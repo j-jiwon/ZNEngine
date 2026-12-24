@@ -33,7 +33,7 @@ if (-not (Test-Path $dll)) { throw "Required runtime DLL not found at $dll" }
 Copy-Item $dll $stage
 
 # Runtime assets. Shaders are compiled at load time, so they must ship.
-foreach ($d in @("Shaders", "Models", "Textures")) {
+foreach ($d in @("Shaders", "Models", "Textures", "Worlds")) {
     $src = Join-Path $root "Resources\$d"
     if (-not (Test-Path $src)) { throw "Missing Resources\$d" }
     Copy-Item $src (Join-Path $stage "Resources\$d") -Recurse

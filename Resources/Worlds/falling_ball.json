@@ -1,0 +1,14 @@
+{
+  "gravity": [0, -9.81, 0],
+  "objects": [
+    { "name": "ball", "shape": { "sphere": 0.25 }, "moves": true, "position": [0, 10, 0], "look": "ball" },
+
+    { "name": "pole", "shape": { "box": [0.08, 10, 0.08] }, "position": [1, 5, 0], "look": "pole" },
+    { "name": "mark_0m", "shape": { "box": [0.6, 0.04, 0.12] }, "position": [1, 0, 0], "look": "mark" },
+    { "name": "mark_2m", "shape": { "box": [0.4, 0.04, 0.12] }, "position": [1, 2, 0], "look": "mark" },
+    { "name": "mark_4m", "shape": { "box": [0.4, 0.04, 0.12] }, "position": [1, 4, 0], "look": "mark" },
+    { "name": "mark_6m", "shape": { "box": [0.4, 0.04, 0.12] }, "position": [1, 6, 0], "look": "mark" },
+    { "name": "mark_8m", "shape": { "box": [0.4, 0.04, 0.12] }, "position": [1, 8, 0], "look": "mark" },
+    { "name": "mark_10m", "shape": { "box": [0.6, 0.04, 0.12] }, "position": [1, 10, 0], "look": "mark" }
+  ]
+}

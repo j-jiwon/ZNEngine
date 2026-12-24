@@ -7,6 +7,10 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ZN", "ZN\ZN.vcxproj", "{55B
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "TestApp", "TestApp\TestApp.vcxproj", "{7C58CAD8-F92F-47F2-AA17-71F942656414}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ZNSim", "ZNSim\ZNSim.vcxproj", "{3B0C6B0E-6D0B-4E39-9A53-0C5C0B1E7A11}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ZNSimTests", "ZNSimTests\ZNSimTests.vcxproj", "{B7E1D5B2-2F0D-4B0E-8E0B-5A7E4C1F9D22}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{E25EBFF4-8018-43BA-BA08-B3E2B56B4691}"
 	ProjectSection(SolutionItems) = preProject
 		.editorconfig = .editorconfig
@@ -32,6 +36,14 @@ Global
 		{7C58CAD8-F92F-47F2-AA17-71F942656414}.Debug|x64.Build.0 = Debug|x64
 		{7C58CAD8-F92F-47F2-AA17-71F942656414}.Release|x64.ActiveCfg = Release|x64
 		{7C58CAD8-F92F-47F2-AA17-71F942656414}.Release|x64.Build.0 = Release|x64
+		{3B0C6B0E-6D0B-4E39-9A53-0C5C0B1E7A11}.Debug|x64.ActiveCfg = Debug|x64
+		{3B0C6B0E-6D0B-4E39-9A53-0C5C0B1E7A11}.Debug|x64.Build.0 = Debug|x64
+		{3B0C6B0E-6D0B-4E39-9A53-0C5C0B1E7A11}.Release|x64.ActiveCfg = Release|x64
+		{3B0C6B0E-6D0B-4E39-9A53-0C5C0B1E7A11}.Release|x64.Build.0 = Release|x64
+		{B7E1D5B2-2F0D-4B0E-8E0B-5A7E4C1F9D22}.Debug|x64.ActiveCfg = Debug|x64
+		{B7E1D5B2-2F0D-4B0E-8E0B-5A7E4C1F9D22}.Debug|x64.Build.0 = Debug|x64
+		{B7E1D5B2-2F0D-4B0E-8E0B-5A7E4C1F9D22}.Release|x64.ActiveCfg = Release|x64
+		{B7E1D5B2-2F0D-4B0E-8E0B-5A7E4C1F9D22}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
