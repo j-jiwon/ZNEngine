@@ -156,7 +156,9 @@ namespace ZNFramework
 				const float side = ring.normalY == 0.0f ? 1.0f : 0.0f;
 				const ZNVector3 pos(ring.radius * cosf(theta), ring.y, ring.radius * sinf(theta));
 				const ZNVector3 normal(side * cosf(theta), ring.normalY, side * sinf(theta));
-				const ZNVector2 uv(static_cast<float>(j) / slices, 0.5f - 0.5f * ring.y / halfHeight);
+				// Around the side; the ends show the whole texture from above.
+				const ZNVector2 uv = side > 0.0f ? ZNVector2(static_cast<float>(j) / slices, 0.5f - 0.5f * ring.y / halfHeight)
+					: ZNVector2(0.5f + 0.5f * pos.x / radius, 0.5f - 0.5f * pos.z / radius);
 				vertices.push_back(Vertex(pos, ZNVector4(1, 1, 1, 1), uv, normal));
 			}
 

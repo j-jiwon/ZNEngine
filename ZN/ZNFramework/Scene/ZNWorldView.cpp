@@ -3,6 +3,7 @@
 #include "../../ZNFramework.h"
 #include "ZNSim/Simulation.h"
 #include <algorithm>
+#include <cmath>
 
 using namespace ZNFramework;
 
@@ -18,6 +19,18 @@ namespace
 		case ZNSim::Shape::Type::Mesh:     return ZNMeshFactory::CreateFlatShaded(shape.triangles);
 		default:                           return ZNMeshFactory::CreateSphere(1.0f, 32, 32);
 		}
+	}
+
+	constexpr int   kLedLevels = 12;
+	constexpr float kLedOff = 0.12f;       // seconds to go out
+	constexpr float kLedHalfHeight = 0.012f;
+	constexpr float kLedPitch = 0.2f;      // along a wall
+	constexpr size_t kSpillLights = 8;     // as many as the lighting pass takes
+
+	// 1 while on, then down to 0.
+	float Brightness(const TouchGlow& glow, float sinceTouch)
+	{
+		return std::clamp(1.0f - (sinceTouch - glow.seconds) / kLedOff, 0.0f, 1.0f);
 	}
 
 	// For the unit-sized meshes above.
@@ -38,11 +51,26 @@ ZNWorldView::ZNWorldView(ZNScene& scene)
 {
 }
 
-ZNWorldView::~ZNWorldView() = default;
+ZNWorldView::~ZNWorldView()
+{
+	RemoveLights();
+}
+
+void ZNWorldView::RemoveLights()
+{
+	for (const auto& light : lights)
+		scene.RemovePointLight(light.get());
+	lights.clear();
+}
 
 void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
 {
 	looks[look] = material;
+}
+
+void ZNWorldView::SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led)
+{
+	glows[look] = { glow, led };
 }
 
 ZNMesh* ZNWorldView::MeshFor(const ZNSim::Shape& shape, const std::string& look, ZNMaterial* material)
@@ -82,21 +110,116 @@ ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look
 	return shown;
 }
 
+void ZNWorldView::AddLeds(size_t index, const ZNSim::Object& object)
+{
+	const auto found = glows.find(object.look);
+	if (found == glows.end())
+		return;
+	glowing.push_back({ index, &found->second, object.look });
+	const size_t own = glowing.size() - 1;
+	if (!found->second.led)
+	{
+		leds.push_back({ own, object.shape, ZNVector3(), handles[index], -1 });
+		return;
+	}
+
+	const auto add = [&](const ZNSim::Shape& shape, const ZNVector3& offset) {
+		ZNGameObject* shown = new ZNGameObject();
+		shown->SetName(object.name + " led");
+		shown->SetCastShadow(false);
+		shown->GetTransform().scale = ScaleFor(shape);
+		scene.Resolve(ledRoot)->AddChild(shown);
+		leds.push_back({ own, shape, offset, scene.AddGameObject(shown), -1 });
+	};
+	ZNSim::Shape led;
+	if (object.shape.type == ZNSim::Shape::Type::Cylinder)
+	{
+		led.type = ZNSim::Shape::Type::Cylinder;
+		led.radius = 0.74f * object.shape.radius;
+		led.halfLength = kLedHalfHeight;
+		add(led, ZNVector3(0, object.shape.halfLength + kLedHalfHeight, 0));
+	}
+	else if (object.shape.type == ZNSim::Shape::Type::Box)
+	{
+		// A row along the longer side.
+		const ZNVector3 half = object.shape.halfExtents;
+		const bool alongX = half.x >= half.z;
+		const float length = 2.0f * (alongX ? half.x : half.z), width = 0.45f * (alongX ? half.z : half.x);
+		const int count = (std::max)(1, static_cast<int>(length / kLedPitch));
+		const float pitch = length / count;
+		led.type = ZNSim::Shape::Type::Box;
+		led.halfExtents = alongX ? ZNVector3(0.36f * pitch, kLedHalfHeight, width) : ZNVector3(width, kLedHalfHeight, 0.36f * pitch);
+		for (int i = 0; i < count; ++i)
+		{
+			const float along = -0.5f * length + (i + 0.5f) * pitch;
+			add(led, alongX ? ZNVector3(along, half.y + kLedHalfHeight, 0) : ZNVector3(0, half.y + kLedHalfHeight, along));
+		}
+	}
+}
+
+void ZNWorldView::ShowLevel(Led& led, int level)
+{
+	if (led.level == level)
+		return;
+	led.level = level;
+	const Glowing& own = glowing[led.glowing];
+	std::unique_ptr<ZNMaterial>& material = ledMaterials[{ own.name, level }];
+	if (!material)
+	{
+		const ZNMaterial* base = own.look->led ? own.look->led : looks[own.name];
+		const TouchGlow& glow = own.look->glow;
+		const float strength = glow.idle + (1.0f - glow.idle) * level / (kLedLevels - 1);
+		material.reset(Platform::CreateMaterial());
+		material->Init();
+		MaterialParams params = base->GetParams();
+		params.emissiveColor = ZNVector4(glow.color.x * strength, glow.color.y * strength, glow.color.z * strength, 1.0f);
+		material->SetParams(params);
+		material->CopyTexturesFrom(base);
+	}
+	ZNGameObject* shown = scene.Resolve(led.handle);
+	shown->SetMesh(MeshFor(led.shape, own.name + "/" + std::to_string(level), material.get()));
+	shown->SetMaterial(material.get());
+}
+
 void ZNWorldView::Build(const ZNSim::World& world)
 {
 	// Backwards, because the scene reuses the last freed slot first: this keeps the objects in file order.
 	for (size_t i = volumeHandles.size(); i-- > 0;)
 		scene.Destroy(volumeHandles[i]);
+	for (size_t i = leds.size(); i-- > 0;)
+		if (glowing[leds[i].glowing].look->led)   // else it is one of the objects below
+			scene.Destroy(leds[i].handle);
+	scene.Destroy(ledRoot);
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
+	RemoveLights();
 	volumeHandles.clear();
 	handles.clear();
+	glowing.clear();
+	leds.clear();
 	waters.clear();
 
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
 		ZNGameObject* shown = Show(object.name, object.look, object.shape, object.pose);
 		handles.push_back(shown ? scene.AddGameObject(shown) : ZNObjectHandle{});
+	}
+	if (!glows.empty())
+	{
+		ledRoot = scene.AddModelRoot("LEDs", Transform())->GetHandle();
+		for (size_t i = 0; i < handles.size(); ++i)
+			if (scene.Resolve(handles[i]))
+				AddLeds(i, world.GetObjects()[i]);
+		for (Led& led : leds)
+			ShowLevel(led, 0);
+		for (size_t i = 0; i < kSpillLights; ++i)
+		{
+			lights.emplace_back(Platform::CreatePointLight());
+			lights.back()->SetIntensity(0.0f);
+			lights.back()->SetRadius(2.2f);
+			lights.back()->SetAttenuation(1.0f, 0.0f, 10.0f);
+			scene.AddPointLight(lights.back().get());
+		}
 	}
 	for (const ZNSim::Volume& volume : world.GetVolumes())
 	{
@@ -139,5 +262,61 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 		const ZNSim::Pose pose = simulation.GetBlendedPose(objects[i]);
 		shown->GetTransform().position = pose.position;
 		shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
+	}
+
+	SyncLeds(simulation);
+}
+
+void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
+{
+	const auto& objects = simulation.GetWorld().GetObjects();
+	for (Led& led : leds)
+	{
+		const Glowing& own = glowing[led.glowing];
+		const TouchGlow& glow = own.look->glow;
+		const ZNSim::Object& object = objects[own.object];
+		const ZNSim::Pose pose = simulation.GetBlendedPose(object);
+		const ZNVector3 position = pose.position + pose.rotation.Rotate(led.offset);
+		float brightness = Brightness(glow, object.sinceTouch);
+		if (glow.reach > 0.0f && brightness > 0.0f)
+		{
+			const ZNVector3 apart = position - object.touchPoint;
+			brightness *= std::clamp(1.5f - 1.5f * std::sqrt(apart.x * apart.x + apart.z * apart.z) / glow.reach, 0.0f, 1.0f);
+		}
+		ShowLevel(led, static_cast<int>(std::lround(brightness * (kLedLevels - 1))));
+		if (own.look->led)
+		{
+			Transform& transform = scene.Resolve(led.handle)->GetTransform();
+			transform.position = position;
+			transform.rotation = pose.rotation.ToEulerDegrees();
+		}
+	}
+
+	struct Spill { ZNVector3 position; const TouchGlow* glow; float strength; };
+	std::vector<Spill> spills;
+	for (const Glowing& own : glowing)
+	{
+		const TouchGlow& glow = own.look->glow;
+		const ZNSim::Object& object = objects[own.object];
+		const float brightness = Brightness(glow, object.sinceTouch);
+		if (glow.swell > 0.0f)
+		{
+			const float left = std::clamp(1.0f - object.sinceTouch / (glow.seconds + kLedOff), 0.0f, 1.0f);
+			const ZNVector3 scale = ScaleFor(object.shape);
+			const float grown = 1.0f + glow.swell * left * left;
+			scene.Resolve(handles[own.object])->GetTransform().scale = ZNVector3(scale.x * grown, scale.y, scale.z * grown);
+		}
+		if (glow.spill > 0.0f && brightness > 0.0f)
+			spills.push_back({ glow.reach > 0.0f ? object.touchPoint : object.pose.position, &glow, glow.spill * brightness });
+	}
+	const size_t shown = (std::min)(spills.size(), lights.size());
+	std::partial_sort(spills.begin(), spills.begin() + shown, spills.end(), [](const Spill& a, const Spill& b) { return a.strength > b.strength; });
+	for (size_t i = 0; i < lights.size(); ++i)
+	{
+		lights[i]->SetIntensity(i < shown ? spills[i].strength : 0.0f);
+		if (i >= shown)
+			continue;
+		lights[i]->SetColor(spills[i].glow->color);
+		lights[i]->SetPosition(spills[i].position + ZNVector3(0.0f, 0.3f, 0.0f));
 	}
 }

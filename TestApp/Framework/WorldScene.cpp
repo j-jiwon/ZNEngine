@@ -44,6 +44,31 @@ void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
     view.SetLook(look, materials.back().get());
 }
 
+ZNMaterial* WorldScene::CreateLedMaterial(ZNVector4 off)
+{
+    if (!ledTexture)
+    {
+        MaterialData lens;
+        lens.texturePaths[static_cast<size_t>(TextureType::Emissive)] = (GetResourcePath() / L"Textures" / L"led.png").wstring();
+        materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), lens));
+        ledTexture = materials.back().get();
+    }
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), off, 0.0f, 0.5f));
+    materials.back()->CopyTexturesFrom(ledTexture);
+    return materials.back().get();
+}
+
+void WorldScene::AddLedLook(const char* look, ZNVector4 off, const TouchGlow& glow)
+{
+    view.SetLook(look, CreateLedMaterial(off));
+    view.SetGlow(look, glow);
+}
+
+void WorldScene::AddLeds(const char* look, ZNVector4 off, const TouchGlow& glow)
+{
+    view.SetGlow(look, glow, CreateLedMaterial(off));
+}
+
 void WorldScene::AddBallLook(const char* look)
 {
     MaterialData ball;

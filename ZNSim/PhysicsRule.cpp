@@ -210,6 +210,7 @@ struct PhysicsRule::Impl
 			body.mUserData = links.size();            // index into World::GetObjects()
 			body.mFriction = object.friction;
 			body.mRestitution = object.bounce;
+			body.mIsSensor = !object.solid;
 			// Drag comes from other rules, step by step. Not a constant hidden in here.
 			body.mLinearDamping = 0.0f;
 			body.mAngularDamping = 0.0f;
@@ -218,6 +219,8 @@ struct PhysicsRule::Impl
 			body.mAllowSleeping = false;
 			// Sweep along the path, so that fast objects do not skip through thin ones.
 			body.mMotionQuality = JPH::EMotionQuality::LinearCast;
+			// Without this, slow balls stop at the seams between the triangles of a mesh.
+			body.mEnhancedInternalEdgeRemoval = true;
 			if (object.moves)
 			{
 				body.mLinearVelocity = ToJolt(object.velocity);

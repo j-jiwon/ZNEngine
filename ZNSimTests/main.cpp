@@ -6,6 +6,7 @@
 #include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
+#include "ZNSim/TouchRule.h"
 #include "ZNSim/VolumeRule.h"
 #include "ZNSim/WaveRule.h"
 #include "ZNSim/WorldFile.h"
@@ -875,6 +876,40 @@ namespace
 	}
 
 	// The world that shows all of it: the same ball dropped in five places.
+	void TestTouch()
+	{
+		// A lamp in the way does not slow the ball, but notices it. What stands aside notices nothing.
+		WorldDesc desc = BallAt(0.0f);
+		desc.objects.resize(1);
+		desc.environment.gravity = ZNVector3(0, 0, 0);
+		desc.objects[0].velocity = ZNVector3(4, 0, 0);
+		ObjectDesc lamp = Box("lamp", ZNVector3(4, 0, 0), ZNVector3(0.2f, 2, 2));
+		lamp.solid = false;
+		desc.objects.push_back(lamp);
+		lamp.name = "aside";
+		lamp.pose.position.z = 5;
+		desc.objects.push_back(lamp);
+		Simulation sim(desc);
+		AddPhysics(sim);
+		sim.AddRule(std::make_unique<TouchRule>());
+		const float radius = desc.objects[0].shape.radius;
+		int noticed = 0;
+		for (int i = 0; i < 480; ++i)
+		{
+			sim.Step();
+			if (sim.GetWorld().Find("lamp")->sinceTouch == 0.0f)
+			{
+				++noticed;
+				CHECK(Near(sim.GetWorld().Find("ball")->pose.position.x, 3.9f - radius, 0.05f));
+			}
+		}
+		CHECK(noticed == 1);
+		CHECK(Near(sim.GetWorld().Find("ball")->pose.position, ZNVector3(8, 0, 0), 1e-3f));
+		CHECK(Near(sim.GetWorld().Find("lamp")->sinceTouch, 2.0f - (3.9f - radius) / 4.0f, 0.02f));
+		CHECK(Near(sim.GetWorld().Find("lamp")->touchPoint, ZNVector3(3.9f, 0, 0), 0.05f));
+		CHECK(sim.GetWorld().Find("aside")->sinceTouch > 1e5f);
+	}
+
 	// Highest and lowest point of the surface, over its resting level.
 	std::pair<float, float> Heights(const Surface& surface)
 	{
@@ -1063,7 +1098,9 @@ namespace
 		if (!error.empty()) { std::printf("  %s\n", error.c_str()); return; }
 		const auto start = [&](Simulation& sim) {
 			sim.AddRule(std::make_unique<DriveRule>());
-			AddPhysics(sim);
+			sim.AddRule(std::make_unique<WaveRule>());
+			AddVolumesAndPhysics(sim);
+			sim.AddRule(std::make_unique<TouchRule>());
 			sim.AddRule(std::make_unique<KickRule>());
 			sim.AddRule(std::make_unique<PortalRule>());
 			sim.AddRule(std::make_unique<ReturnFallenRule>(-2.0f));
@@ -1161,7 +1198,79 @@ namespace
 		CHECK(climbed == 10);
 		CHECK(wentUnder == 10);
 
+		// A ball that has run out of speed upstairs still finds its way down: no seam, corner or rail
+		// holds it. Put down in a grid; a few of them land on a rail or a bumper and do not count.
+		int putDown = 0, stayed = 0;
+		for (float x = -2.32f; x < -1.5f; x += 0.06f)
+			for (float z = -2.0f; z < 0.6f; z += 0.09f)
+			{
+				Simulation sim(desc);
+				start(sim);
+				Object* ball = sim.GetWorld().Find("ball");
+				ball->pose.position = ball->previousPose.position = ZNVector3(x, 0.45f, z);
+				sim.Step(24);
+				const ZNVector3 p = ball->pose.position;
+				if (p.y < 0.41f || p.y > 0.47f || (p.x > -1.75f && p.z > -0.1f && p.z < 0.4f))
+					continue;
+				++putDown;
+				for (int i = 0; i < 10 && ball->pose.position.y > 0.35f; ++i)
+					sim.Step(240);
+				if (ball->pose.position.y > 0.35f)
+				{
+					++stayed;
+					std::printf("  stays upstairs at %.3f %.3f\n", ball->pose.position.x, ball->pose.position.z);
+				}
+			}
+		std::printf("pinball: %d balls put down upstairs\n", putDown);
+		CHECK(putDown > 150);
+		CHECK(stayed == 0);
 
+		// The lamps in the floor notice the ball and do not change its way: a launch passes six of them.
+		{
+			WorldDesc dark = desc;
+			std::erase_if(dark.objects, [](const ObjectDesc& d) { return !d.solid; });
+			CHECK(dark.objects.size() + 20 < desc.objects.size());
+			Simulation lit(desc), unlit(dark);
+			float apart = 0.0f;
+			for (Simulation* sim : { &lit, &unlit })
+			{
+				start(*sim);
+				sim->GetWorld().SetControl("plunger", true);
+				sim->Step(240);
+				sim->GetWorld().SetControl("plunger", false);
+			}
+			for (int i = 0; i < 120; ++i)
+			{
+				lit.Step();
+				unlit.Step();
+				apart = (std::max)(apart, (lit.GetWorld().Find("ball")->pose.position - unlit.GetWorld().Find("ball")->pose.position).Length());
+			}
+			std::printf("pinball: lamps move the ball by %.5f m\n", apart);
+			CHECK(apart < 0.001f);
+			for (int i = 1; i <= 6; ++i)
+				CHECK(lit.GetWorld().Find("lamp_launch_" + std::to_string(i))->sinceTouch < 0.5f);
+			CHECK(lit.GetWorld().Find("lamp_fan_1")->sinceTouch > 1.0f);
+		}
+
+		// Three regions: a light left side, a heavy right side, shallow water at the bottom.
+		CHECK(desc.volumes.size() == 3);
+		const auto change = [&](ZNVector3 from, ZNVector3 velocity, bool on) {
+			WorldDesc copy = desc;
+			for (Volume& volume : copy.volumes)
+				volume.on = on;
+			Simulation sim(copy);
+			start(sim);
+			Object* ball = sim.GetWorld().Find("ball");
+			ball->pose.position = ball->previousPose.position = from;
+			ball->velocity = velocity;
+			sim.Step(24);
+			return ball->velocity.z - velocity.z;
+		};
+		const ZNVector3 left(-0.6f, 0.1f, 2.3f), right(1.4f, 0.1f, 0.5f), low(0.0f, 0.1f, -2.5f);
+		const float plain = change(right, ZNVector3(0, 0, 0), false);
+		CHECK(change(left, ZNVector3(0, 0, 0), true) > 0.7f * plain);
+		CHECK(change(right, ZNVector3(0, 0, 0), true) < 1.3f * plain);
+		CHECK(change(low, ZNVector3(0, 0, 15), true) < change(low, ZNVector3(0, 0, 15), false) - 1.0f);
 
 		// The wormholes: left to right, right and middle to left.
 		const auto comesOutAt = [&](const char* hole, ZNVector3 exit) {
@@ -1199,7 +1308,7 @@ namespace
 		// Five minutes of play in several games: the ball stays on the board or drains, and never gets stuck.
 		int drains = 0, hits = 0, backInLane = 0;
 		std::map<std::string, int> kicks;
-		for (int game = 0; game < 5; ++game)
+		for (int game = 0; game < 10; ++game)
 		{
 			Simulation sim(desc);
 			start(sim);
@@ -1211,7 +1320,7 @@ namespace
 			{
 				const ZNVector3 p = ball->pose.position;
 				const bool waiting = p.x > 2.0f && p.z < -2.5f;
-				sim.GetWorld().SetControl("plunger", waiting && i % 480 < 110 + game * 25);
+				sim.GetWorld().SetControl("plunger", waiting && i % 480 < 110 + game % 5 * 25);
 				const bool near = p.z < -2.9f && p.z > -4.0f && std::fabs(p.x) < 0.8f;
 				const bool flip = near && (i / (7 + game)) % 3 == 0;
 				hits += near && flip;
@@ -1330,6 +1439,7 @@ namespace
 			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0]]}]})",
 			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[0,1,0]]}]})",
 			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[1,0,0],[0,0,0]]}]})",
+			R"({"ramps":[{"name":"r","width":4,"thickness":0.1,"points":[[0,0,0],[1,0,0],[1.5,0,0.5],[1.5,0,2]]}]})",
 			R"({"ramps":[{"name":"r","thickness":0.1,"points":[[0,0,0],[1,0,0]]}]})",
 			R"({"volumes":{}})",
 			R"({"volumes":[{"name":"v"}]})",
@@ -1342,6 +1452,7 @@ namespace
 			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"waves":0.1}]})",
 			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"density":1000,"waves":0}]})",
 			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"density":1000,"waves":0.001}]})",
+			R"({"objects":[{"name":"o","shape":{"sphere":1},"moves":true,"solid":false}]})",
 			R"({"objects":[{"name":"v","shape":{"sphere":1}}],"volumes":[{"name":"v","shape":{"sphere":1}}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[0,0]],"height":1,"thickness":1}]})",
@@ -1420,6 +1531,7 @@ int main(int argc, char** argv)
 		TestVolumeGravity();
 		TestBuoyancy();
 		TestDrag();
+		TestTouch();
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestQuaternion();

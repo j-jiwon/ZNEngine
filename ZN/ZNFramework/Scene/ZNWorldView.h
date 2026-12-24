@@ -19,6 +19,19 @@ namespace ZNFramework
 	class ZNMaterial;
 	struct Vertex;
 
+	class ZNPointLight;
+
+	// LEDs that go on when something touches the object they belong to (ZNSim::TouchRule).
+	struct TouchGlow
+	{
+		ZNVector3 color;            // of the light when on; above 1 blooms
+		float     seconds = 0.3f;   // stays on, then goes out quickly
+		float     idle = 0.0f;      // part of the light that is always there
+		float     reach = 0.0f;     // only LEDs this close to the touch go on, m. 0: all of them
+		float     spill = 0.0f;     // how strongly it lights up what is around
+		float     swell = 0.0f;     // the object grows sideways by this part, and shrinks back
+	};
+
 	// Shows a simulated world in a scene: one game object per world object and volume. Copies one way only,
 	// world -> scene. Moving a scene object by hand does nothing to the world.
 	class ZNWorldView
@@ -33,6 +46,10 @@ namespace ZNFramework
 		// pass, so theirs needs a blending shader.
 		void SetLook(const std::string& look, ZNMaterial* material);
 
+		// Objects with this look react to touches. With an `led` material, rows of LEDs are set into the
+		// top of each and the object keeps its look; without, the object itself is the LED. Set it before Build().
+		void SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led = nullptr);
+
 		// Creates the scene objects, replacing the ones from an earlier Build(). Objects without a
 		// look are invisible; a look that was never set is reported.
 		void Build(const ZNSim::World& world);
@@ -44,12 +61,36 @@ namespace ZNFramework
 		ZNGameObject* Show(const std::string& name, const std::string& look, const ZNSim::Shape& shape, const ZNSim::Pose& pose);
 		ZNMesh* MeshFor(const ZNSim::Shape& shape, const std::string& look, ZNMaterial* material);
 
+		struct GlowLook
+		{
+			TouchGlow   glow;
+			ZNMaterial* led;
+		};
+		struct Glowing
+		{
+			size_t          object;   // index into World::GetObjects()
+			const GlowLook* look;
+			std::string     name;     // of the look
+		};
+		struct Led
+		{
+			size_t         glowing;   // index into glowing
+			ZNSim::Shape   shape;
+			ZNVector3      offset;    // from the middle of the object, in its frame
+			ZNObjectHandle handle;
+			int            level;     // of brightness, as shown now
+		};
 		// The moving top and the sides of a volume with waves.
 		struct Water
 		{
 			size_t                  volume;       // index into World::GetVolumes()
 			std::unique_ptr<ZNMesh> mesh;
 		};
+		void AddLeds(size_t index, const ZNSim::Object& object);
+		void ShowLevel(Led& led, int level);
+		void SyncLeds(const ZNSim::Simulation& simulation);
+		void RemoveLights();
+
 		ZNScene& scene;
 		std::unordered_map<std::string, ZNMaterial*> looks;
 		// Shared per (shape, look), so equal-looking objects are drawn instanced. Most shapes are
@@ -57,6 +98,13 @@ namespace ZNFramework
 		std::map<std::pair<std::string, std::vector<float>>, std::unique_ptr<ZNMesh>> meshes;   // by look and measurements
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
 		std::vector<ZNObjectHandle> volumeHandles;   // same order as World::GetVolumes()
+		std::unordered_map<std::string, GlowLook> glows;
+		std::vector<Glowing> glowing;
+		std::vector<Led>     leds;
+		ZNObjectHandle       ledRoot;   // parent of the ones that are set into something
+		// One material per brightness, shared by all LEDs of a look, so that they are drawn instanced.
+		std::map<std::pair<std::string, int>, std::unique_ptr<ZNMaterial>> ledMaterials;
+		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill, brightest first
 		std::vector<Water>   waters;
 		std::vector<Vertex>  waterVertices;
 	};

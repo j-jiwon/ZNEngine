@@ -8,8 +8,11 @@ World::World(const WorldDesc& desc)
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)
+	{
 		objects.push_back({ d.name, d.shape, d.moves, d.drive, d.pose, d.pose, d.velocity, ZNVector3(),
 			d.density, d.bounce, d.friction, d.look, d.kick, d.oneWay, d.portal });
+		objects.back().solid = d.solid;
+	}
 }
 
 float Surface::At(float x, float z, const ZNVector3& halfExtents) const

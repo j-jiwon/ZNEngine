@@ -80,6 +80,7 @@ namespace ZNSim
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
 		std::optional<Portal>    portal;
+		bool        solid = true;         // false: moving objects pass through it, but touching it still counts
 	};
 
 	// A region where things are different: other gravity, water, slime. What is left out stays as it is
@@ -141,6 +142,9 @@ namespace ZNSim
 		std::optional<ZNVector3> oneWay;
 		std::optional<Portal>    portal;
 		bool                     hidden = false;   // inside a portal: not to be drawn
+		bool                     solid = true;
+		float                    sinceTouch = 1e6f;   // seconds since a moving object touched it, see TouchRule
+		ZNVector3                touchPoint;          // and where
 
 		// For one step: rules before PhysicsRule add to these, PhysicsRule applies and clears them.
 		ZNVector3   force;             // N, at the centre

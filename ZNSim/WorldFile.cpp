@@ -312,6 +312,9 @@ namespace
 			const Section from = section(i, closed ? (std::min)(0.0f, under[0]) : under[0]);
 			const Section to = section(i + 1, closed ? (std::min)(0.0f, under[1]) : under[1]);
 			for (size_t k = 0; k < 8; ++k)
+				if (!(ZNVector3::Dot(to[k] - from[k], ZNVector3(-across[i].z, 0.0f, across[i].x)) > 0.0f))
+					Fail(where + ".points: turns too sharply for its width near point " + std::to_string(i + 1));
+			for (size_t k = 0; k < 8; ++k)
 				quad(from[k], from[(k + 1) % 8], to[(k + 1) % 8], to[k]);
 			if (i == 0)
 				for (const std::array<int, 4>& c : { std::array<int, 4>{ 3, 2, 1, 0 }, { 7, 4, 3, 0 }, { 7, 6, 5, 4 } })
@@ -333,7 +336,7 @@ namespace
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look", "kick", "oneWay", "portal" });
+			"density", "bounce", "friction", "look", "kick", "oneWay", "portal", "solid" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -362,6 +365,9 @@ namespace
 			if (d.oneWay->LengthSq() == 0.0f)
 				Fail(where + ".oneWay: must not be zero");
 		}
+		d.solid = j.value("solid", true);
+		if (!d.solid && (d.moves || d.drive))
+			Fail(where + ".solid: something that moves has to be solid");
 		return d;
 	}
 
