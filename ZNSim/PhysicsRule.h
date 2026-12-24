@@ -1,12 +1,27 @@
 #pragma once
 #include "Rule.h"
+#include <memory>
 
 namespace ZNSim
 {
-	// Free fall only, no collisions. Stands in until a physics engine drives the moving objects.
-	class GravityRule : public Rule
+	// Gravity, collisions, bouncing, friction and rolling, computed by Jolt Physics.
+	//
+	// The World stays the truth: each step starts from the poses and velocities in it, so other rules
+	// may change them, and ends by writing the results back. Shape, density, bounce and friction are
+	// read once, in Begin().
+	//
+	// Moving objects behave best between about 0.1 m and 10 m. Model smaller things scaled up.
+	class PhysicsRule : public Rule
 	{
 	public:
+		PhysicsRule();
+		~PhysicsRule() override;
+
+		void Begin(World& world) override;
 		void Step(World& world, float dt) override;
+
+	private:
+		struct Impl;
+		std::unique_ptr<Impl> impl;
 	};
 }

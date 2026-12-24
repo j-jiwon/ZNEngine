@@ -7,7 +7,8 @@ World::World(const WorldDesc& desc)
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)
-		objects.push_back({ d.name, d.shape, d.moves, d.pose, d.pose, d.velocity, d.look });
+		objects.push_back({ d.name, d.shape, d.moves, d.pose, d.pose, d.velocity, ZNVector3(),
+			d.density, d.bounce, d.friction, d.look });
 }
 
 const Object* World::Find(const std::string& name) const

@@ -35,6 +35,13 @@ namespace
 		return ZNVector3(j[0].get<float>(), j[1].get<float>(), j[2].get<float>());
 	}
 
+	float ReadNumber(const json& j, const std::string& where)
+	{
+		if (!j.is_number())
+			Fail(where + ": expected a number");
+		return j.get<float>();
+	}
+
 	Shape ReadShape(const json& j, const std::string& where)
 	{
 		CheckKeys(j, where, { "sphere", "box" });
@@ -77,7 +84,8 @@ namespace
 	ObjectDesc ReadObject(const json& j, size_t index)
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "shape", "moves", "position", "rotation", "velocity", "look" });
+		CheckKeys(j, at, { "name", "shape", "moves", "position", "rotation", "velocity",
+			"density", "bounce", "friction", "look" });
 		if (!j.contains("name") || !j["name"].is_string() || j["name"].get<std::string>().empty())
 			Fail(at + ": needs a 'name'");
 
@@ -93,6 +101,12 @@ namespace
 		if (j.contains("position")) d.pose.position = ReadVector(j["position"], where + ".position");
 		if (j.contains("rotation")) d.pose.rotation = ReadRotation(j["rotation"], where + ".rotation");
 		if (j.contains("velocity")) d.velocity      = ReadVector(j["velocity"], where + ".velocity");
+		if (j.contains("density"))  d.density       = ReadNumber(j["density"], where + ".density");
+		if (j.contains("bounce"))   d.bounce        = ReadNumber(j["bounce"], where + ".bounce");
+		if (j.contains("friction")) d.friction      = ReadNumber(j["friction"], where + ".friction");
+		if (!(d.density > 0.0f))                       Fail(where + ".density: must be positive");
+		if (!(d.bounce >= 0.0f && d.bounce <= 1.0f))   Fail(where + ".bounce: must be between 0 and 1");
+		if (!(d.friction >= 0.0f))                     Fail(where + ".friction: must not be negative");
 		return d;
 	}
 }

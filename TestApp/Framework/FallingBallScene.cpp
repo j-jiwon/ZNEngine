@@ -1,7 +1,7 @@
 #include "FallingBallScene.h"
 #include "SceneDebugUI.h"
 #include "UILayout.h"
-#include "ZNSim/GravityRule.h"
+#include "ZNSim/PhysicsRule.h"
 #include "ZNSim/WorldFile.h"
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -42,9 +42,20 @@ void FallingBallScene::Initialize()
         materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, metallic, roughness));
         view.SetLook(look, materials.back().get());
     };
-    addLook("ball", ZNVector4(0.85f, 0.12f, 0.08f, 1.0f), 0.0f, 0.35f);
+    addLook("floor", ZNVector4(0.32f, 0.34f, 0.37f, 1.0f), 0.0f, 0.80f);
+    addLook("ramp", ZNVector4(0.20f, 0.42f, 0.55f, 1.0f), 0.0f, 0.60f);
+    addLook("crate", ZNVector4(0.62f, 0.42f, 0.22f, 1.0f), 0.0f, 0.70f);
     addLook("pole", ZNVector4(0.25f, 0.27f, 0.30f, 1.0f), 0.0f, 0.60f);
     addLook("mark", ZNVector4(0.95f, 0.70f, 0.10f, 1.0f), 0.0f, 0.50f);
+
+    // Striped, so that rolling shows.
+    MaterialData ball;
+    ball.params.roughness = 0.35f;
+    ball.params.albedoColor = ZNVector4(1.0f, 1.0f, 1.0f, 1.0f);
+    ball.texturePaths[static_cast<size_t>(TextureType::Albedo)] =
+        (GetResourcePath() / L"Textures" / L"ball_stripes.png").wstring();
+    materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), ball));
+    view.SetLook("ball", materials.back().get());
 
     LoadWorldFile();
 }
@@ -63,7 +74,7 @@ void FallingBallScene::LoadWorldFile()
     const double speed   = simulation ? simulation->GetSpeed() : 1.0;
 
     simulation = std::make_unique<ZNSim::Simulation>(std::move(desc));
-    simulation->AddRule(std::make_unique<ZNSim::GravityRule>());
+    simulation->AddRule(std::make_unique<ZNSim::PhysicsRule>());
     simulation->SetSpeed(speed);
     if (!playing)
         simulation->Pause();   // starts paused: the scene is loaded long before it is shown

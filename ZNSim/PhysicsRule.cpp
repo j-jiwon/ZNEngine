@@ -1,17 +1,212 @@
-#include "GravityRule.h"
+#include <Jolt/Jolt.h>
+#include <Jolt/RegisterTypes.h>
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/JobSystemSingleThreaded.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Physics/PhysicsSettings.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
+#include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
+#include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+
+#include "PhysicsRule.h"
 #include "World.h"
+#include <algorithm>
+#include <cstdio>
+#include <vector>
 
 using namespace ZNSim;
 
-void GravityRule::Step(World& world, float dt)
+namespace
 {
-	const ZNVector3 gravity = world.GetEnvironment().gravity;
-	for (Object& object : world.GetObjects())
+	constexpr JPH::ObjectLayer     kFixed = 0, kMoving = 1;
+	constexpr JPH::BroadPhaseLayer kFixedTree(0), kMovingTree(1);
+	constexpr JPH::uint            kLayerCount = 2;
+
+	JPH::Vec3 ToJolt(const ZNVector3& v)    { return JPH::Vec3(v.x, v.y, v.z); }
+	JPH::Quat ToJolt(const ZNQuaternion& q) { return JPH::Quat(q.x, q.y, q.z, q.w).Normalized(); }
+	ZNVector3    FromJolt(JPH::Vec3Arg v)   { return ZNVector3(v.GetX(), v.GetY(), v.GetZ()); }
+	ZNQuaternion FromJolt(JPH::QuatArg q)   { return ZNQuaternion(q.GetX(), q.GetY(), q.GetZ(), q.GetW()); }
+
+	bool SameVector(const ZNVector3& a, const ZNVector3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+	bool SameRotation(const ZNQuaternion& a, const ZNQuaternion& b)
 	{
-		if (!object.moves)
-			continue;
-		// Exact for constant acceleration, so the result does not depend on the step size.
-		object.pose.position += object.velocity * dt + gravity * (0.5f * dt * dt);
-		object.velocity += gravity * dt;
+		return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
 	}
+
+#ifdef JPH_ENABLE_ASSERTS
+	bool OnAssertFailed(const char* expression, const char* message, const char* file, JPH::uint line)
+	{
+		std::fprintf(stderr, "%s:%u: %s %s\n", file, line, expression, message ? message : "");
+		return true;   // break into the debugger
+	}
+#endif
+
+	// Process-wide setup. Never undone: a rule may still be alive while statics are destroyed.
+	void InitJoltOnce()
+	{
+		static const bool done = [] {
+			JPH::RegisterDefaultAllocator();
+			JPH_IF_ENABLE_ASSERTS(JPH::AssertFailed = OnAssertFailed;)
+			JPH::Factory::sInstance = new JPH::Factory();
+			JPH::RegisterTypes();
+			return true;
+		}();
+		(void)done;
+	}
+
+	JPH::Ref<JPH::Shape> MakeShape(const Object& object)
+	{
+		JPH::ConvexShape* shape;
+		if (object.shape.type == Shape::Type::Sphere)
+			shape = new JPH::SphereShape(object.shape.radius);
+		else
+		{
+			// Jolt rounds box edges by this radius. Kept small, so thin boxes stay boxes.
+			const JPH::Vec3 half = ToJolt(object.shape.halfExtents);
+			shape = new JPH::BoxShape(half, (std::min)(0.02f, 0.1f * half.ReduceMin()));
+		}
+		shape->SetDensity(object.density);
+		return shape;
+	}
+}
+
+struct PhysicsRule::Impl
+{
+	// What the body looked like when we last wrote it to the world.
+	struct Link
+	{
+		JPH::BodyID  body;
+		Pose         pose;
+		ZNVector3    velocity;
+		ZNVector3    spin;
+	};
+
+	// Single-threaded: the worlds are small, and nothing here depends on the machine's core count.
+	JPH::JobSystemSingleThreaded              jobs{ JPH::cMaxPhysicsJobs };
+	JPH::TempAllocatorImplWithMallocFallback  scratch{ 4 * 1024 * 1024 };
+	JPH::BroadPhaseLayerInterfaceTable        trees{ kLayerCount, kLayerCount };
+	JPH::ObjectLayerPairFilterTable           pairs{ kLayerCount };
+	std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilterTable> pairsWithTrees;
+
+	std::unique_ptr<JPH::PhysicsSystem> system;   // recreated by Begin(), so every run starts alike
+	std::vector<Link>                   links;    // same order as World::GetObjects()
+
+	Impl()
+	{
+		trees.MapObjectToBroadPhaseLayer(kFixed, kFixedTree);
+		trees.MapObjectToBroadPhaseLayer(kMoving, kMovingTree);
+		pairs.EnableCollision(kFixed, kMoving);
+		pairs.EnableCollision(kMoving, kMoving);
+		pairsWithTrees = std::make_unique<JPH::ObjectVsBroadPhaseLayerFilterTable>(trees, kLayerCount, pairs, kLayerCount);
+	}
+
+	void Create(const World& world)
+	{
+		const JPH::uint count = static_cast<JPH::uint>(world.GetObjects().size());
+		const JPH::uint maxPairs = (std::max)(1024u, count * 16u);
+
+		links.clear();
+		system = std::make_unique<JPH::PhysicsSystem>();
+		system->Init((std::max)(count, 1u), 0, maxPairs, maxPairs, trees, *pairsWithTrees, pairs);
+
+		JPH::PhysicsSettings settings = system->GetPhysicsSettings();
+		settings.mPenetrationSlop = 0.005f;           // default 2 cm: resting balls visibly sink in
+		settings.mMinVelocityForRestitution = 0.2f;   // default 1 m/s: small bounces stop abruptly
+		system->SetPhysicsSettings(settings);
+
+		for (const Object& object : world.GetObjects())
+		{
+			JPH::BodyCreationSettings body(MakeShape(object), ToJolt(object.pose.position), ToJolt(object.pose.rotation),
+				object.moves ? JPH::EMotionType::Dynamic : JPH::EMotionType::Static, object.moves ? kMoving : kFixed);
+			body.mFriction = object.friction;
+			body.mRestitution = object.bounce;
+			// Air and water are the environment's business, not a constant hidden in here.
+			body.mLinearDamping = 0.0f;
+			body.mAngularDamping = 0.0f;
+			body.mMaxAngularVelocity = 1000.0f;       // default 47 rad/s: too slow for a small fast ball
+			// Sleeping objects would not notice that gravity changed.
+			body.mAllowSleeping = false;
+			// Sweep along the path, so that fast objects do not skip through thin ones.
+			body.mMotionQuality = JPH::EMotionQuality::LinearCast;
+			if (object.moves)
+			{
+				body.mLinearVelocity = ToJolt(object.velocity);
+				body.mAngularVelocity = ToJolt(object.spin);
+			}
+
+			const JPH::BodyID id = system->GetBodyInterfaceNoLock().CreateAndAddBody(
+				body, object.moves ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+			links.push_back({ id, object.pose, object.velocity, object.spin });
+		}
+		system->OptimizeBroadPhase();
+	}
+
+	// Pick up what others changed in the world since our last step.
+	void ReadWorld(const World& world)
+	{
+		JPH::BodyInterface& bodies = system->GetBodyInterfaceNoLock();
+		for (size_t i = 0; i < links.size(); ++i)
+		{
+			const Object& object = world.GetObjects()[i];
+			Link& link = links[i];
+			if (!SameVector(object.pose.position, link.pose.position) || !SameRotation(object.pose.rotation, link.pose.rotation))
+			{
+				bodies.SetPositionAndRotation(link.body, ToJolt(object.pose.position), ToJolt(object.pose.rotation),
+					JPH::EActivation::DontActivate);
+				link.pose = object.pose;
+			}
+			if (object.moves && (!SameVector(object.velocity, link.velocity) || !SameVector(object.spin, link.spin)))
+				bodies.SetLinearAndAngularVelocity(link.body, ToJolt(object.velocity), ToJolt(object.spin));
+		}
+	}
+
+	void WriteWorld(World& world)
+	{
+		const JPH::BodyInterface& bodies = system->GetBodyInterfaceNoLock();
+		for (size_t i = 0; i < links.size(); ++i)
+		{
+			Object& object = world.GetObjects()[i];
+			if (!object.moves)
+				continue;
+
+			JPH::RVec3 position;
+			JPH::Quat  rotation;
+			JPH::Vec3  velocity, spin;
+			bodies.GetPositionAndRotation(links[i].body, position, rotation);
+			bodies.GetLinearAndAngularVelocity(links[i].body, velocity, spin);
+			object.pose = { FromJolt(position), FromJolt(rotation) };
+			object.velocity = FromJolt(velocity);
+			object.spin = FromJolt(spin);
+
+			links[i].pose = object.pose;
+			links[i].velocity = object.velocity;
+			links[i].spin = object.spin;
+		}
+	}
+};
+
+PhysicsRule::PhysicsRule()
+{
+	InitJoltOnce();
+	impl = std::make_unique<Impl>();
+}
+
+PhysicsRule::~PhysicsRule() = default;
+
+void PhysicsRule::Begin(World& world)
+{
+	impl->Create(world);
+}
+
+void PhysicsRule::Step(World& world, float dt)
+{
+	impl->ReadWorld(world);
+	impl->system->SetGravity(ToJolt(world.GetEnvironment().gravity));
+	[[maybe_unused]] const JPH::EPhysicsUpdateError error = impl->system->Update(dt, 1, &impl->scratch, &impl->jobs);
+	JPH_ASSERT(error == JPH::EPhysicsUpdateError::None);
+	impl->WriteWorld(world);
 }

@@ -6,8 +6,9 @@
 #include <string>
 #include <vector>
 
-// Checks the world and its clock: one ball in free fall next to a 10 m scale, loaded from
-// Resources/Worlds/falling_ball.json. P play/pause, N one step, R back to the start.
+// Checks the world, its clock and the physics: a ball dropped next to a 10 m scale and another one
+// rolling down a ramp, loaded from Resources/Worlds/falling_ball.json.
+// P play/pause, N one step, R back to the start.
 class FallingBallScene : public ZNFramework::ZNScene
 {
 public:

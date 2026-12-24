@@ -32,6 +32,7 @@
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="ThirdParty\Jolt.props" />
   <PropertyGroup>
     <OutDir>$(SolutionDir)Build\$(Platform)_$(Configuration)\</OutDir>
     <IntDir>$(SolutionDir)Build\Intermediates\$(ProjectName)_$(Platform)_$(Configuration)\</IntDir>
@@ -71,7 +72,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="GravityRule.cpp" />
+    <ClCompile Include="PhysicsRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldFile.cpp" />
@@ -88,11 +89,16 @@
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector4.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="GravityRule.h" />
+    <ClInclude Include="PhysicsRule.h" />
     <ClInclude Include="Rule.h" />
     <ClInclude Include="Simulation.h" />
     <ClInclude Include="World.h" />
     <ClInclude Include="WorldFile.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="ThirdParty\Jolt.vcxproj">
+      <Project>{8c5f3e52-1a77-4b0b-9d5e-2f6a7b0c4d33}</Project>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -89,9 +89,11 @@ The model was rebuilt and converted to conform to the final glTF 2.0 specificati
 The following assets were created by the ZNEngine author and are distributed under the same
 [BSD 3-Clause License](../LICENSE) as the engine source.
 
-- Files: `Resources/Textures/studio_grey.jpg`, `Resources/Models/MirrorBall/mirrorball_a.fbx`
+- Files: `Resources/Textures/studio_grey.jpg`, `Resources/Textures/ball_stripes.png`,
+  `Resources/Models/MirrorBall/mirrorball_a.fbx`
 - Creator / Copyright: Copyright 2026 Jung Jiwon
 - Usage: `studio_grey.jpg` is the studio environment and skybox texture used by `VehicleScene`;
+  `ball_stripes.png` is the ball texture used by `FallingBallScene`;
   `mirrorball_a.fbx` is the mirror-ball model used by `MirrorBallScene`.
 
 ## Note on environment texture formats
@@ -137,6 +139,13 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 - License: MIT
 - Copyright: Copyright (c) 2013-2025 Niels Lohmann
 
+### Jolt Physics 5.7.0
+
+- Files: `ZNSim/ThirdParty/Jolt` (unmodified)
+- Project: [Jolt Physics](https://github.com/jrouwe/JoltPhysics)
+- License: MIT
+- Copyright: Copyright 2021 Jorrit Rouwe
+
 ### Microsoft DirectX Components
 
 - Files:
@@ -149,7 +158,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 - License: MIT
 - Copyright: Copyright (c) Microsoft Corporation
 
-The following MIT License terms apply to Dear ImGui, JSON for Modern C++, and the Microsoft DirectX
+The following MIT License terms apply to Dear ImGui, JSON for Modern C++, Jolt Physics, and the Microsoft DirectX
 components listed above. The copyright notices for each project are retained in their respective
 entries and source files.
 

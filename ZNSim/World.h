@@ -34,6 +34,9 @@ namespace ZNSim
 		bool        moves = false;
 		Pose        pose;
 		ZNVector3   velocity;
+		float       density  = 1000.0f;   // kg/m3, water is 1000
+		float       bounce   = 0.3f;      // 0 stops dead, 1 loses nothing. The livelier of two objects counts
+		float       friction = 0.5f;      // 0 is ice. Two objects combine as sqrt(a * b)
 		std::string look;
 	};
 
@@ -57,6 +60,10 @@ namespace ZNSim
 		Pose        pose;
 		Pose        previousPose;   // one step earlier, for drawing between steps
 		ZNVector3   velocity;
+		ZNVector3   spin;           // rad/s around each axis, right-hand rule
+		float       density  = 1000.0f;
+		float       bounce   = 0.3f;
+		float       friction = 0.5f;
 		std::string look;
 	};
 
