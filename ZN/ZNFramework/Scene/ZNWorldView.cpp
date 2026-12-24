@@ -17,15 +17,14 @@ void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
 	looks[look] = material;
 }
 
-ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
+ZNMesh* ZNWorldView::MeshFor(const ZNSim::Shape& shape, const std::string& look, ZNMaterial* material)
 {
-	const ZNSim::Shape& shape = object.shape;
 	std::vector<float> measurements = { static_cast<float>(shape.type) };
 	if (shape.type == ZNSim::Shape::Type::Capsule)
 		measurements.insert(measurements.end(), { shape.radius, shape.halfLength });
 	for (const ZNVector3& corner : shape.triangles)
 		measurements.insert(measurements.end(), { corner.x, corner.y, corner.z });
-	std::unique_ptr<ZNMesh>& mesh = meshes[{ object.look, measurements }];
+	std::unique_ptr<ZNMesh>& mesh = meshes[{ look, measurements }];
 	if (!mesh)
 	{
 		switch (shape.type)
@@ -41,39 +40,50 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 	return mesh.get();
 }
 
+// Null when the look is empty or unknown.
+ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look, const ZNSim::Shape& shape, const ZNSim::Pose& pose)
+{
+	const auto found = looks.find(look);
+	if (found == looks.end())
+	{
+		if (!look.empty())
+			ZNLOG_WARN(LogChannel::Scene, "ZNWorldView: '%s' has unknown look '%s', not drawn", name.c_str(), look.c_str());
+		return nullptr;
+	}
+
+	ZNGameObject* shown = new ZNGameObject();
+	shown->SetName(name);
+	shown->SetMesh(MeshFor(shape, look, found->second));
+	shown->SetMaterial(found->second);
+	if (shape.type == ZNSim::Shape::Type::Sphere)
+		shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * shape.radius;
+	else if (shape.type == ZNSim::Shape::Type::Box)
+		shown->GetTransform().scale = shape.halfExtents;
+	else if (shape.type == ZNSim::Shape::Type::Cylinder)
+		shown->GetTransform().scale = ZNVector3(shape.radius, shape.halfLength, shape.radius);
+	shown->GetTransform().position = pose.position;
+	shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
+	return shown;
+}
+
 void ZNWorldView::Build(const ZNSim::World& world)
 {
 	// Backwards, because the scene reuses the last freed slot first: this keeps the objects in file order.
+	for (size_t i = volumeHandles.size(); i-- > 0;)
+		scene.Destroy(volumeHandles[i]);
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
+	volumeHandles.clear();
 	handles.clear();
 
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
-		const auto look = looks.find(object.look);
-		if (look == looks.end())
-		{
-			if (!object.look.empty())
-				ZNLOG_WARN(LogChannel::Scene, "ZNWorldView: '%s' has unknown look '%s', not drawn",
-				           object.name.c_str(), object.look.c_str());
-			handles.push_back({});
-			continue;
-		}
-
-		ZNGameObject* shown = new ZNGameObject();
-		shown->SetName(object.name);
-		shown->SetMesh(MeshFor(object, look->second));
-		shown->SetMaterial(look->second);
-		if (object.shape.type == ZNSim::Shape::Type::Sphere)
-			shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * object.shape.radius;
-		else if (object.shape.type == ZNSim::Shape::Type::Box)
-			shown->GetTransform().scale = object.shape.halfExtents;
-		else if (object.shape.type == ZNSim::Shape::Type::Cylinder)
-			shown->GetTransform().scale = ZNVector3(object.shape.radius, object.shape.halfLength, object.shape.radius);
-		shown->GetTransform().position = object.pose.position;
-		shown->GetTransform().rotation = object.pose.rotation.ToEulerDegrees();
-		handles.push_back(scene.AddGameObject(shown));
+		ZNGameObject* shown = Show(object.name, object.look, object.shape, object.pose);
+		handles.push_back(shown ? scene.AddGameObject(shown) : ZNObjectHandle{});
 	}
+	for (const ZNSim::Volume& volume : world.GetVolumes())
+		if (ZNGameObject* shown = Show(volume.name, volume.look, volume.shape, volume.pose))
+			volumeHandles.push_back(scene.AddForwardGameObject(shown));
 }
 
 void ZNWorldView::Sync(const ZNSim::Simulation& simulation)

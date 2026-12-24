@@ -76,6 +76,7 @@
     <ClCompile Include="KickRule.cpp" />
     <ClCompile Include="PhysicsRule.cpp" />
     <ClCompile Include="PortalRule.cpp" />
+    <ClCompile Include="VolumeRule.cpp" />
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="World.cpp" />
@@ -97,6 +98,7 @@
     <ClInclude Include="KickRule.h" />
     <ClInclude Include="PhysicsRule.h" />
     <ClInclude Include="PortalRule.h" />
+    <ClInclude Include="VolumeRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />
     <ClInclude Include="Simulation.h" />

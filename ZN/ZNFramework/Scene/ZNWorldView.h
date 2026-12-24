@@ -14,10 +14,11 @@ namespace ZNSim { class Simulation; }
 namespace ZNFramework
 {
 	class ZNScene;
+	class ZNGameObject;
 	class ZNMesh;
 	class ZNMaterial;
 
-	// Shows a simulated world in a scene: one game object per world object. Copies one way only,
+	// Shows a simulated world in a scene: one game object per world object and volume. Copies one way only,
 	// world -> scene. Moving a scene object by hand does nothing to the world.
 	class ZNWorldView
 	{
@@ -27,7 +28,8 @@ namespace ZNFramework
 		ZNWorldView(const ZNWorldView&) = delete;
 		ZNWorldView& operator=(const ZNWorldView&) = delete;
 
-		// Which material an ObjectDesc::look name means. The caller keeps ownership.
+		// Which material a look name means. The caller keeps ownership. Volumes are drawn in the forward
+		// pass, so theirs needs a blending shader.
 		void SetLook(const std::string& look, ZNMaterial* material);
 
 		// Creates the scene objects, replacing the ones from an earlier Build(). Objects without a
@@ -38,7 +40,8 @@ namespace ZNFramework
 		void Sync(const ZNSim::Simulation& simulation);
 
 	private:
-		ZNMesh* MeshFor(const ZNSim::Object& object, ZNMaterial* material);
+		ZNGameObject* Show(const std::string& name, const std::string& look, const ZNSim::Shape& shape, const ZNSim::Pose& pose);
+		ZNMesh* MeshFor(const ZNSim::Shape& shape, const std::string& look, ZNMaterial* material);
 
 		ZNScene& scene;
 		std::unordered_map<std::string, ZNMaterial*> looks;
@@ -46,5 +49,6 @@ namespace ZNFramework
 		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.
 		std::map<std::pair<std::string, std::vector<float>>, std::unique_ptr<ZNMesh>> meshes;   // by look and measurements
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
+		std::vector<ZNObjectHandle> volumeHandles;
 	};
 }

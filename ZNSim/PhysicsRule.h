@@ -9,7 +9,8 @@ namespace ZNSim
 	// Reports what began to touch as the world's contacts.
 	//
 	// The World stays the truth: each step starts from the poses and velocities in it, so other rules
-	// may change them, and ends by writing the results back. Shape, density, bounce and friction are
+	// may change them, and ends by writing the results back. Forces and drag that earlier rules asked for
+	// are applied on the way. Shape, density, bounce and friction are
 	// read once, in Begin().
 	//
 	// Moving objects behave best between about 0.1 m and 10 m. Model smaller things scaled up.

@@ -15,5 +15,7 @@ namespace ZNFramework
 		virtual void EnableAdditiveBlend() {}
 		virtual void DisableDepthTest() {}
 		virtual void DisableDepthWrite() {}
+		// For objects drawn in the forward pass, which goes into the HDR scene color.
+		virtual void TargetSceneColor() {}
 	};
 }

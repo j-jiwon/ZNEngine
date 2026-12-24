@@ -82,6 +82,19 @@ namespace ZNSim
 		std::optional<Portal>    portal;
 	};
 
+	// A region where things are different: other gravity, water, slime. What is left out stays as it is
+	// outside; where volumes overlap, the later one counts. See VolumeRule.
+	struct Volume
+	{
+		std::string name;
+		Shape       shape;                  // anything but Mesh
+		Pose        pose;
+		std::optional<ZNVector3> gravity;   // instead of the environment's
+		std::optional<float>     density;   // of what fills it, kg/m3: lighter objects float. Water is 1000
+		std::optional<float>     viscosity; // stickiness, Pa s: water 0.001, honey 10
+		std::string look;
+	};
+
 	struct Environment
 	{
 		ZNVector3 gravity = ZNVector3(0.0f, -9.81f, 0.0f);
@@ -92,6 +105,7 @@ namespace ZNSim
 	{
 		Environment             environment;
 		std::vector<ObjectDesc> objects;
+		std::vector<Volume>     volumes;
 	};
 
 	struct Object
@@ -112,6 +126,12 @@ namespace ZNSim
 		std::optional<ZNVector3> oneWay;
 		std::optional<Portal>    portal;
 		bool                     hidden = false;   // inside a portal: not to be drawn
+
+		// For one step: rules before PhysicsRule add to these, PhysicsRule applies and clears them.
+		ZNVector3   force;             // N, at the centre
+		ZNVector3   torque;            // N m
+		float       drag = 0.0f;       // part of the velocity lost per second...
+		float       spinDrag = 0.0f;   // ...and of the spin
 	};
 
 	// Two objects that began to touch during the last step. Objects that stay in touch are not repeated.
@@ -136,6 +156,9 @@ namespace ZNSim
 		std::vector<Object>&       GetObjects()       { return objects; }
 		const std::vector<Object>& GetObjects() const { return objects; }
 
+		std::vector<Volume>&       GetVolumes()       { return volumes; }
+		const std::vector<Volume>& GetVolumes() const { return volumes; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
@@ -151,6 +174,7 @@ namespace ZNSim
 	private:
 		Environment         environment;
 		std::vector<Object> objects;
+		std::vector<Volume> volumes;
 		std::vector<Contact> contacts;
 		std::unordered_set<std::string> controls;   // the ones that are on
 	};

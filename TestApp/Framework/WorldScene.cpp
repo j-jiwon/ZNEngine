@@ -12,6 +12,11 @@ WorldScene::WorldScene(std::string worldFile)
 {
     shader.reset(Platform::CreateShader());
     shader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
+    volumeShader.reset(Platform::CreateShader());
+    volumeShader->Load(GetResourcePath() / L"Shaders" / L"volume.hlsli");
+    volumeShader->TargetSceneColor();
+    volumeShader->EnableAlphaBlend();
+    volumeShader->DisableDepthWrite();
 }
 
 WorldScene::~WorldScene() = default;
@@ -19,6 +24,12 @@ WorldScene::~WorldScene() = default;
 void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, float metallic)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, metallic, roughness));
+    view.SetLook(look, materials.back().get());
+}
+
+void WorldScene::AddVolumeLook(const char* look, ZNVector4 color)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
     view.SetLook(look, materials.back().get());
 }
 
@@ -94,6 +105,31 @@ void WorldScene::RenderForward()
         RenderSimulationPanel();
 }
 
+// The values a volume sets in the world file, while it runs.
+void WorldScene::RenderVolumeControls()
+{
+    std::vector<ZNSim::Volume>& volumes = simulation->GetWorld().GetVolumes();
+    for (size_t i = 0; i < volumes.size(); ++i)
+    {
+        ZNSim::Volume& volume = volumes[i];
+        if (!volume.gravity && !volume.density && !volume.viscosity)
+            continue;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::SeparatorText(volume.name.c_str());
+        bool changed = false;
+        if (volume.gravity)
+            changed |= ImGui::DragFloat3("Gravity", &volume.gravity->x, 0.1f, -200.0f, 200.0f, "%.1f");
+        if (volume.density)
+            changed |= ImGui::SliderFloat("Density", &*volume.density, 0.0f, 8000.0f, "%.0f kg/m3", ImGuiSliderFlags_AlwaysClamp);
+        if (volume.viscosity)
+            changed |= ImGui::SliderFloat("Viscosity", &*volume.viscosity, 0.0f, 5000.0f, "%.3f Pa s",
+                                          ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+        if (changed)
+            simulation->GetInitial().volumes[i] = volume;   // so that Reset() keeps it
+        ImGui::PopID();
+    }
+}
+
 void WorldScene::RenderSimulationPanel()
 {
     // Top-right, beside the engine's GBuffer Preview panel, which fills the height of the edge.
@@ -126,6 +162,7 @@ void WorldScene::RenderSimulationPanel()
         ImGui::Text("Time    %.3f s  (step %llu)", simulation->GetTime(),
                     static_cast<unsigned long long>(simulation->GetStepCount()));
         RenderPanelControls(*simulation);
+        RenderVolumeControls();
         ImGui::Separator();
     }
 

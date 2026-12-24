@@ -364,6 +364,27 @@ namespace
 		}
 		return d;
 	}
+
+	Volume ReadVolume(const json& j, size_t index)
+	{
+		const std::string at = "volumes[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "shape", "position", "rotation", "gravity", "density", "viscosity", "look" });
+		Volume v;
+		v.name = ReadName(j, at);
+		const std::string where = "'" + v.name + "'";
+		if (!j.contains("shape"))
+			Fail(where + ": needs a 'shape'");
+		v.shape = ReadShape(j["shape"], where + ".shape");
+		v.look = j.value("look", std::string());
+		if (j.contains("position"))  v.pose.position = ReadVector(j["position"], where + ".position");
+		if (j.contains("rotation"))  v.pose.rotation = ReadRotation(j["rotation"], where + ".rotation");
+		if (j.contains("gravity"))   v.gravity       = ReadVector(j["gravity"], where + ".gravity");
+		if (j.contains("density"))   v.density       = ReadNumber(j["density"], where + ".density");
+		if (j.contains("viscosity")) v.viscosity     = ReadNumber(j["viscosity"], where + ".viscosity");
+		if (v.density && !(*v.density >= 0.0f))     Fail(where + ".density: must not be negative");
+		if (v.viscosity && !(*v.viscosity >= 0.0f)) Fail(where + ".viscosity: must not be negative");
+		return v;
+	}
 }
 
 bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& error)
@@ -371,7 +392,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps" });
+		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps", "volumes" });
 
 		WorldDesc desc;
 		if (root.contains("gravity"))
@@ -401,10 +422,21 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 				desc.objects.push_back(ReadRamp(j, index++));
 		}
 
+		if (root.contains("volumes"))
+		{
+			if (!root["volumes"].is_array())
+				Fail("volumes: expected a list");
+			for (const json& j : root["volumes"])
+				desc.volumes.push_back(ReadVolume(j, desc.volumes.size()));
+		}
+
 		std::unordered_set<std::string> names;
 		for (const ObjectDesc& d : desc.objects)
 			if (!names.insert(d.name).second)
 				Fail("'" + d.name + "': name is used twice");
+		for (const Volume& v : desc.volumes)
+			if (!names.insert(v.name).second)
+				Fail("'" + v.name + "': name is used twice");
 
 		out = std::move(desc);
 		error.clear();

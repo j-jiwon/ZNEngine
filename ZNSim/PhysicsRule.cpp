@@ -210,7 +210,7 @@ struct PhysicsRule::Impl
 			body.mUserData = links.size();            // index into World::GetObjects()
 			body.mFriction = object.friction;
 			body.mRestitution = object.bounce;
-			// Air and water are the environment's business, not a constant hidden in here.
+			// Drag comes from other rules, step by step. Not a constant hidden in here.
 			body.mLinearDamping = 0.0f;
 			body.mAngularDamping = 0.0f;
 			body.mMaxAngularVelocity = 1000.0f;       // default 47 rad/s: too slow for a small fast ball
@@ -253,6 +253,13 @@ struct PhysicsRule::Impl
 			}
 			if (object.moves && (!SameVector(object.velocity, link.velocity) || !SameVector(object.spin, link.spin)))
 				bodies.SetLinearAndAngularVelocity(link.body, ToJolt(object.velocity), ToJolt(object.spin));
+			if (object.moves)
+			{
+				bodies.AddForceAndTorque(link.body, ToJolt(object.force), ToJolt(object.torque), JPH::EActivation::DontActivate);
+				JPH::MotionProperties* motion = system->GetBodyLockInterfaceNoLock().TryGetBody(link.body)->GetMotionProperties();
+				motion->SetLinearDamping(object.drag);
+				motion->SetAngularDamping(object.spinDrag);
+			}
 		}
 	}
 
@@ -273,6 +280,8 @@ struct PhysicsRule::Impl
 			object.pose = { FromJolt(position), FromJolt(rotation) };
 			object.velocity = FromJolt(velocity);
 			object.spin = FromJolt(spin);
+			object.force = object.torque = ZNVector3();
+			object.drag = object.spinDrag = 0.0f;
 
 			links[i].pose = object.pose;
 			links[i].velocity = object.velocity;

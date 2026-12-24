@@ -25,6 +25,7 @@ protected:
 
     void LoadWorldFile();
     void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f);
+    void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
@@ -32,10 +33,12 @@ protected:
 private:
     void TogglePlay();
     void RenderSimulationPanel();
+    void RenderVolumeControls();
 
     std::string worldFile;
     std::string loadError;
     std::unique_ptr<ZNFramework::ZNShader>                shader;
+    std::unique_ptr<ZNFramework::ZNShader>                volumeShader;
     std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> materials;
     ZNFramework::ZNWorldView                              view;
 };

@@ -171,6 +171,12 @@ void Shader::SetRenderTargetFormats(uint32 numRenderTargets, const DXGI_FORMAT* 
 	RebuildPSO();
 }
 
+void Shader::TargetSceneColor()
+{
+	const DXGI_FORMAT hdrFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+	SetRenderTargetFormats(1, &hdrFormat);
+}
+
 void Shader::DisableDepthTest()
 {
 	pipelineDesc.DepthStencilState.DepthEnable = FALSE;

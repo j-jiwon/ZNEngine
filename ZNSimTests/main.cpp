@@ -6,6 +6,7 @@
 #include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
+#include "ZNSim/VolumeRule.h"
 #include "ZNSim/WorldFile.h"
 #include "ZNFramework/ZNTransform.h"
 #include <algorithm>
@@ -698,6 +699,209 @@ namespace
 		CHECK((ball->pose.position - ball->previousPose.position).Length() < 0.02f);
 	}
 
+	Volume Region(ZNVector3 position, ZNVector3 size)
+	{
+		Volume v;
+		v.name = "region";
+		v.shape.type = Shape::Type::Box;
+		v.shape.halfExtents = size * 0.5f;
+		v.pose.position = position;
+		return v;
+	}
+
+	void AddVolumesAndPhysics(Simulation& sim)
+	{
+		sim.AddRule(std::make_unique<VolumeRule>());
+		AddPhysics(sim);
+	}
+
+	void TestVolumeGravity()
+	{
+		// Sideways gravity inside; outside nothing changes.
+		WorldDesc desc;
+		desc.objects = { Ball(ZNVector3(0, 0, 0), 0.1f), Ball(ZNVector3(20, 0, 0), 0.1f), Ball(ZNVector3(40, 0, 0), 0.1f) };
+		desc.objects[1].name = "outside";
+		desc.objects[2].name = "overlap";
+		desc.volumes = { Region(ZNVector3(0, 0, 0), ZNVector3(10, 10, 10)), Region(ZNVector3(40, 0, 0), ZNVector3(10, 10, 10)),
+			Region(ZNVector3(40, 0, 0), ZNVector3(10, 10, 10)) };
+		desc.volumes[0].gravity = ZNVector3(2, 0, 0);
+		desc.volumes[1].gravity = ZNVector3(2, 0, 0);
+		desc.volumes[2].gravity = ZNVector3(0, 0, 3);
+		Simulation sim(desc);
+		AddVolumesAndPhysics(sim);
+		sim.Step(240);
+		CHECK(Near(sim.GetWorld().Find("ball")->velocity, ZNVector3(2, 0, 0), 1e-3f));
+		CHECK(Near(sim.GetWorld().Find("outside")->velocity, ZNVector3(0, -9.81f, 0), 1e-3f));
+		CHECK(Near(sim.GetWorld().Find("overlap")->velocity, ZNVector3(0, 0, 3), 1e-3f));   // the later one counts
+		CHECK(sim.GetWorld().Find("ball")->spin.Length() < 1e-3f);
+
+		// Changing it while running works at once; Reset() goes back to the file.
+		sim.GetWorld().GetVolumes()[0].gravity = ZNVector3(-2, 0, 0);
+		sim.Step(240);
+		CHECK(Near(sim.GetWorld().Find("ball")->velocity, ZNVector3(0, 0, 0), 1e-3f));
+		sim.Reset();
+		sim.Step(240);
+		CHECK(Near(sim.GetWorld().Find("ball")->velocity, ZNVector3(2, 0, 0), 1e-3f));
+
+		// Upside down, a ball bounces on the ceiling and comes to rest there.
+		WorldDesc up;
+		up.objects = { Ball(ZNVector3(0, 0, 0), 0.25f), Box("ceiling", ZNVector3(0, 3.1f, 0), ZNVector3(4, 0.2f, 4)) };
+		up.objects[0].bounce = 0.5f;
+		up.objects[1].bounce = 0.0f;
+		up.volumes = { Region(ZNVector3(0, 0, 0), ZNVector3(4, 6, 4)) };
+		up.volumes[0].gravity = ZNVector3(0, 98.1f, 0);
+		Simulation flipped(up);
+		AddVolumesAndPhysics(flipped);
+		flipped.Step(1200);
+		const Object* ball = flipped.GetWorld().Find("ball");
+		CHECK(Near(ball->pose.position.y, 2.75f, 0.01f));
+		float fastest = 0.0f;
+		for (int i = 0; i < 240; ++i)
+		{
+			flipped.Step();
+			fastest = std::fmax(fastest, ball->velocity.Length());
+		}
+		CHECK(fastest < 0.01f);
+	}
+
+	void TestBuoyancy()
+	{
+		// Water up to y = 0, thick enough for everything to settle.
+		WorldDesc desc;
+		Volume water = Region(ZNVector3(0, -10, 0), ZNVector3(200, 20, 200));
+		water.density = 1000.0f;
+		water.viscosity = 300.0f;
+		desc.volumes = { water };
+		ObjectDesc half = Ball(ZNVector3(0, 0.3f, 0), 0.5f);
+		half.density = 500;
+		ObjectDesc level = Ball(ZNVector3(10, -5, 0), 0.5f);
+		level.name = "level";
+		level.density = 1000;
+		ObjectDesc crate = Box("crate", ZNVector3(20, 0, 0), ZNVector3(1, 1, 1));
+		crate.moves = true;
+		crate.density = 700;
+		ObjectDesc raft = Box("raft", ZNVector3(30, 0, 0), ZNVector3(2, 0.4f, 2));
+		raft.moves = true;
+		raft.density = 400;
+		raft.pose.rotation = ZNQuaternion::FromAxisAngle(ZNVector3(0, 0, 1), 0.4f);
+		ObjectDesc log = Box("log", ZNVector3(40, 0, 0), ZNVector3(1, 1, 1));
+		log.shape = {};
+		log.shape.type = Shape::Type::Cylinder;
+		log.shape.radius = 0.5f;
+		log.shape.halfLength = 0.2f;
+		log.moves = true;
+		log.density = 250;
+		desc.objects = { half, level, crate, raft, log };
+		Simulation sim(desc);
+		AddVolumesAndPhysics(sim);
+		sim.Step(240 * 20);
+		const World& world = sim.GetWorld();
+		CHECK(Near(world.Find("ball")->pose.position.y, 0.0f, 0.01f));             // half under
+		CHECK(Near(world.Find("level")->pose.position, ZNVector3(10, -5, 0), 1e-3f));
+		CHECK(Near(world.Find("crate")->pose.position.y, -0.2f, 0.01f));           // 70% under
+		CHECK(Near(world.Find("raft")->pose.position.y, 0.04f, 0.01f));            // 40% under, and level again
+		CHECK(Near(world.Find("raft")->pose.rotation.Rotate(ZNVector3(0, 1, 0)), ZNVector3(0, 1, 0), 0.01f));
+		CHECK(Near(world.Find("log")->pose.position.y, 0.1f, 0.01f));
+		for (const Object& object : world.GetObjects())
+			CHECK(object.velocity.Length() < 1e-3f && object.spin.Length() < 1e-3f);
+
+		// The first step in clear water: weight minus the weight of the water.
+		WorldDesc iron;
+		iron.objects = { Ball(ZNVector3(0, -5, 0), 0.5f) };
+		iron.objects[0].density = 4000;
+		iron.volumes = { water };
+		iron.volumes[0].viscosity.reset();
+		Simulation sinking(iron);
+		AddVolumesAndPhysics(sinking);
+		sinking.Step();
+		CHECK(Near(sinking.GetWorld().Find("ball")->velocity.y, -9.81f * 0.75f / 240.0f, 1e-5f));
+
+		// Buoyancy goes against the gravity of its own region.
+		iron.objects[0].density = 500;
+		iron.volumes[0].gravity = ZNVector3(4, 0, 0);
+		Simulation sideways(iron);
+		AddVolumesAndPhysics(sideways);
+		sideways.Step();
+		CHECK(Near(sideways.GetWorld().Find("ball")->velocity, ZNVector3(-4.0f / 240.0f, 0, 0), 1e-5f));
+	}
+
+	void TestDrag()
+	{
+		const auto fall = [](float density, float viscosity, float ballDensity, ZNVector3 velocity, int steps) {
+			WorldDesc desc;
+			desc.objects = { Ball(ZNVector3(0, 0, 0), 0.25f) };
+			desc.objects[0].density = ballDensity;
+			desc.objects[0].velocity = velocity;
+			desc.volumes = { Region(ZNVector3(0, 0, 0), ZNVector3(2000, 2000, 2000)) };
+			desc.volumes[0].density = density;
+			desc.volumes[0].viscosity = viscosity;
+			Simulation sim(desc);
+			AddVolumesAndPhysics(sim);
+			sim.Step(steps);
+			return sim.GetWorld().Find("ball")->velocity;
+		};
+		// The speed where drag balances weight, from the textbook: with the square, then Stokes' law.
+		const float water = std::sqrt(8.0f / 3.0f * 0.25f * 9.81f * 1.0f / 0.47f);
+		CHECK(Near(fall(1000, 0, 2000, ZNVector3(0, 0, 0), 2400).y, -water, 0.01f * water));
+		const float sticky = 2.0f / 9.0f * 0.25f * 0.25f * 9.81f * 2000.0f / 500.0f;
+		CHECK(Near(fall(0, 500, 2000, ZNVector3(0, 0, 0), 2400).y, -sticky, 0.01f * sticky));
+		// Extreme drag stops things, it never throws them back.
+		const ZNVector3 stopped = fall(0, 1e6f, 10, ZNVector3(50, 0, 0), 1);
+		CHECK(stopped.x >= 0.0f && stopped.x < 0.1f);
+
+		// Turning slows down too.
+		WorldDesc desc;
+		desc.environment.gravity = ZNVector3(0, 0, 0);
+		desc.objects = { Ball(ZNVector3(0, 0, 0), 0.25f), Ball(ZNVector3(100, 0, 0), 0.25f) };
+		desc.objects[1].name = "free";
+		desc.volumes = { Region(ZNVector3(0, 0, 0), ZNVector3(10, 10, 10)) };
+		desc.volumes[0].viscosity = 10.0f;
+		Simulation sim(desc);
+		AddVolumesAndPhysics(sim);
+		for (Object& object : sim.GetWorld().GetObjects())
+			object.spin = ZNVector3(0, 10, 0);
+		sim.Step(24);
+		const float rate = 15.0f * 10.0f / (1000.0f * 0.0625f);   // 8 pi mu r^3 / (2/5 m r^2)
+		CHECK(Near(sim.GetWorld().Find("ball")->spin.y, 10.0f * std::exp(-rate * 0.1f), 0.05f));
+		CHECK(Near(sim.GetWorld().Find("free")->spin.y, 10.0f, 1e-4f));
+	}
+
+	// The world that shows all of it: the same ball dropped in five places.
+	void TestVolumeWorld(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "volumes.json", desc, error));
+		if (!error.empty()) std::printf("  %s\n", error.c_str());
+		CHECK(desc.volumes.size() == 4);
+		Simulation sim(desc);
+		AddVolumesAndPhysics(sim);
+
+		std::map<std::string, double> landed;
+		float highestAfterTurning = 0.0f, lowest = 10.0f;
+		for (int i = 0; i < 240 * 30; ++i)
+		{
+			sim.Step();
+			for (const char* name : { "ball_plain", "ball_moon", "ball_water", "ball_slime" })
+				if (!landed.count(name) && sim.GetWorld().Find(name)->pose.position.y < 0.26f)
+					landed[name] = sim.GetTime();
+			const float y = sim.GetWorld().Find("ball_up")->pose.position.y;
+			lowest = std::fmin(lowest, y);
+			if (lowest < 3.0f) highestAfterTurning = std::fmax(highestAfterTurning, y);
+		}
+		std::printf("volumes: landed after %.2f plain, %.2f moon, %.2f water, %.2f slime s\n", landed["ball_plain"], landed["ball_moon"],
+			landed["ball_water"], landed["ball_slime"]);
+		CHECK(landed.size() == 4 && landed["ball_plain"] < landed["ball_moon"] && landed["ball_plain"] < landed["ball_water"]
+			&& landed["ball_water"] < landed["ball_slime"]);
+		CHECK(lowest > 0.3f && highestAfterTurning > 6.0f);   // falls up again before it reaches the floor
+		for (const char* name : { "crate_light", "crate_heavy", "crate_slime", "crate_iron" })
+		{
+			const Object* crate = sim.GetWorld().Find(name);
+			std::printf("volumes: %s at %.2f %.2f %.2f, %.3f m/s\n", name, crate->pose.position.x, crate->pose.position.y, crate->pose.position.z, crate->velocity.Length());
+			CHECK(std::string(name) == "crate_iron" ? crate->pose.position.y < 0.6f : crate->pose.position.y > 3.0f && crate->pose.position.y < 4.0f);
+		}
+	}
+
 	void TestPinball(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -972,6 +1176,14 @@ namespace
 			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[0,1,0]]}]})",
 			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[1,0,0],[0,0,0]]}]})",
 			R"({"ramps":[{"name":"r","thickness":0.1,"points":[[0,0,0],[1,0,0]]}]})",
+			R"({"volumes":{}})",
+			R"({"volumes":[{"name":"v"}]})",
+			R"({"volumes":[{"shape":{"sphere":1}}]})",
+			R"({"volumes":[{"name":"v","shape":{"sphere":1},"density":-1}]})",
+			R"({"volumes":[{"name":"v","shape":{"sphere":1},"viscosity":-1}]})",
+			R"({"volumes":[{"name":"v","shape":{"sphere":1},"gravity":5}]})",
+			R"({"volumes":[{"name":"v","shape":{"sphere":1},"drag":5}]})",
+			R"({"objects":[{"name":"v","shape":{"sphere":1}}],"volumes":[{"name":"v","shape":{"sphere":1}}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[1,0]],"thickness":1}]})",
@@ -1039,6 +1251,10 @@ int main(int argc, char** argv)
 	TestOneWay();
 	TestRamp();
 	TestPortal();
+	TestVolumeGravity();
+	TestBuoyancy();
+	TestDrag();
+	TestVolumeWorld(argc > 1 ? argv[1] : "Resources");
 	TestRulesRunInOrder();
 	TestWorldFile(argc > 1 ? argv[1] : "Resources");
 	TestPinball(argc > 1 ? argv[1] : "Resources");

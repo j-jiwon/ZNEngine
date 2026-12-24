@@ -3,7 +3,7 @@
 using namespace ZNSim;
 
 World::World(const WorldDesc& desc)
-	: environment(desc.environment)
+	: environment(desc.environment), volumes(desc.volumes)
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)

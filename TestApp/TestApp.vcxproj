@@ -122,6 +122,7 @@
     <ClCompile Include="App.cpp" />
     <ClCompile Include="Framework\CCTVScene.cpp" />
     <ClCompile Include="Framework\FallingBallScene.cpp" />
+    <ClCompile Include="Framework\VolumeScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\PinballScene.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
@@ -146,6 +147,7 @@
   <ItemGroup>
     <ClInclude Include="Framework\CCTVScene.h" />
     <ClInclude Include="Framework\FallingBallScene.h" />
+    <ClInclude Include="Framework\VolumeScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\PinballScene.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />
