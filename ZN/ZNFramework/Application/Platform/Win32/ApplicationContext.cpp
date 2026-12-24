@@ -262,7 +262,9 @@ void ApplicationContext::OnMouseEvent(struct MouseEvent event)
 
 void ApplicationContext::OnKeyboardEvent(struct KeyboardEvent event)
 {
-    if (ImGui::GetIO().WantCaptureKeyboard)
+    // Only typing blocks hotkeys. WantCaptureKeyboard is also set while any panel merely has focus,
+    // which would leave them dead after every button click.
+    if (ImGui::GetIO().WantTextInput)
         return;
 
     if (currentScene)

@@ -732,7 +732,7 @@ void SceneDebugUI::Render(ZNScene* scene)
 
     // --- Scenes (top bar) ---
     ImGui::SetNextWindowPos(ImVec2(UILayout::ScenesX, UILayout::ScenesY), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, 0.f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, 0.f), ImGuiCond_Always);   // always fits every button
     ImGui::Begin("Scenes");
     const auto& entries = SceneManager::Get().GetEntries();
     int current = SceneManager::Get().GetCurrentIndex();
