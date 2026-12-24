@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 
@@ -66,6 +67,17 @@ namespace
 
 	JPH::Ref<JPH::Shape> MakeShape(const Object& object)
 	{
+		if (object.shape.type == Shape::Type::Mesh)
+		{
+			JPH::TriangleList triangles;
+			const std::vector<ZNVector3>& corners = object.shape.triangles;
+			for (size_t i = 0; i + 2 < corners.size(); i += 3)
+				triangles.push_back(JPH::Triangle(ToJolt(corners[i]), ToJolt(corners[i + 1]), ToJolt(corners[i + 2])));
+			const JPH::ShapeSettings::ShapeResult result = JPH::MeshShapeSettings(triangles).Create();
+			JPH_ASSERT(result.IsValid());
+			return result.Get();
+		}
+
 		JPH::ConvexShape* shape;
 		if (object.shape.type == Shape::Type::Sphere)
 			shape = new JPH::SphereShape(object.shape.radius);

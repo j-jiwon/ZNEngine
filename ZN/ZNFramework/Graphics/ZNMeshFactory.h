@@ -1,4 +1,6 @@
 #pragma once
+#include "../Math/ZNVector3.h"
+#include <vector>
 
 namespace ZNFramework
 {
@@ -20,6 +22,9 @@ namespace ZNFramework
 		// Creates a capsule lying along x
 		// halfLength: from the centre to the middle of either round end
 		static ZNMesh* CreateCapsule(float radius, float halfLength, int stacks = 16, int slices = 24);
+
+		// Creates a mesh from triangles, three corners each, counterclockwise seen from outside
+		static ZNMesh* CreateFlatShaded(const std::vector<ZNVector3>& corners);
 
 		// Creates a closed cylinder standing along y, centred on the origin
 		static ZNMesh* CreateCylinder(float radius, float halfHeight, int slices = 32);

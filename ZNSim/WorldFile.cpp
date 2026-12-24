@@ -2,6 +2,7 @@
 #include "ZNFramework/Math/ZNMath.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <initializer_list>
@@ -150,6 +151,19 @@ namespace
 		return k;
 	}
 
+	Portal ReadPortal(const json& j, const std::string& where)
+	{
+		CheckKeys(j, where, { "to", "velocity", "hold" });
+		if (!j.contains("to"))
+			Fail(where + ": needs a place 'to' go");
+		Portal p;
+		p.to = ReadVector(j["to"], where + ".to");
+		if (j.contains("velocity")) p.velocity    = ReadVector(j["velocity"], where + ".velocity");
+		if (j.contains("hold"))     p.holdSeconds = ReadNumber(j["hold"], where + ".hold");
+		if (!(p.holdSeconds >= 0.0f)) Fail(where + ".hold: must not be negative");
+		return p;
+	}
+
 	void ReadSurface(const json& j, ObjectDesc& d, const std::string& where)
 	{
 		if (j.contains("kick"))     d.kick     = ReadKick(j["kick"], where + ".kick");
@@ -166,12 +180,12 @@ namespace
 		return j["name"].get<std::string>();
 	}
 
-	// A wall standing on y = 0 along a line of [x, z] points: one box per stretch, named "name/0",
-	// "name/1"... Curves are written as several short stretches.
+	// A wall along a line of [x, z] points, standing on y = "base" (0 when left out): one box per
+	// stretch, named "name/0", "name/1"... Curves are written as several short stretches.
 	void ReadWall(const json& j, size_t index, std::vector<ObjectDesc>& out)
 	{
 		const std::string at = "walls[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "points", "height", "thickness", "bounce", "friction", "look", "kick" });
+		CheckKeys(j, at, { "name", "points", "height", "thickness", "base", "bounce", "friction", "look", "kick" });
 		const std::string name = ReadName(j, at);
 		const std::string where = "'" + name + "'";
 		if (!j.contains("points") || !j["points"].is_array() || j["points"].size() < 2)
@@ -186,12 +200,14 @@ namespace
 		const float height = ReadPositive(j["height"], where + ".height");
 		const float thickness = ReadPositive(j["thickness"], where + ".thickness");
 
+		const float base = j.contains("base") ? ReadNumber(j["base"], where + ".base") : 0.0f;
+
 		std::vector<ZNVector3> points;
 		for (const json& p : j["points"])
 		{
 			if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number())
 				Fail(where + ".points: expected [x, z]");
-			points.push_back(ZNVector3(p[0].get<float>(), 0.5f * height, p[1].get<float>()));
+			points.push_back(ZNVector3(p[0].get<float>(), base + 0.5f * height, p[1].get<float>()));
 			if (points.size() > 1 && points.back() == points[points.size() - 2])
 				Fail(where + ".points: the same point twice in a row");
 		}
@@ -218,11 +234,106 @@ namespace
 		}
 	}
 
+	// A strip to roll along, one mesh following [x, y, z] or [x, y, z, width] points in the middle of
+	// its surface. "rail" is the height of the edges. Where the space underneath is lower than
+	// "closedBelow", it is filled down to y = 0, so that nothing gets wedged there.
+	ObjectDesc ReadRamp(const json& j, size_t index)
+	{
+		const std::string at = "ramps[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "points", "width", "thickness", "rail", "closedBelow", "bounce", "friction", "look" });
+		ObjectDesc d;
+		d.name = ReadName(j, at);
+		const std::string where = "'" + d.name + "'";
+		if (!j.contains("points") || !j["points"].is_array() || j["points"].size() < 2)
+			Fail(where + ": needs at least two 'points'");
+		if (!j.contains("width") || !j.contains("thickness"))
+			Fail(where + ": needs 'width' and 'thickness'");
+		d.look = j.value("look", std::string());
+		ReadSurface(j, d, where);
+		const float width = ReadPositive(j["width"], where + ".width");
+		const float thickness = ReadPositive(j["thickness"], where + ".thickness");
+		const float rail = j.contains("rail") ? ReadPositive(j["rail"], where + ".rail") : 0.0f;
+		const float closedBelow = j.contains("closedBelow") ? ReadNumber(j["closedBelow"], where + ".closedBelow") : 0.0f;
+
+		std::vector<ZNVector3> points;
+		std::vector<float> widths;
+		for (const json& p : j["points"])
+		{
+			const bool numbers = p.is_array() && std::all_of(p.begin(), p.end(), [](const json& n) { return n.is_number(); });
+			if (!numbers || (p.size() != 3 && p.size() != 4))
+				Fail(where + ".points: expected [x, y, z] or [x, y, z, width]");
+			points.push_back(ZNVector3(p[0].get<float>(), p[1].get<float>(), p[2].get<float>()));
+			widths.push_back(p.size() == 4 ? ReadPositive(p[3], where + ".points: width") : width);
+		}
+		d.pose.position = points[0];
+
+		// Seen from above: which way each stretch goes, and across it.
+		const size_t count = points.size() - 1;
+		std::vector<ZNVector3> across;
+		for (size_t i = 0; i < count; ++i)
+		{
+			const ZNVector3 along(points[i + 1].x - points[i].x, 0.0f, points[i + 1].z - points[i].z);
+			if (!(along.LengthSq() > 0.0f))
+				Fail(where + ".points: must not go straight up or stay in place");
+			across.push_back(ZNVector3(along.z, 0.0f, -along.x) * (1.0f / along.Length()));
+		}
+
+		// The outline across the strip: outside of one rail, over it, along the surface, over the other.
+		using Section = std::array<ZNVector3, 8>;
+		const auto section = [&](size_t i, float bottom) {
+			ZNVector3 side = i == 0 ? across[0] : i == count ? across[count - 1] : across[i - 1] + across[i];
+			const float length = side.Length();
+			if (!(length > 0.5f))
+				Fail(where + ".points: too sharp a turn");
+			side = side * (i == 0 || i == count ? 1.0f : 2.0f / (length * length));   // mitred
+			const ZNVector3 p = points[i] - points[0];
+			const auto corner = [&](float sideways, float y) { return ZNVector3(p.x + side.x * sideways, y - points[0].y, p.z + side.z * sideways); };
+			const float inner = 0.5f * widths[i], outer = inner + thickness, y = points[i].y;
+			return Section{ corner(outer, bottom), corner(outer, y + rail), corner(inner, y + rail), corner(inner, y),
+				corner(-inner, y), corner(-inner, y + rail), corner(-outer, y + rail), corner(-outer, bottom) };
+		};
+		std::vector<ZNVector3>& triangles = d.shape.triangles;
+		const auto triangle = [&](const ZNVector3& a, const ZNVector3& b, const ZNVector3& c) {
+			if (ZNVector3::Cross(b - a, c - a).LengthSq() > 1e-14f)
+				triangles.insert(triangles.end(), { a, b, c });
+		};
+		const auto quad = [&](const ZNVector3& a, const ZNVector3& b, const ZNVector3& c, const ZNVector3& e) {
+			triangle(a, b, c);
+			triangle(a, c, e);
+		};
+
+		d.shape.type = Shape::Type::Mesh;
+		Section last;
+		bool lastClosed = false;
+		for (size_t i = 0; i < count; ++i)
+		{
+			const float under[2] = { points[i].y - thickness, points[i + 1].y - thickness };
+			const bool closed = (std::min)(under[0], under[1]) < closedBelow;
+			const Section from = section(i, closed ? (std::min)(0.0f, under[0]) : under[0]);
+			const Section to = section(i + 1, closed ? (std::min)(0.0f, under[1]) : under[1]);
+			for (size_t k = 0; k < 8; ++k)
+				quad(from[k], from[(k + 1) % 8], to[(k + 1) % 8], to[k]);
+			if (i == 0)
+				for (const std::array<int, 4>& c : { std::array<int, 4>{ 3, 2, 1, 0 }, { 7, 4, 3, 0 }, { 7, 6, 5, 4 } })
+					quad(from[c[0]], from[c[1]], from[c[2]], from[c[3]]);
+			else if (lastClosed && !closed)
+				quad(last[0], from[0], from[7], last[7]);
+			else if (!lastClosed && closed)
+				quad(from[7], last[7], last[0], from[0]);
+			if (i + 1 == count)
+				for (const std::array<int, 4>& c : { std::array<int, 4>{ 0, 1, 2, 3 }, { 0, 3, 4, 7 }, { 4, 5, 6, 7 } })
+					quad(to[c[0]], to[c[1]], to[c[2]], to[c[3]]);
+			last = to;
+			lastClosed = closed;
+		}
+		return d;
+	}
+
 	ObjectDesc ReadObject(const json& j, size_t index)
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look", "kick", "oneWay" });
+			"density", "bounce", "friction", "look", "kick", "oneWay", "portal" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -244,6 +355,7 @@ namespace
 		if (j.contains("velocity")) d.velocity      = ReadVector(j["velocity"], where + ".velocity");
 		if (j.contains("density"))  d.density       = ReadPositive(j["density"], where + ".density");
 		ReadSurface(j, d, where);
+		if (j.contains("portal"))   d.portal        = ReadPortal(j["portal"], where + ".portal");
 		if (j.contains("oneWay"))
 		{
 			d.oneWay = ReadVector(j["oneWay"], where + ".oneWay");
@@ -259,7 +371,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "objects", "walls" });
+		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps" });
 
 		WorldDesc desc;
 		if (root.contains("gravity"))
@@ -279,6 +391,14 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 			size_t index = 0;
 			for (const json& j : root["walls"])
 				ReadWall(j, index++, desc.objects);
+		}
+		if (root.contains("ramps"))
+		{
+			if (!root["ramps"].is_array())
+				Fail("ramps: expected a list");
+			size_t index = 0;
+			for (const json& j : root["ramps"])
+				desc.objects.push_back(ReadRamp(j, index++));
 		}
 
 		std::unordered_set<std::string> names;

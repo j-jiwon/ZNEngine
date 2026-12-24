@@ -16,13 +16,15 @@ namespace ZNSim
 
 	struct Shape
 	{
-		enum class Type { Sphere, Box, Capsule, Cylinder };
+		enum class Type { Sphere, Box, Capsule, Cylinder, Mesh };
 
 		Type      type = Type::Sphere;
 		float     radius = 0.5f;                                     // Sphere, Capsule, Cylinder
 		float     halfLength = 0.5f;                                 // Capsule: along x, centre to the middle of an end
 		                                                             // Cylinder: along y, half its height
 		ZNVector3 halfExtents = ZNVector3(0.5f, 0.5f, 0.5f);         // Box
+		std::vector<ZNVector3> triangles;                            // Mesh: three corners each, counterclockwise
+		                                                             // from outside. Cannot be moved by physics
 	};
 
 	struct Pose
@@ -54,6 +56,14 @@ namespace ZNSim
 		float     restSeconds = 0.0f;   // after a kick it is an ordinary object for this long
 	};
 
+	// Takes whatever moving object touches it somewhere else. See PortalRule.
+	struct Portal
+	{
+		ZNVector3 to;                   // must not touch another portal
+		ZNVector3 velocity;             // on the way out
+		float     holdSeconds = 0.0f;   // spent inside
+	};
+
 	// How an object starts out. `look` is only a name: whoever draws the world decides what it means.
 	struct ObjectDesc
 	{
@@ -69,6 +79,7 @@ namespace ZNSim
 		std::string look;
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
+		std::optional<Portal>    portal;
 	};
 
 	struct Environment
@@ -99,6 +110,8 @@ namespace ZNSim
 		std::string look;
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;
+		std::optional<Portal>    portal;
+		bool                     hidden = false;   // inside a portal: not to be drawn
 	};
 
 	// Two objects that began to touch during the last step. Objects that stay in touch are not repeated.

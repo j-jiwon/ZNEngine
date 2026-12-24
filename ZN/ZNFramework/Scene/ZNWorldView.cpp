@@ -20,9 +20,12 @@ void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
 ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 {
 	const ZNSim::Shape& shape = object.shape;
-	const bool capsule = shape.type == ZNSim::Shape::Type::Capsule;
-	std::unique_ptr<ZNMesh>& mesh = meshes[{ shape.type, object.look,
-		capsule ? shape.radius : 1.0f, capsule ? shape.halfLength : 1.0f }];
+	std::vector<float> measurements = { static_cast<float>(shape.type) };
+	if (shape.type == ZNSim::Shape::Type::Capsule)
+		measurements.insert(measurements.end(), { shape.radius, shape.halfLength });
+	for (const ZNVector3& corner : shape.triangles)
+		measurements.insert(measurements.end(), { corner.x, corner.y, corner.z });
+	std::unique_ptr<ZNMesh>& mesh = meshes[{ object.look, measurements }];
 	if (!mesh)
 	{
 		switch (shape.type)
@@ -31,6 +34,7 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 		case ZNSim::Shape::Type::Box:     mesh.reset(ZNMeshFactory::CreateCube(1.0f)); break;
 		case ZNSim::Shape::Type::Cylinder: mesh.reset(ZNMeshFactory::CreateCylinder(1.0f, 1.0f)); break;
 		case ZNSim::Shape::Type::Capsule: mesh.reset(ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength)); break;
+		case ZNSim::Shape::Type::Mesh:    mesh.reset(ZNMeshFactory::CreateFlatShaded(shape.triangles)); break;
 		}
 		mesh->SetMaterial(material);
 	}
@@ -80,6 +84,7 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 		ZNGameObject* shown = scene.Resolve(handles[i]);
 		if (!shown)
 			continue;
+		shown->SetVisible(!objects[i].hidden);
 		const ZNSim::Pose pose = simulation.GetBlendedPose(objects[i]);
 		shown->GetTransform().position = pose.position;
 		shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();

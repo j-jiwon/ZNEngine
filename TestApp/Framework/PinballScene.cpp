@@ -2,6 +2,7 @@
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
+#include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -42,6 +43,8 @@ void PinballScene::Initialize()
     AddLook("plunger", ZNVector4(0.60f, 0.60f, 0.65f, 1.0f), 0.30f);
     AddLook("bumper", ZNVector4(0.10f, 0.65f, 0.60f, 1.0f), 0.35f);
     AddLook("kicker", ZNVector4(0.95f, 0.35f, 0.10f, 1.0f), 0.40f);
+    AddLook("ramp", ZNVector4(0.45f, 0.30f, 0.75f, 1.0f), 0.45f);
+    AddLook("wormhole", ZNVector4(0.95f, 0.10f, 0.55f, 1.0f), 0.40f);
     AddLook("gate", ZNVector4(0.30f, 0.80f, 0.30f, 1.0f), 0.40f);
     AddBallLook("ball");
 
@@ -55,6 +58,7 @@ void PinballScene::AddRules(ZNSim::Simulation& sim)
     sim.AddRule(std::make_unique<ZNSim::DriveRule>());
     sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
     sim.AddRule(std::make_unique<ZNSim::KickRule>());
+    sim.AddRule(std::make_unique<ZNSim::PortalRule>());
     sim.AddRule(std::make_unique<ZNSim::ReturnFallenRule>(-2.0f));
 }
 

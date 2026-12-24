@@ -3,10 +3,12 @@
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
+#include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
 #include "ZNSim/WorldFile.h"
 #include "ZNFramework/ZNTransform.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -622,6 +624,80 @@ namespace
 				}
 	}
 
+	void TestRamp()
+	{
+		// Up 0.5 m, around a corner on a bridge, closed underneath while the space is low.
+		const char* text = R"({"gravity":[0,-9.81,0],
+			"objects":[{"name":"ball","shape":{"sphere":0.1},"moves":true,"position":[-1,0.1,0],"bounce":0,"friction":0.3},
+				{"name":"floor","shape":{"box":[20,0.2,20]},"position":[0,-0.1,0],"bounce":0}],
+			"ramps":[{"name":"ramp","width":0.5,"thickness":0.05,"rail":0.2,"closedBelow":0.3,"friction":0.1,"bounce":0.1,
+				"points":[[0,0,0],[1,0.25,0],[2,0.5,0],[2.6,0.5,0.2],[2.9,0.5,0.8],[2.9,0.5,2]]}]})";
+		WorldDesc desc;
+		std::string error;
+		CHECK(ParseWorld(text, desc, error));
+		CHECK(desc.objects.size() == 3 && desc.objects[2].shape.type == Shape::Type::Mesh);
+		if (desc.objects.size() != 3) return;
+
+		// The mesh is closed and faces outward: its volume adds up.
+		float volume = 0.0f;
+		const std::vector<ZNVector3>& corners = desc.objects[2].shape.triangles;
+		for (size_t i = 0; i + 2 < corners.size(); i += 3)
+			volume += ZNVector3::Dot(corners[i], ZNVector3::Cross(corners[i + 1], corners[i + 2])) / 6.0f;
+		CHECK(volume > 0.3f && volume < 0.7f);
+
+		const auto roll = [&](ZNVector3 from, ZNVector3 velocity, int steps, float& highest) {
+			WorldDesc copy = desc;
+			copy.objects[0].pose.position = from;
+			copy.objects[0].velocity = velocity;
+			Simulation sim(copy);
+			AddPhysics(sim);
+			highest = 0.0f;
+			for (int i = 0; i < steps; ++i)
+			{
+				sim.Step();
+				highest = std::fmax(highest, sim.GetWorld().Find("ball")->pose.position.y);
+			}
+			return sim.GetWorld().Find("ball")->pose.position;
+		};
+		float highest;
+		ZNVector3 end = roll(ZNVector3(-1, 0.1f, 0), ZNVector3(5.5f, 0, 0), 960, highest);
+		CHECK(end.z > 2.0f && highest > 0.59f && highest < 0.75f);       // over it and off the far end
+		end = roll(ZNVector3(-1, 0.1f, 0), ZNVector3(2, 0, 0), 600, highest);
+		CHECK(end.x < 0.0f && highest < 0.5f);                           // too slow: back down
+		end = roll(ZNVector3(0.6f, 0.1f, 1.5f), ZNVector3(0, 0, -3), 240, highest);
+		CHECK(end.z > 0.3f && highest < 0.11f);                          // stopped where it is closed
+		end = roll(ZNVector3(2.35f, 0.1f, 1.5f), ZNVector3(0, 0, -3), 240, highest);
+		CHECK(end.z < -0.5f && highest < 0.11f);                         // under the bridge
+	}
+
+	void TestPortal()
+	{
+		WorldDesc desc;
+		desc.environment.gravity = ZNVector3(0, 0, 0);
+		desc.objects = { Ball(ZNVector3(-1, 0, 0), 0.1f), Box("hole", ZNVector3(0, 0, 0), ZNVector3(0.1f, 1, 1)) };
+		desc.objects[0].velocity = ZNVector3(10, 0, 0);
+		desc.objects[1].portal = Portal{ ZNVector3(5, 0, 3), ZNVector3(0, 0, 2), 0.5f };
+		Simulation sim(desc);
+		AddPhysics(sim);
+		sim.AddRule(std::make_unique<PortalRule>());
+		const Object* ball = sim.GetWorld().Find("ball");
+		for (int run = 0; run < 2; ++run)   // the second time after a reset in the middle of a trip
+		{
+			sim.Step(60);
+			CHECK(Near(ball->pose.position, ZNVector3(-0.15f, 0, 0), 0.06f));   // held at the entrance
+			CHECK(ball->velocity == ZNVector3(0, 0, 0));
+			CHECK(ball->hidden);
+			if (run == 0) sim.Reset();
+			ball = sim.GetWorld().Find("ball");
+			CHECK(ball->hidden == (run == 1));
+		}
+		sim.Step(120);
+		CHECK(!ball->hidden);
+		CHECK(Near(ball->velocity, ZNVector3(0, 0, 2), 1e-3f));
+		CHECK(Near(ball->pose.position.x, 5.0f, 1e-3f) && ball->pose.position.z > 3.0f && ball->pose.position.z < 3.8f);
+		CHECK((ball->pose.position - ball->previousPose.position).Length() < 0.02f);
+	}
+
 	void TestPinball(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -632,6 +708,7 @@ namespace
 			sim.AddRule(std::make_unique<DriveRule>());
 			AddPhysics(sim);
 			sim.AddRule(std::make_unique<KickRule>());
+			sim.AddRule(std::make_unique<PortalRule>());
 			sim.AddRule(std::make_unique<ReturnFallenRule>(-2.0f));
 		};
 		const auto launch = [](Simulation& sim, int pullSteps) {
@@ -691,6 +768,55 @@ namespace
 		}
 		CHECK(returned == 0);
 
+		// Follows one ball sent from a place on the board. `seen` is asked after every step.
+		const auto send = [&](ZNVector3 from, ZNVector3 velocity, int steps, auto seen) {
+			Simulation sim(desc);
+			start(sim);
+			Object* ball = sim.GetWorld().Find("ball");
+			ball->pose.position = ball->previousPose.position = from;
+			ball->velocity = velocity;
+			for (int i = 0; i < steps; ++i)
+			{
+				sim.Step();
+				if (seen(ball->pose.position))
+					return true;
+			}
+			return false;
+		};
+
+		// Up the ramp, through the upper level and down to the left flipper.
+		int climbed = 0, wentUnder = 0;
+		for (int i = 0; i < 10; ++i)
+		{
+			int stage = 0;
+			climbed += send(ZNVector3(-0.52f + 0.02f * i, 0.1f, -0.9f), ZNVector3(-7.6f, 0, 18.4f), 240 * 15, [&](const ZNVector3& p) {
+				if (stage == 0 && p.y > 0.4f && p.x < -1.9f) stage = 1;                       // upstairs
+				if (stage == 1 && p.y < 0.2f && p.x > -1.95f && p.z < -2.2f) stage = 2;       // down in the inside lane
+				return stage == 2 && p.x > -0.9f && p.z < -3.2f;
+			});
+			// The left passage leads under it.
+			bool under = false;
+			wentUnder += send(ZNVector3(-2.15f + 0.01f * i, 0.1f, 1.6f), ZNVector3(0, 0, -1.0f - i), 240 * 4, [&](const ZNVector3& p) {
+				under = under || (p.y < 0.2f && p.x < -1.3f && p.z < 0.5f && p.z > 0.2f);
+				return under && p.x > -1.3f && p.z < -0.6f;
+			});
+		}
+		CHECK(climbed == 10);
+		CHECK(wentUnder == 10);
+
+		// The wormholes: left to right, right and middle to left.
+		const auto comesOutAt = [&](const char* hole, ZNVector3 exit) {
+			const auto found = std::find_if(desc.objects.begin(), desc.objects.end(), [&](const ObjectDesc& d) { return d.name == hole; });
+			if (found == desc.objects.end()) return false;
+			ZNVector3 front = found->pose.rotation.Rotate(ZNVector3(0, 0, 1));
+			if (front.x > 0.0f) front = front * -1.0f;   // all three face left
+			return send(found->pose.position + front * 0.3f + ZNVector3(0, 0.1f - found->pose.position.y, 0), front * -6.0f, 240,
+				[&](const ZNVector3& p) { return Near(p, exit, 0.05f); });
+		};
+		CHECK(comesOutAt("wormhole_left", ZNVector3(0.62f, 0.1f, 2.2f)));
+		CHECK(comesOutAt("wormhole_right", ZNVector3(-1.35f, 0.1f, 2.58f)));
+		CHECK(comesOutAt("wormhole_middle", ZNVector3(-1.35f, 0.1f, 2.58f)));
+
 		// The left outlane throws the ball back into play, most of the time.
 		int saved = 0;
 		for (int i = 0; i < 40; ++i)
@@ -743,7 +869,7 @@ namespace
 				launched = launched || q.x < 1.0f;
 				if (launched && q.y > 0.0f && q.x > 1.98f && q.z < 1.9f) { ++backInLane; launched = false; }
 				if (q.y > p.y + 0.5f) ++drains;
-				inside = inside && std::fabs(q.x) < 2.5f && q.z < 4.2f && q.y < 0.35f && (q.y > 0.0f || q.z < -4.2f);
+				inside = inside && std::fabs(q.x) < 2.5f && q.z < 4.2f && q.y < 0.65f && (q.y > 0.0f || q.z < -4.2f);
 				fastest = std::fmax(fastest, ball->velocity.Length());
 				still = !waiting && (q - p).Length() < 0.0002f ? still + 1 : 0;
 				if (still == 480) { stuck = true; std::printf("  game %d: stuck at x %.2f z %.2f\n", game, q.x, q.z); }
@@ -841,6 +967,11 @@ namespace
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"oneWay":[0,0,0]}]})",
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"drive":{"control":"c","press":0}}]})",
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"moves":true,"drive":{"control":"c"}}]})",
+			R"({"objects":[{"name":"a","shape":{"sphere":1},"portal":{"hold":1}}]})",
+			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0]]}]})",
+			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[0,1,0]]}]})",
+			R"({"ramps":[{"name":"r","width":1,"thickness":0.1,"points":[[0,0,0],[1,0,0],[0,0,0]]}]})",
+			R"({"ramps":[{"name":"r","thickness":0.1,"points":[[0,0,0],[1,0,0]]}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[1,0]],"thickness":1}]})",
@@ -906,6 +1037,8 @@ int main(int argc, char** argv)
 	TestContacts();
 	TestKick();
 	TestOneWay();
+	TestRamp();
+	TestPortal();
 	TestRulesRunInOrder();
 	TestWorldFile(argc > 1 ? argv[1] : "Resources");
 	TestPinball(argc > 1 ? argv[1] : "Resources");

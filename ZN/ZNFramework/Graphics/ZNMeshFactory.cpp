@@ -119,6 +119,24 @@ namespace ZNFramework
 		return mesh;
 	}
 
+	ZNMesh* ZNMeshFactory::CreateFlatShaded(const std::vector<ZNVector3>& corners)
+	{
+		std::vector<Vertex> vertices;
+		std::vector<uint32> indices;
+		for (size_t i = 0; i + 2 < corners.size(); i += 3)
+		{
+			const ZNVector3 normal = ZNVector3::Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).Normalize();
+			const uint32 first = static_cast<uint32>(i);
+			for (size_t k = i; k < i + 3; ++k)
+				vertices.push_back(Vertex(corners[k], ZNVector4(1, 1, 1, 1), ZNVector2(corners[k].x, corners[k].z), normal));
+			indices.insert(indices.end(), { first, first + 2, first + 1 });   // the renderer's front is clockwise
+		}
+
+		ZNMesh* mesh = Platform::CreateMesh();
+		mesh->Init(vertices, indices);
+		return mesh;
+	}
+
 	ZNMesh* ZNMeshFactory::CreateCylinder(float radius, float halfHeight, int slices)
 	{
 		std::vector<Vertex> vertices;
