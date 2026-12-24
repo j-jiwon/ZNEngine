@@ -54,9 +54,9 @@ namespace
 
 	Shape ReadShape(const json& j, const std::string& where)
 	{
-		CheckKeys(j, where, { "sphere", "box", "capsule" });
+		CheckKeys(j, where, { "sphere", "box", "capsule", "cylinder" });
 		if (j.size() != 1)
-			Fail(where + ": expected exactly one of 'sphere', 'box' or 'capsule'");
+			Fail(where + ": expected exactly one of 'sphere', 'box', 'capsule' or 'cylinder'");
 
 		Shape shape;
 		if (j.contains("sphere"))
@@ -77,6 +77,16 @@ namespace
 			shape.type = Shape::Type::Capsule;
 			shape.radius = ReadPositive(c["radius"], where + ".capsule.radius");
 			shape.halfLength = 0.5f * ReadPositive(c["length"], where + ".capsule.length");
+		}
+		else if (j.contains("cylinder"))
+		{
+			const json& c = j["cylinder"];
+			CheckKeys(c, where + ".cylinder", { "radius", "height" });
+			if (!c.contains("radius") || !c.contains("height"))
+				Fail(where + ".cylinder: expected 'radius' and 'height'");
+			shape.type = Shape::Type::Cylinder;
+			shape.radius = ReadPositive(c["radius"], where + ".cylinder.radius");
+			shape.halfLength = 0.5f * ReadPositive(c["height"], where + ".cylinder.height");
 		}
 		else
 		{
@@ -120,8 +130,29 @@ namespace
 		return d;
 	}
 
+	Kick ReadKick(const json& j, const std::string& where)
+	{
+		CheckKeys(j, where, { "speed", "direction", "minHitSpeed", "rest" });
+		if (!j.contains("speed"))
+			Fail(where + ": needs a 'speed'");
+		Kick k;
+		k.speed = ReadPositive(j["speed"], where + ".speed");
+		if (j.contains("direction"))
+		{
+			k.direction = ReadVector(j["direction"], where + ".direction");
+			if (k.direction.LengthSq() == 0.0f)
+				Fail(where + ".direction: must not be zero");
+		}
+		if (j.contains("minHitSpeed")) k.minHitSpeed = ReadNumber(j["minHitSpeed"], where + ".minHitSpeed");
+		if (j.contains("rest"))        k.restSeconds = ReadNumber(j["rest"], where + ".rest");
+		if (!(k.minHitSpeed >= 0.0f))  Fail(where + ".minHitSpeed: must not be negative");
+		if (!(k.restSeconds >= 0.0f))  Fail(where + ".rest: must not be negative");
+		return k;
+	}
+
 	void ReadSurface(const json& j, ObjectDesc& d, const std::string& where)
 	{
+		if (j.contains("kick"))     d.kick     = ReadKick(j["kick"], where + ".kick");
 		if (j.contains("bounce"))   d.bounce   = ReadNumber(j["bounce"], where + ".bounce");
 		if (j.contains("friction")) d.friction = ReadNumber(j["friction"], where + ".friction");
 		if (!(d.bounce >= 0.0f && d.bounce <= 1.0f))   Fail(where + ".bounce: must be between 0 and 1");
@@ -140,7 +171,7 @@ namespace
 	void ReadWall(const json& j, size_t index, std::vector<ObjectDesc>& out)
 	{
 		const std::string at = "walls[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "points", "height", "thickness", "bounce", "friction", "look" });
+		CheckKeys(j, at, { "name", "points", "height", "thickness", "bounce", "friction", "look", "kick" });
 		const std::string name = ReadName(j, at);
 		const std::string where = "'" + name + "'";
 		if (!j.contains("points") || !j["points"].is_array() || j["points"].size() < 2)
@@ -191,7 +222,7 @@ namespace
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look" });
+			"density", "bounce", "friction", "look", "kick", "oneWay" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -213,6 +244,12 @@ namespace
 		if (j.contains("velocity")) d.velocity      = ReadVector(j["velocity"], where + ".velocity");
 		if (j.contains("density"))  d.density       = ReadPositive(j["density"], where + ".density");
 		ReadSurface(j, d, where);
+		if (j.contains("oneWay"))
+		{
+			d.oneWay = ReadVector(j["oneWay"], where + ".oneWay");
+			if (d.oneWay->LengthSq() == 0.0f)
+				Fail(where + ".oneWay: must not be zero");
+		}
 		return d;
 	}
 }

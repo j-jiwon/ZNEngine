@@ -21,6 +21,9 @@ namespace ZNFramework
 		// halfLength: from the centre to the middle of either round end
 		static ZNMesh* CreateCapsule(float radius, float halfLength, int stacks = 16, int slices = 24);
 
+		// Creates a closed cylinder standing along y, centred on the origin
+		static ZNMesh* CreateCylinder(float radius, float halfHeight, int slices = 32);
+
 		// Creates a cone mesh
 		// radius: base radius
 		// height: cone height

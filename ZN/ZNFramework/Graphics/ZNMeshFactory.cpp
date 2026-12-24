@@ -119,6 +119,44 @@ namespace ZNFramework
 		return mesh;
 	}
 
+	ZNMesh* ZNMeshFactory::CreateCylinder(float radius, float halfHeight, int slices)
+	{
+		std::vector<Vertex> vertices;
+		std::vector<uint32> indices;
+		const float PI = 3.14159265f;
+
+		// Rings from the top centre down to the bottom centre. Edges are there twice, for sharp corners.
+		struct Ring { float radius, y, normalY; };
+		const Ring rings[] = {
+			{ 0.0f, halfHeight, 1.0f },    { radius, halfHeight, 1.0f },
+			{ radius, halfHeight, 0.0f },  { radius, -halfHeight, 0.0f },
+			{ radius, -halfHeight, -1.0f }, { 0.0f, -halfHeight, -1.0f } };
+		for (const Ring& ring : rings)
+			for (int j = 0; j <= slices; ++j)
+			{
+				const float theta = 2.0f * PI * j / slices;
+				const float side = ring.normalY == 0.0f ? 1.0f : 0.0f;
+				const ZNVector3 pos(ring.radius * cosf(theta), ring.y, ring.radius * sinf(theta));
+				const ZNVector3 normal(side * cosf(theta), ring.normalY, side * sinf(theta));
+				const ZNVector2 uv(static_cast<float>(j) / slices, 0.5f - 0.5f * ring.y / halfHeight);
+				vertices.push_back(Vertex(pos, ZNVector4(1, 1, 1, 1), uv, normal));
+			}
+
+		for (uint32 i = 0; i < 5; i += 2)
+			for (int j = 0; j < slices; ++j)
+			{
+				const uint32 a = i * (slices + 1) + j;
+				const uint32 b = a + 1;
+				const uint32 c = a + (slices + 1);
+				const uint32 d = c + 1;
+				indices.insert(indices.end(), { a, c, b, b, c, d });
+			}
+
+		ZNMesh* mesh = Platform::CreateMesh();
+		mesh->Init(vertices, indices);
+		return mesh;
+	}
+
 	ZNMesh* ZNMeshFactory::CreateCone(float radius, float height, int slices)
 	{
 		std::vector<Vertex> vertices;

@@ -1,6 +1,7 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   ZNSimTests.exe [Resources folder]
 #include "ZNSim/DriveRule.h"
+#include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <string>
 
 using namespace ZNSim;
@@ -477,6 +479,149 @@ namespace
 		CHECK(lowest >= -1.0f);
 	}
 
+	void TestContacts()
+	{
+		// Every bounce is told once, with its speed; lying still is not told again.
+		WorldDesc desc;
+		desc.objects = { Ball(ZNVector3(0, 1.1f, 0), 0.1f), Box("floor", ZNVector3(0, -0.5f, 0), ZNVector3(4, 1, 4)) };
+		desc.objects[0].bounce = 0.5f;
+		desc.objects[1].bounce = 0.0f;
+		Simulation sim(desc);
+		AddPhysics(sim);
+		std::vector<float> speeds;
+		for (int i = 0; i < 240 * 4; ++i)
+		{
+			sim.Step();
+			for (const Contact& contact : sim.GetWorld().GetContacts())
+			{
+				speeds.push_back(contact.speed);
+				CHECK(contact.a != contact.b && contact.a < 2 && contact.b < 2);
+				CHECK(Near(contact.normal.y, contact.a == 0 ? -1.0f : 1.0f, 1e-3f));
+				CHECK(Near(contact.point, ZNVector3(0, 0, 0), 0.03f));
+			}
+		}
+		CHECK(speeds.size() >= 3 && speeds.size() < 12);
+		if (speeds.size() >= 2)
+		{
+			CHECK(Near(speeds[0], std::sqrt(2 * 9.81f), 0.1f));
+			CHECK(Near(speeds[1], 0.5f * speeds[0], 0.1f));
+		}
+		sim.Reset();
+		CHECK(sim.GetWorld().GetContacts().empty());
+
+		// Flying past 1 cm away is not touching, slow or fast.
+		for (const float speed : { 2.0f, 40.0f })
+		{
+			WorldDesc past;
+			past.environment.gravity = ZNVector3(0, 0, 0);
+			past.objects = { Ball(ZNVector3(-1, 0.61f, 0), 0.1f), Box("box", ZNVector3(0, 0, 0), ZNVector3(1, 1, 1)) };
+			past.objects[0].velocity = ZNVector3(speed, 0, 0);
+			Simulation flight(past);
+			AddPhysics(flight);
+			size_t count = 0;
+			for (int i = 0; i < 300; ++i)
+			{
+				flight.Step();
+				count += flight.GetWorld().GetContacts().size();
+			}
+			CHECK(count == 0);
+			CHECK(flight.GetWorld().Find("ball")->velocity == ZNVector3(speed, 0, 0));
+			CHECK(flight.GetWorld().Find("ball")->pose.position.x > 1.0f);
+		}
+	}
+
+	void TestKick()
+	{
+		const auto throwAt = [](float speed, float side, const Kick& kick) {
+			WorldDesc desc;
+			desc.environment.gravity = ZNVector3(0, 0, 0);
+			ObjectDesc bumper;
+			bumper.name = "bumper";
+			bumper.shape.type = Shape::Type::Cylinder;
+			bumper.shape.radius = 0.25f;
+			bumper.shape.halfLength = 0.14f;
+			bumper.kick = kick;
+			bumper.friction = 0.0f;
+			desc.objects = { Ball(ZNVector3(-1, 0, side), 0.1f), bumper };
+			desc.objects[0].velocity = ZNVector3(speed, 0, 0);
+			return desc;
+		};
+
+		// Slow or fast, the ball leaves at the kick's speed, straight away from where it hit.
+		for (const float speed : { 0.5f, 3.0f, 30.0f })
+			for (const float side : { 0.0f, 0.2f })
+			{
+				Kick kick;
+				kick.speed = 9.0f;
+				Simulation sim(throwAt(speed, side, kick));
+				AddPhysics(sim);
+				sim.AddRule(std::make_unique<KickRule>());
+				bool hit = false;
+				for (int i = 0; i < 800 && !hit; ++i)
+				{
+					sim.Step();
+					hit = !sim.GetWorld().GetContacts().empty();
+				}
+				CHECK(hit);
+				const Object* ball = sim.GetWorld().Find("ball");
+				const float angle = std::asin(side / 0.35f);
+				const ZNVector3 away(-std::cos(angle), 0, std::sin(angle));
+				CHECK(ZNVector3::Dot(ball->velocity, away) > 8.8f);
+			}
+
+		// A fixed direction, a minimum hit and a rest between kicks.
+		Kick kick;
+		kick.speed = 9.0f;
+		kick.direction = ZNVector3(0, 0, 2);
+		kick.minHitSpeed = 2.0f;
+		kick.restSeconds = 1.0f;
+		for (const float speed : { 1.0f, 4.0f })
+		{
+			Simulation sim(throwAt(speed, 0, kick));
+			AddPhysics(sim);
+			sim.AddRule(std::make_unique<KickRule>());
+			sim.Step(300);
+			const Object* ball = sim.GetWorld().Find("ball");
+			CHECK(speed > 2.0f ? Near(ball->velocity.z, 9.0f, 0.1f) : std::fabs(ball->velocity.z) < 0.1f);
+
+			// Thrown again: too early at first, then ready.
+			for (const bool ready : { false, true })
+			{
+				Object* again = sim.GetWorld().Find("ball");
+				if (ready) { again->pose.position = ZNVector3(-3, 0, 0); again->velocity = ZNVector3(0, 0, 0); sim.Step(260); }
+				again->pose.position = ZNVector3(-0.5f, 0, 0);
+				again->velocity = ZNVector3(4, 0, 0);
+				if (!ready) { sim.Reset(); again = sim.GetWorld().Find("ball"); again->pose.position = ZNVector3(-0.5f, 0, 0); again->velocity = ZNVector3(4, 0, 0);
+					sim.Step(30); CHECK(Near(again->velocity.z, 9.0f, 0.1f));
+					again->pose.position = ZNVector3(-0.5f, 0, 0); again->velocity = ZNVector3(4, 0, 0); }
+				sim.Step(30);
+				CHECK(Near(again->velocity.z, ready ? 9.0f : 0.0f, 0.1f));
+			}
+		}
+	}
+
+	void TestOneWay()
+	{
+		for (const float speed : { 0.3f, 2.0f, 10.0f, 25.0f, 60.0f })
+			for (int offset = 0; offset < 8; ++offset)
+				for (const float way : { 1.0f, -1.0f })
+				{
+					WorldDesc desc;
+					desc.environment.gravity = ZNVector3(0, 0, 0);
+					desc.objects = { Ball(ZNVector3(-way * (0.3f + speed * offset / 1920.0f), 0, 0), 0.1f), Box("gate", ZNVector3(0, 0, 0), ZNVector3(0.03f, 0.5f, 0.5f)) };
+					desc.objects[0].velocity = ZNVector3(way * speed, 0, 0);
+					desc.objects[1].oneWay = ZNVector3(1, 0, 0);
+					Simulation sim(desc);
+					AddPhysics(sim);
+					sim.Step(480);
+					const Object* ball = sim.GetWorld().Find("ball");
+					if (way > 0.0f)
+						CHECK(ball->pose.position.x > 0.2f && Near(ball->velocity.x, speed, 1e-3f));
+					else
+						CHECK(ball->pose.position.x > 0.1f);
+				}
+	}
+
 	void TestPinball(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -486,6 +631,7 @@ namespace
 		const auto start = [&](Simulation& sim) {
 			sim.AddRule(std::make_unique<DriveRule>());
 			AddPhysics(sim);
+			sim.AddRule(std::make_unique<KickRule>());
 			sim.AddRule(std::make_unique<ReturnFallenRule>(-2.0f));
 		};
 		const auto launch = [](Simulation& sim, int pullSteps) {
@@ -524,15 +670,57 @@ namespace
 		CHECK(reached[0] < reached[1] && reached[1] <= reached[2] + 0.05f);
 		std::printf("pinball: pulls reach z = %.2f, %.2f, %.2f\n", reached[0], reached[1], reached[2]);
 
+		// Balls sent back along the top are stopped at the gate.
+		int returned = 0;
+		for (int i = 0; i < 20; ++i)
+		{
+			Simulation sim(desc);
+			start(sim);
+			Object* ball = sim.GetWorld().Find("ball");
+			ball->pose.position = ball->previousPose.position = ZNVector3(0.7f, 0.1f, 3.35f + 0.015f * i);
+			ball->velocity = ZNVector3(3.0f + i, 0, 0);
+			for (int k = 0; k < 480; ++k)
+			{
+				sim.Step();
+				if (ball->pose.position.y > 0.0f && ball->pose.position.x > 1.6f && ball->pose.position.z > 2.5f)
+				{
+					++returned;
+					break;
+				}
+			}
+		}
+		CHECK(returned == 0);
+
+		// The left outlane throws the ball back into play, most of the time.
+		int saved = 0;
+		for (int i = 0; i < 40; ++i)
+		{
+			Simulation sim(desc);
+			start(sim);
+			Object* ball = sim.GetWorld().Find("ball");
+			ball->pose.position = ball->previousPose.position = ZNVector3(-2.18f + 0.025f * (i % 8), 0.1f, -2.45f);
+			ball->velocity = ZNVector3((i % 5 - 2) * 0.8f, 0, -1.0f - (i % 7));
+			bool back = false;
+			for (int k = 0; k < 720 && !back; ++k)
+			{
+				sim.Step();
+				back = ball->pose.position.x > -1.75f && ball->pose.position.x < 1.0f && ball->pose.position.z > -2.75f;
+			}
+			saved += back;
+		}
+		CHECK(saved >= 28 && saved <= 40);
+		std::printf("pinball: %d of 40 balls saved by the left outlane\n", saved);
+
 		// Five minutes of play in several games: the ball stays on the board or drains, and never gets stuck.
-		int drains = 0, hits = 0;
+		int drains = 0, hits = 0, backInLane = 0;
+		std::map<std::string, int> kicks;
 		for (int game = 0; game < 5; ++game)
 		{
 			Simulation sim(desc);
 			start(sim);
 			const Object* ball = sim.GetWorld().Find("ball");
 			int still = 0;
-			bool inside = true, stuck = false;
+			bool inside = true, stuck = false, launched = false;
 			float fastest = 0.0f;
 			for (int i = 0; i < 240 * 60; ++i)
 			{
@@ -546,6 +734,14 @@ namespace
 				sim.GetWorld().SetControl("right_flipper", flip);
 				sim.Step();
 				const ZNVector3 q = ball->pose.position;
+				for (const Contact& contact : sim.GetWorld().GetContacts())
+					for (const size_t index : { contact.a, contact.b })
+						if (sim.GetWorld().GetObjects()[index].kick)
+							++kicks[sim.GetWorld().GetObjects()[index].name];
+				// Past the gate once, the ball only comes back to the lane by draining.
+				if (q.y > p.y + 0.5f) launched = false;
+				launched = launched || q.x < 1.0f;
+				if (launched && q.y > 0.0f && q.x > 1.98f && q.z < 1.9f) { ++backInLane; launched = false; }
 				if (q.y > p.y + 0.5f) ++drains;
 				inside = inside && std::fabs(q.x) < 2.5f && q.z < 4.2f && q.y < 0.35f && (q.y > 0.0f || q.z < -4.2f);
 				fastest = std::fmax(fastest, ball->velocity.Length());
@@ -557,6 +753,10 @@ namespace
 			std::printf("pinball: game %d fastest %.1f m/s\n", game, fastest);
 		}
 		CHECK(drains > 5 && hits > 0);
+		CHECK(backInLane == 0);
+		for (const auto& [name, count] : kicks)
+			std::printf("pinball: %s hit %d times\n", name.c_str(), count);
+		CHECK(kicks.size() >= 6);
 		std::printf("pinball: %d drains\n", drains);
 	}
 
@@ -614,6 +814,11 @@ namespace
 		CHECK(walls.objects[0].shape.halfLength == 1.0f && walls.objects[0].drive && walls.objects[0].drive->control == "go"
 			&& walls.objects[0].drive->pressSeconds == 0.5f);
 
+		CHECK(ParseWorld(R"({"objects":[{"name":"b","shape":{"cylinder":{"radius":0.5,"height":2}},"kick":{"speed":9,"rest":3},"oneWay":[1,0,0]}],
+			"walls":[{"name":"w","points":[[0,0],[2,0]],"height":1,"thickness":0.2,"kick":{"speed":4}}]})", walls, error));
+		CHECK(walls.objects[0].shape.halfLength == 1.0f && walls.objects[0].kick && walls.objects[0].kick->restSeconds == 3.0f && walls.objects[0].oneWay);
+		CHECK(walls.objects[1].kick && walls.objects[1].kick->speed == 4.0f);
+
 		// Mistakes are reported and leave the previous world alone.
 		const char* bad[] = {
 			"{",
@@ -630,6 +835,10 @@ namespace
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"friction":-1}]})",
 			R"({"objects":[{"name":"a","shape":{"capsule":{"radius":1}}}]})",
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"drive":{}}]})",
+			R"({"objects":[{"name":"a","shape":{"cylinder":{"radius":1}}}]})",
+			R"({"objects":[{"name":"a","shape":{"sphere":1},"kick":{}}]})",
+			R"({"objects":[{"name":"a","shape":{"sphere":1},"kick":{"speed":1,"rest":-1}}]})",
+			R"({"objects":[{"name":"a","shape":{"sphere":1},"oneWay":[0,0,0]}]})",
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"drive":{"control":"c","press":0}}]})",
 			R"({"objects":[{"name":"a","shape":{"sphere":1},"moves":true,"drive":{"control":"c"}}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
@@ -694,6 +903,9 @@ int main(int argc, char** argv)
 	TestDrive();
 	TestFlipper();
 	TestReturnFallen();
+	TestContacts();
+	TestKick();
+	TestOneWay();
 	TestRulesRunInOrder();
 	TestWorldFile(argc > 1 ? argv[1] : "Resources");
 	TestPinball(argc > 1 ? argv[1] : "Resources");

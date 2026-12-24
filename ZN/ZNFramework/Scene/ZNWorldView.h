@@ -42,7 +42,7 @@ namespace ZNFramework
 
 		ZNScene& scene;
 		std::unordered_map<std::string, ZNMaterial*> looks;
-		// Shared per (shape, look), so equal-looking objects are drawn instanced. Spheres and boxes are
+		// Shared per (shape, look), so equal-looking objects are drawn instanced. Most shapes are
 		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.
 		std::map<std::tuple<ZNSim::Shape::Type, std::string, float, float>, std::unique_ptr<ZNMesh>> meshes;
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()

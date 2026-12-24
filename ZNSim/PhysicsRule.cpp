@@ -6,11 +6,13 @@
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 
@@ -18,6 +20,8 @@
 #include "World.h"
 #include <algorithm>
 #include <cstdio>
+#include <set>
+#include <utility>
 #include <vector>
 
 using namespace ZNSim;
@@ -67,6 +71,9 @@ namespace
 			shape = new JPH::SphereShape(object.shape.radius);
 		else if (object.shape.type == Shape::Type::Capsule)
 			shape = new JPH::CapsuleShape(object.shape.halfLength, object.shape.radius);
+		else if (object.shape.type == Shape::Type::Cylinder)
+			shape = new JPH::CylinderShape(object.shape.halfLength, object.shape.radius,
+				(std::min)(0.02f, 0.1f * (std::min)(object.shape.halfLength, object.shape.radius)));
 		else
 		{
 			// Jolt rounds box edges by this radius. Kept small, so thin boxes stay boxes.
@@ -78,6 +85,60 @@ namespace
 			return new JPH::RotatedTranslatedShape(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.5f * JPH::JPH_PI), shape);
 		return shape;
 	}
+
+	// Collects the contacts of one step. Jolt runs on this thread only, so nothing needs locking.
+	class ContactRecorder : public JPH::ContactListener
+	{
+	public:
+		const World*         world = nullptr;
+		float                dt = 0.0f;
+		std::vector<Contact> began;
+
+		void BeginStep(const World& stepped, float stepSeconds)
+		{
+			world = &stepped;
+			dt = stepSeconds;
+			began.clear();
+			before.swap(touching);
+			touching.clear();
+		}
+
+		JPH::ValidateResult OnContactValidate(const JPH::Body& a, const JPH::Body& b, JPH::RVec3Arg, const JPH::CollideShapeResult&) override
+		{
+			return PassesThrough(a, b) || PassesThrough(b, a)
+				? JPH::ValidateResult::RejectAllContactsForThisBodyPair : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+		}
+		void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override { Record(a, b, m); }
+		void OnContactPersisted(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override { Record(a, b, m); }
+
+	private:
+		std::set<std::pair<size_t, size_t>> touching, before;
+
+		bool PassesThrough(const JPH::Body& gate, const JPH::Body& other) const
+		{
+			const std::optional<ZNVector3>& way = world->GetObjects()[gate.GetUserData()].oneWay;
+			if (!way || !other.IsDynamic())
+				return false;
+			// Still behind it, or on the way out of it.
+			const JPH::Vec3 direction = ToJolt(*way);
+			return direction.Dot(other.GetPosition() - gate.GetPosition()) < 0.0f || direction.Dot(other.GetLinearVelocity()) > 0.0f;
+		}
+
+		void Record(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m)
+		{
+			const std::pair<size_t, size_t> pair(a.GetUserData(), b.GetUserData());
+			const JPH::RVec3 point = m.GetWorldSpaceContactPointOn1(0);
+			const float speed = (a.GetPointVelocity(point) - b.GetPointVelocity(point)).Dot(m.mWorldSpaceNormal);
+
+			// Jolt also reports pairs that are only close. Count those that meet within this step,
+			// and keep a pair until it is clearly apart, so that resting objects do not flicker.
+			const bool touched = before.count(pair) != 0;
+			if (touched ? m.mPenetrationDepth < -0.01f : m.mPenetrationDepth + speed * dt < -0.001f)
+				return;
+			if (touching.insert(pair).second && !touched)
+				began.push_back({ pair.first, pair.second, FromJolt(point), FromJolt(m.mWorldSpaceNormal), (std::max)(0.0f, speed) });
+		}
+	};
 }
 
 struct PhysicsRule::Impl
@@ -98,6 +159,7 @@ struct PhysicsRule::Impl
 	JPH::ObjectLayerPairFilterTable           pairs{ kLayerCount };
 	std::unique_ptr<JPH::ObjectVsBroadPhaseLayerFilterTable> pairsWithTrees;
 
+	ContactRecorder                     contacts;
 	std::unique_ptr<JPH::PhysicsSystem> system;   // recreated by Begin(), so every run starts alike
 	std::vector<Link>                   links;    // same order as World::GetObjects()
 
@@ -116,19 +178,24 @@ struct PhysicsRule::Impl
 		const JPH::uint maxPairs = (std::max)(1024u, count * 16u);
 
 		links.clear();
+		contacts = {};
 		system = std::make_unique<JPH::PhysicsSystem>();
 		system->Init((std::max)(count, 1u), 0, maxPairs, maxPairs, trees, *pairsWithTrees, pairs);
 
 		JPH::PhysicsSettings settings = system->GetPhysicsSettings();
 		settings.mPenetrationSlop = 0.005f;           // default 2 cm: resting balls visibly sink in
 		settings.mMinVelocityForRestitution = 0.2f;   // default 1 m/s: small bounces stop abruptly
+		settings.mSpeculativeContactDistance = 0.002f; // default 2 cm: balls bounce off corners they only pass
+		settings.mLinearCastThreshold = 0.25f;        // default 0.75: sweep sooner, now that contacts are found later
 		system->SetPhysicsSettings(settings);
+		system->SetContactListener(&contacts);
 
 		for (const Object& object : world.GetObjects())
 		{
 			JPH::BodyCreationSettings body(MakeShape(object), ToJolt(object.pose.position), ToJolt(object.pose.rotation),
 				object.moves ? JPH::EMotionType::Dynamic : object.drive ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static,
 				object.moves || object.drive ? kMoving : kFixed);
+			body.mUserData = links.size();            // index into World::GetObjects()
 			body.mFriction = object.friction;
 			body.mRestitution = object.bounce;
 			// Air and water are the environment's business, not a constant hidden in here.
@@ -218,8 +285,10 @@ void PhysicsRule::Begin(World& world)
 void PhysicsRule::Step(World& world, float dt)
 {
 	impl->ReadWorld(world, dt);
+	impl->contacts.BeginStep(world, dt);
 	impl->system->SetGravity(ToJolt(world.GetEnvironment().gravity));
 	[[maybe_unused]] const JPH::EPhysicsUpdateError error = impl->system->Update(dt, 1, &impl->scratch, &impl->jobs);
 	JPH_ASSERT(error == JPH::EPhysicsUpdateError::None);
 	impl->WriteWorld(world);
+	world.SetContacts(impl->contacts.began);
 }

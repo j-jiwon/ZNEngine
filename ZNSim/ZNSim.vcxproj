@@ -73,6 +73,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="DriveRule.cpp" />
+    <ClCompile Include="KickRule.cpp" />
     <ClCompile Include="PhysicsRule.cpp" />
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
@@ -92,6 +93,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DriveRule.h" />
+    <ClInclude Include="KickRule.h" />
     <ClInclude Include="PhysicsRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />

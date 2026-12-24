@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // ZNSim: the simulated world. No OS, window or graphics API in here, so it runs headless.
@@ -15,11 +16,12 @@ namespace ZNSim
 
 	struct Shape
 	{
-		enum class Type { Sphere, Box, Capsule };
+		enum class Type { Sphere, Box, Capsule, Cylinder };
 
 		Type      type = Type::Sphere;
-		float     radius = 0.5f;                                     // Sphere, Capsule
+		float     radius = 0.5f;                                     // Sphere, Capsule, Cylinder
 		float     halfLength = 0.5f;                                 // Capsule: along x, centre to the middle of an end
+		                                                             // Cylinder: along y, half its height
 		ZNVector3 halfExtents = ZNVector3(0.5f, 0.5f, 0.5f);         // Box
 	};
 
@@ -43,6 +45,15 @@ namespace ZNSim
 		                                                    // spring, a longer pull returns faster
 	};
 
+	// Throws off whatever moving object touches it: a bumper, a slingshot, a spring. See KickRule.
+	struct Kick
+	{
+		float     speed = 0.0f;         // leaves at least this fast
+		ZNVector3 direction;            // zero: straight away from the surface that was hit
+		float     minHitSpeed = 0.0f;   // softer touches do not set it off
+		float     restSeconds = 0.0f;   // after a kick it is an ordinary object for this long
+	};
+
 	// How an object starts out. `look` is only a name: whoever draws the world decides what it means.
 	struct ObjectDesc
 	{
@@ -56,6 +67,8 @@ namespace ZNSim
 		float       bounce   = 0.3f;      // 0 stops dead, 1 loses nothing. The livelier of two objects counts
 		float       friction = 0.5f;      // 0 is ice. Two objects combine as sqrt(a * b)
 		std::string look;
+		std::optional<Kick>      kick;
+		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
 	};
 
 	struct Environment
@@ -84,6 +97,17 @@ namespace ZNSim
 		float       bounce   = 0.3f;
 		float       friction = 0.5f;
 		std::string look;
+		std::optional<Kick>      kick;
+		std::optional<ZNVector3> oneWay;
+	};
+
+	// Two objects that began to touch during the last step. Objects that stay in touch are not repeated.
+	struct Contact
+	{
+		size_t    a = 0, b = 0;   // indices into World::GetObjects()
+		ZNVector3 point;
+		ZNVector3 normal;         // from a to b
+		float     speed = 0.0f;   // how fast they came together, along the normal
 	};
 
 	// The current state. Built from a WorldDesc and changed only by rules, one step at a time.
@@ -103,6 +127,10 @@ namespace ZNSim
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
 
+		// Found by PhysicsRule, for the rules after it.
+		void SetContacts(std::vector<Contact> found) { contacts = std::move(found); }
+		const std::vector<Contact>& GetContacts() const { return contacts; }
+
 		// Null when there is no object with that name.
 		Object*       Find(const std::string& name);
 		const Object* Find(const std::string& name) const;
@@ -110,6 +138,7 @@ namespace ZNSim
 	private:
 		Environment         environment;
 		std::vector<Object> objects;
+		std::vector<Contact> contacts;
 		std::unordered_set<std::string> controls;   // the ones that are on
 	};
 }

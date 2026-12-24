@@ -29,6 +29,7 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 		{
 		case ZNSim::Shape::Type::Sphere:  mesh.reset(ZNMeshFactory::CreateSphere(1.0f, 32, 32)); break;
 		case ZNSim::Shape::Type::Box:     mesh.reset(ZNMeshFactory::CreateCube(1.0f)); break;
+		case ZNSim::Shape::Type::Cylinder: mesh.reset(ZNMeshFactory::CreateCylinder(1.0f, 1.0f)); break;
 		case ZNSim::Shape::Type::Capsule: mesh.reset(ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength)); break;
 		}
 		mesh->SetMaterial(material);
@@ -63,6 +64,8 @@ void ZNWorldView::Build(const ZNSim::World& world)
 			shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * object.shape.radius;
 		else if (object.shape.type == ZNSim::Shape::Type::Box)
 			shown->GetTransform().scale = object.shape.halfExtents;
+		else if (object.shape.type == ZNSim::Shape::Type::Cylinder)
+			shown->GetTransform().scale = ZNVector3(object.shape.radius, object.shape.halfLength, object.shape.radius);
 		shown->GetTransform().position = object.pose.position;
 		shown->GetTransform().rotation = object.pose.rotation.ToEulerDegrees();
 		handles.push_back(scene.AddGameObject(shown));

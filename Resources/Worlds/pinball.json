@@ -10,6 +10,13 @@
     { "name": "plunger", "shape": { "box": [0.26, 0.16, 0.16] }, "position": [2.165, 0.1, -3.8],
       "drive": { "control": "plunger", "slide": [0, 0, -0.35], "press": 0.8, "release": 0.018 }, "bounce": 0.2, "friction": 0.1, "look": "plunger" },
 
+    { "name": "bumper_1", "shape": { "cylinder": { "radius": 0.16, "height": 0.28 } }, "position": [-1.58, 0.14, 2.95], "kick": { "speed": 7 }, "bounce": 0.3, "friction": 0.2, "look": "bumper" },
+    { "name": "bumper_2", "shape": { "cylinder": { "radius": 0.25, "height": 0.28 } }, "position": [-0.38, 0.14, 1.52], "kick": { "speed": 7 }, "bounce": 0.3, "friction": 0.2, "look": "bumper" },
+    { "name": "bumper_3", "shape": { "cylinder": { "radius": 0.25, "height": 0.28 } }, "position": [0.4, 0.14, 1.71], "kick": { "speed": 7 }, "bounce": 0.3, "friction": 0.2, "look": "bumper" },
+    { "name": "bumper_4", "shape": { "cylinder": { "radius": 0.25, "height": 0.28 } }, "position": [-0.1, 0.14, 0.61], "kick": { "speed": 7 }, "bounce": 0.3, "friction": 0.2, "look": "bumper" },
+    { "name": "lane_gate", "shape": { "box": [0.478, 0.24, 0.03] }, "position": [1.306, 0.14, 3.376], "rotation": { "axis": [0, 1, 0], "degrees": -69.6 },
+      "oneWay": [-0.937, 0, 0.349], "bounce": 0.2, "friction": 0.2, "look": "gate" },
+
     { "name": "floor", "shape": { "box": [5, 0.2, 8.4] }, "position": [0, -0.1, 0], "bounce": 0, "friction": 0.3, "look": "floor" },
     { "name": "glass", "shape": { "box": [5, 0.2, 9] }, "position": [0, 0.4, 0], "bounce": 0, "friction": 0 }
   ],
@@ -33,10 +40,20 @@
     { "name": "right_side", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "wall", "points": [
         [1.92, 0.8], [1.3, -0.3], [1.3, -1], [1.9, -1.6] ] },
     { "name": "left_guide", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
-        [-1.94, -2.2], [-1.94, -2.72], [-0.8, -3.57] ] },
+        [-1.94, -2.5], [-1.94, -2.72], [-0.8, -3.57] ] },
     { "name": "right_guide", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
         [1.52, -2.2], [1.52, -2.89], [0.8, -3.57] ] },
     { "name": "right_drain", "height": 0.28, "thickness": 0.08, "bounce": 0.2, "friction": 0.2, "look": "wall", "points": [
-        [1.9, -3.25], [1.1, -3.9], [1.1, -4.4] ] }
+        [1.9, -3.25], [1.1, -3.9], [1.1, -4.4] ] },
+    { "name": "left_sling", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
+        [-0.85, -3.07], [-1.28, -2.81], [-1.27, -2.09] ] },
+    { "name": "right_sling", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
+        [0.78, -3.02], [1.16, -2.75], [1.16, -2.09] ] },
+    { "name": "left_sling_front", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "kicker", "kick": { "speed": 8, "minHitSpeed": 1 }, "points": [
+        [-1.27, -2.09], [-0.85, -3.07] ] },
+    { "name": "right_sling_front", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "kicker", "kick": { "speed": 8, "minHitSpeed": 1 }, "points": [
+        [1.16, -2.09], [0.78, -3.02] ] },
+    { "name": "left_kickback", "height": 0.28, "thickness": 0.08, "bounce": 0, "friction": 0.2, "look": "kicker", "kick": { "speed": 16, "direction": [0, 0, 1], "rest": 20 }, "points": [
+        [-2.3, -2.97], [-1.98, -3.2] ] }
   ]
 }
