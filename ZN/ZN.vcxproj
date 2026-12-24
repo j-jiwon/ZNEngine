@@ -245,7 +245,13 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">
+      <!-- Runs over millions of pixels while loading: seconds without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp" />

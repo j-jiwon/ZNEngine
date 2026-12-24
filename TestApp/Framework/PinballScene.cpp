@@ -37,7 +37,7 @@ void PinballScene::Initialize()
     SetComparison(ZNVector3(5.6f, 0.0f, 0.0f), ZNVector3(5.6f, 4.5f, -3.0f), "Left", "Right");
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
-    SetSkyboxTexture(GetResourcePath() / L"Textures" / L"night_free_Bg.jpg");
+    SetSkyboxTexture(GetResourcePath() / L"Textures" / L"night_free_Bg.jpg", 2048);   // the size MirrorBallScene uses, so that they share it
     SetBloom(1.2f, 0.45f);
 
     // Matte plastic, so that only the lights shine.

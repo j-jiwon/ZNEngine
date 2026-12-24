@@ -598,10 +598,8 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 
 void ZNScene::SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 faceSize)
 {
-	auto* cubeTex = new EquirectCubeTexture();
-	cubeTex->Init(panoramaPath, faceSize, true);
-
-	ownedEnvCubemapSRV = cubeTex->GetSRVCpuHandle();
+	envPanorama = EquirectCubeTexture::Load(panoramaPath, faceSize, true);
+	ownedEnvCubemapSRV = envPanorama->GetSRVCpuHandle();
 	hasOwnedEnvCubemap = true;
 }
 
@@ -616,10 +614,8 @@ void ZNScene::ApplyEnvCubemap()
 
 void ZNScene::SetSkyboxTexture(const std::wstring& panoramaPath, uint32 faceSize)
 {
-	auto* cubeTex = new EquirectCubeTexture();
-	cubeTex->Init(panoramaPath, faceSize, true);
-
-	ownedSkyboxSRV = cubeTex->GetSRVCpuHandle();
+	skyboxPanorama = EquirectCubeTexture::Load(panoramaPath, faceSize, true);
+	ownedSkyboxSRV = skyboxPanorama->GetSRVCpuHandle();
 	hasOwnedSkybox = true;
 }
 

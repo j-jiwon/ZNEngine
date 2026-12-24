@@ -17,6 +17,7 @@ namespace ZNFramework
 	class ZNDirectionalLight;
 	class ZNSpotLight;
 	class ZNPointLight;
+	class EquirectCubeTexture;
 	class ZNShader;
 	class ZNMatrix4;
 	class ZNMaterial;
@@ -236,6 +237,8 @@ namespace ZNFramework
 
 		// Set by SetSkyboxTexture(), applied to CommandQueue only via ApplySkybox().
 		D3D12_CPU_DESCRIPTOR_HANDLE ownedSkyboxSRV = {};
+		// Keep the textures behind the two handles alive; scenes with the same panorama share them.
+		std::shared_ptr<EquirectCubeTexture> envPanorama, skyboxPanorama;
 		bool hasOwnedSkybox = false;
 
 		// Bloom grade (see SetBloom). Defaults mirror BloomChain/ToneMappingPass's own.

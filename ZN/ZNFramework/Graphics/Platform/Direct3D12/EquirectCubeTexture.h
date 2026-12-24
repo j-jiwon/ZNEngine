@@ -1,5 +1,7 @@
 #pragma once
 #include "D3D12Utils.h"
+#include <memory>
+#include <string>
 
 namespace ZNFramework {
 
@@ -8,6 +10,9 @@ namespace ZNFramework {
 // (unlike CubeRenderTexture, this is never rendered into again after Init()).
 class EquirectCubeTexture {
 public:
+    // The same panorama at the same size is resampled once and shared, as long as somebody holds it.
+    static std::shared_ptr<EquirectCubeTexture> Load(const std::wstring& path, uint32 faceSize, bool srgb);
+
     void Init(const std::wstring& path, uint32 faceSize, bool srgb);
     D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCpuHandle() const { return srvHandle; }
 

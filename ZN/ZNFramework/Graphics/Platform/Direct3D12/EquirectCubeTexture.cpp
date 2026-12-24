@@ -3,6 +3,9 @@
 #include "CommandQueue.h"
 #include "Graphics/ZNGraphicsContext.h"
 #include <cmath>
+#include <map>
+#include <ppl.h>
+#include <tuple>
 #include <vector>
 
 using namespace ZNFramework;
@@ -58,16 +61,64 @@ void SampleBilinear(const uint8_t* src, uint32 srcW, uint32 srcH, uint32 srcRowP
     }
 }
 
+// What Convert() from R8G8B8A8_UNORM_SRGB to R8G8B8A8_UNORM makes of each value. Asking it once per
+// value instead of once per pixel gives the same picture without the seconds it takes for a large one.
+void ConvertFromSRGB(const Image& image)
+{
+    ScratchImage values, converted;
+    ThrowIfFailed(values.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 256, 1, 1, 1));
+    uint8_t* value = values.GetPixels();
+    for (int i = 0; i < 256; ++i, value += 4)
+        value[0] = value[1] = value[2] = value[3] = static_cast<uint8_t>(i);
+    ThrowIfFailed(::Convert(*values.GetImage(0, 0, 0), DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, converted));
+
+    uint8_t color[256], alpha[256];
+    for (int i = 0; i < 256; ++i)
+    {
+        color[i] = converted.GetPixels()[i * 4];
+        alpha[i] = converted.GetPixels()[i * 4 + 3];
+    }
+    concurrency::parallel_for(size_t(0), image.height, [&](size_t y)
+    {
+        uint8_t* pixel = image.pixels + y * image.rowPitch;
+        for (size_t x = 0; x < image.width; ++x, pixel += 4)
+        {
+            for (int c = 0; c < 3; ++c)
+                pixel[c] = color[pixel[c]];
+            pixel[3] = alpha[pixel[3]];
+        }
+    });
+}
+
 } // namespace
+
+std::shared_ptr<EquirectCubeTexture> EquirectCubeTexture::Load(const std::wstring& path, uint32 faceSize, bool srgb)
+{
+    static std::map<std::tuple<std::wstring, uint32, bool>, std::weak_ptr<EquirectCubeTexture>> loaded;
+    std::weak_ptr<EquirectCubeTexture>& known = loaded[{ path, faceSize, srgb }];
+    std::shared_ptr<EquirectCubeTexture> texture = known.lock();
+    if (!texture)
+    {
+        texture = std::make_shared<EquirectCubeTexture>();
+        texture->Init(path, faceSize, srgb);
+        known = texture;
+    }
+    return texture;
+}
 
 void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool srgb)
 {
     ScratchImage srcLoaded;
-    ThrowIfFailed(::LoadFromWICFile(path.c_str(), WIC_FLAGS_NONE, nullptr, srcLoaded));
+    ThrowIfFailed(::LoadFromWICFile(path.c_str(), WIC_FLAGS_FORCE_RGB, nullptr, srcLoaded));
 
     ScratchImage srcRGBA;
     const Image* srcRaw = srcLoaded.GetImage(0, 0, 0);
-    if (srcRaw->format != DXGI_FORMAT_R8G8B8A8_UNORM)
+    if (srcRaw->format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+    {
+        ConvertFromSRGB(*srcRaw);
+        srcRGBA = std::move(srcLoaded);
+    }
+    else if (srcRaw->format != DXGI_FORMAT_R8G8B8A8_UNORM)
         ThrowIfFailed(::Convert(*srcRaw, DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, srcRGBA));
     else
         srcRGBA = std::move(srcLoaded);
@@ -90,7 +141,7 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
         const uint32 dstRowPitch = static_cast<uint32>(dst->rowPitch);
         const FaceBasis& basis = kFaces[face];
 
-        for (uint32 y = 0; y < faceSize; ++y)
+        concurrency::parallel_for(0u, faceSize, [&](uint32 y)
         {
             // v=+1 at top row (y=0) so it lines up with `up`; v=-1 at bottom row.
             float v = 1.0f - (2.0f * (y + 0.5f) / faceSize);
@@ -116,7 +167,7 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
                 uint8_t* dstPixel = dstPixels + static_cast<size_t>(y) * dstRowPitch + static_cast<size_t>(x) * 4;
                 dstPixel[0] = rgba[0]; dstPixel[1] = rgba[1]; dstPixel[2] = rgba[2]; dstPixel[3] = rgba[3];
             }
-        }
+        });
     }
 
     // Upload to GPU (same CreateTexture/PrepareUpload/UpdateSubresources pattern as Texture.cpp)
