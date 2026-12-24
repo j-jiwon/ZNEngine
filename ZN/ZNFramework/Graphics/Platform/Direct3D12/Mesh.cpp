@@ -33,6 +33,20 @@ void Mesh::Init(const vector<Vertex>& vertrexBuffer, const vector<uint32>& index
 	CreateIndexBuffer(indexBuffer);
 }
 
+// Written in place: the buffer is on the upload heap, and the CPU waits for the GPU at the end of
+// every frame (CommandQueue::RenderEnd). With frames in flight this needs one buffer per frame.
+void Mesh::UpdateVertices(const vector<Vertex>& vertices)
+{
+	if (vertices.size() != vertexCount || vertices.empty())
+		return;
+	void* data = nullptr;
+	CD3DX12_RANGE readRange(0, 0);
+	if (FAILED(vertexBuffer->Map(0, &readRange, &data)))
+		return;
+	::memcpy(data, vertices.data(), vertices.size() * sizeof(Vertex));
+	vertexBuffer->Unmap(0, nullptr);
+}
+
 // Shared by Render() (per-object forward draws) and RenderForwardInstanced() (batched ones):
 // builds cbForwardLight at b2 from the current ZNGraphicsContext lights/camera and binds the shadow
 // map (t3) + IBL irradiance cube (t4). Harmless during the GBuffer pass, whose shaders ignore b2.

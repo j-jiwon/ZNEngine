@@ -17,6 +17,8 @@ namespace ZNFramework
 		virtual ~ZNMesh() = default;  // polymorphic base — deleted through ZNMesh* (releases GPU buffers)
 
 		virtual void Init(const std::vector<Vertex>& vertexBuffer, const std::vector<uint32>& indexBuffer) = 0;
+		// Replaces the vertices, as many as before. For meshes that change shape every frame.
+		virtual void UpdateVertices(const std::vector<Vertex>& vertexBuffer) = 0;
 		virtual void Render() = 0;
 		// Draws worldMatrices.size() instances of this mesh in a single DrawIndexedInstanced call
 		// (GBuffer pass only — see ZNScene::Render()). Default falls back to one Render() per

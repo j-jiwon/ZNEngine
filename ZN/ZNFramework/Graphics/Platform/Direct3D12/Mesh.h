@@ -12,6 +12,7 @@ namespace ZNFramework
 	{
 	public:
 		void Init(const vector<Vertex>& vertrexBuffer, const vector<uint32>& indexBuffer) override;
+		void UpdateVertices(const vector<Vertex>& vertices) override;
 		void Render() override;
 		void RenderInstanced(const vector<ZNMatrix4>& worldMatrices) override;
 		void RenderForwardInstanced(const vector<ZNMatrix4>& worldMatrices) override;

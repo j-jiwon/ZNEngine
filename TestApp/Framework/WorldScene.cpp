@@ -12,11 +12,16 @@ WorldScene::WorldScene(std::string worldFile)
 {
     shader.reset(Platform::CreateShader());
     shader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
-    volumeShader.reset(Platform::CreateShader());
-    volumeShader->Load(GetResourcePath() / L"Shaders" / L"volume.hlsli");
-    volumeShader->TargetSceneColor();
-    volumeShader->EnableAlphaBlend();
-    volumeShader->DisableDepthWrite();
+    const auto loadSeeThrough = [](const wchar_t* file) {
+        ZNShader* loaded = Platform::CreateShader();
+        loaded->Load(GetResourcePath() / L"Shaders" / file);
+        loaded->TargetSceneColor();
+        loaded->EnableAlphaBlend();
+        loaded->DisableDepthWrite();
+        return loaded;
+    };
+    volumeShader.reset(loadSeeThrough(L"volume.hlsli"));
+    waterShader.reset(loadSeeThrough(L"water.hlsli"));
 }
 
 WorldScene::~WorldScene() = default;
@@ -30,6 +35,12 @@ void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, flo
 void WorldScene::AddVolumeLook(const char* look, ZNVector4 color)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
+    view.SetLook(look, materials.back().get());
+}
+
+void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color));
     view.SetLook(look, materials.back().get());
 }
 
@@ -105,18 +116,17 @@ void WorldScene::RenderForward()
         RenderSimulationPanel();
 }
 
-// The values a volume sets in the world file, while it runs.
+// Each volume on or off, and the values it sets in the world file.
 void WorldScene::RenderVolumeControls()
 {
     std::vector<ZNSim::Volume>& volumes = simulation->GetWorld().GetVolumes();
     for (size_t i = 0; i < volumes.size(); ++i)
     {
         ZNSim::Volume& volume = volumes[i];
-        if (!volume.gravity && !volume.density && !volume.viscosity)
-            continue;
         ImGui::PushID(static_cast<int>(i));
-        ImGui::SeparatorText(volume.name.c_str());
-        bool changed = false;
+        ImGui::Separator();
+        bool changed = ImGui::Checkbox(volume.name.c_str(), &volume.on);
+        ImGui::BeginDisabled(!volume.on);
         if (volume.gravity)
             changed |= ImGui::DragFloat3("Gravity", &volume.gravity->x, 0.1f, -200.0f, 200.0f, "%.1f");
         if (volume.density)
@@ -124,6 +134,7 @@ void WorldScene::RenderVolumeControls()
         if (volume.viscosity)
             changed |= ImGui::SliderFloat("Viscosity", &*volume.viscosity, 0.0f, 5000.0f, "%.3f Pa s",
                                           ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
         if (changed)
             simulation->GetInitial().volumes[i] = volume;   // so that Reset() keeps it
         ImGui::PopID();

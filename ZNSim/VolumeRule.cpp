@@ -1,4 +1,5 @@
 #include "VolumeRule.h"
+#include "ShapeMath.h"
 #include "World.h"
 #include <algorithm>
 #include <cmath>
@@ -18,76 +19,30 @@ namespace
 		float     viscosity = 0.0f;
 	};
 
-	ZNVector3 Extents(const Shape& shape)
+	struct Region
 	{
-		switch (shape.type)
-		{
-		case Shape::Type::Box:      return shape.halfExtents;
-		case Shape::Type::Capsule:  return ZNVector3(shape.halfLength + shape.radius, shape.radius, shape.radius);
-		case Shape::Type::Cylinder: return ZNVector3(shape.radius, shape.halfLength, shape.radius);
-		default:                    return ZNVector3(shape.radius, shape.radius, shape.radius);
-		}
-	}
-
-	float VolumeOf(const Shape& shape)
-	{
-		const float r = shape.radius;
-		switch (shape.type)
-		{
-		case Shape::Type::Box:      return 8.0f * shape.halfExtents.x * shape.halfExtents.y * shape.halfExtents.z;
-		case Shape::Type::Capsule:  return kPi * r * r * (2.0f * shape.halfLength + 4.0f / 3.0f * r);
-		case Shape::Type::Cylinder: return kPi * r * r * 2.0f * shape.halfLength;
-		default:                    return 4.0f / 3.0f * kPi * r * r * r;
-		}
-	}
-
-	// From a point in the shape's own frame to its surface, negative inside.
-	float Distance(const Shape& shape, const ZNVector3& p)
-	{
-		switch (shape.type)
-		{
-		case Shape::Type::Box:
-		{
-			const ZNVector3 d(std::fabs(p.x) - shape.halfExtents.x, std::fabs(p.y) - shape.halfExtents.y, std::fabs(p.z) - shape.halfExtents.z);
-			const ZNVector3 out((std::max)(d.x, 0.0f), (std::max)(d.y, 0.0f), (std::max)(d.z, 0.0f));
-			return out.Length() + (std::min)(0.0f, (std::max)({ d.x, d.y, d.z }));
-		}
-		case Shape::Type::Capsule:
-			return ZNVector3(p.x - std::clamp(p.x, -shape.halfLength, shape.halfLength), p.y, p.z).Length() - shape.radius;
-		case Shape::Type::Cylinder:
-		{
-			const float side = std::sqrt(p.x * p.x + p.z * p.z) - shape.radius, end = std::fabs(p.y) - shape.halfLength;
-			const float outSide = (std::max)(side, 0.0f), outEnd = (std::max)(end, 0.0f);
-			return std::sqrt(outSide * outSide + outEnd * outEnd) + (std::min)(0.0f, (std::max)(side, end));
-		}
-		default:
-			return p.Length() - shape.radius;
-		}
-	}
-
-	ZNVector3 ToLocal(const Volume& volume, const ZNVector3& direction)
-	{
-		const ZNQuaternion& q = volume.pose.rotation;
-		return ZNQuaternion(-q.x, -q.y, -q.z, q.w).Rotate(direction);
-	}
+		const Volume*  volume;
+		const Surface* surface;
+	};
 
 	// How much of a small box is inside the volume, 0..1. `edges` are its half edges as vectors.
 	// Changes gradually as the box crosses the surface, so that floating objects do not jitter.
-	float InsidePart(const Volume& volume, const ZNVector3& centre, const ZNVector3 (&edges)[3])
+	float InsidePart(const Region& region, const ZNVector3& centre, const ZNVector3 (&edges)[3])
 	{
-		const ZNVector3 p = ToLocal(volume, centre - volume.pose.position);
+		const Volume& volume = *region.volume;
+		const ZNVector3 p = ToLocal(volume.pose, centre - volume.pose.position);
 		ZNVector3 reach;
 		for (const ZNVector3& edge : edges)
 		{
-			const ZNVector3 e = ToLocal(volume, edge);
+			const ZNVector3 e = ToLocal(volume.pose, edge);
 			reach += ZNVector3(std::fabs(e.x), std::fabs(e.y), std::fabs(e.z));
 		}
 		if (volume.shape.type == Shape::Type::Box)
 		{
-			const auto overlap = [](float middle, float half, float limit) {
-				return std::clamp(((std::min)(middle + half, limit) - (std::max)(middle - half, -limit)) / (2.0f * half), 0.0f, 1.0f);
+			const auto overlap = [](float middle, float half, float limit, float raised = 0.0f) {
+				return std::clamp(((std::min)(middle + half, limit + raised) - (std::max)(middle - half, -limit)) / (2.0f * half), 0.0f, 1.0f);
 			};
-			return overlap(p.x, reach.x, volume.shape.halfExtents.x) * overlap(p.y, reach.y, volume.shape.halfExtents.y)
+			return overlap(p.x, reach.x, volume.shape.halfExtents.x) * overlap(p.y, reach.y, volume.shape.halfExtents.y, region.surface->At(p.x, p.z, volume.shape.halfExtents))
 				* overlap(p.z, reach.z, volume.shape.halfExtents.z);
 		}
 		const float half = (reach.x + reach.y + reach.z) / 3.0f;
@@ -95,7 +50,7 @@ namespace
 	}
 
 	// Forces and drag on one object, for the coming step.
-	void Apply(Object& object, const Environment& environment, const std::vector<const Volume*>& volumes, float dt)
+	void Apply(Object& object, const Environment& environment, const std::vector<Region>& regions, float dt)
 	{
 		// Cut the object into small boxes and look at what surrounds each. A ball looks the same however
 		// it has turned, so its boxes do not turn along: that would only add noise.
@@ -119,9 +74,10 @@ namespace
 			const ZNVector3 arm = edges[0] * x + edges[1] * y + edges[2] * z;
 
 			Medium here{ environment.gravity };
-			for (const Volume* volume : volumes)
+			for (const Region& region : regions)
 			{
-				const float part = InsidePart(*volume, object.pose.position + arm, edges);
+				const Volume* volume = region.volume;
+				const float part = InsidePart(region, object.pose.position + arm, edges);
 				if (volume->gravity)   here.gravity   += (*volume->gravity - here.gravity) * part;
 				if (volume->density)   here.density   += (*volume->density - here.density) * part;
 				if (volume->viscosity) here.viscosity += (*volume->viscosity - here.viscosity) * part;
@@ -169,16 +125,22 @@ namespace
 
 void VolumeRule::Step(World& world, float dt)
 {
-	std::vector<const Volume*> touched;
+	const std::vector<Volume>& volumes = world.GetVolumes();
+	std::vector<Region> touched;
 	for (Object& object : world.GetObjects())
 	{
 		if (!object.moves)
 			continue;
-		const float reach = Extents(object.shape).Length();
 		touched.clear();
-		for (const Volume& volume : world.GetVolumes())
-			if (Distance(volume.shape, ToLocal(volume, object.pose.position - volume.pose.position)) < reach)
-				touched.push_back(&volume);
+		for (size_t i = 0; i < volumes.size(); ++i)
+		{
+			const Volume& volume = volumes[i];
+			const Surface& surface = world.GetSurfaces()[i];
+			// Waves can reach up by as much as the water is deep.
+			const float reach = Extents(object.shape).Length() + (surface.height.empty() ? 0.0f : 2.0f * volume.shape.halfExtents.y);
+			if (volume.on && Distance(volume.shape, ToLocal(volume.pose, object.pose.position - volume.pose.position)) < reach)
+				touched.push_back({ &volume, &surface });
+		}
 		if (!touched.empty())
 			Apply(object, world.GetEnvironment(), touched, dt);
 	}

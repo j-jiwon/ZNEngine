@@ -1,14 +1,27 @@
 #include "World.h"
+#include <algorithm>
 
 using namespace ZNSim;
 
 World::World(const WorldDesc& desc)
-	: environment(desc.environment), volumes(desc.volumes)
+	: environment(desc.environment), volumes(desc.volumes), surfaces(desc.volumes.size())
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)
 		objects.push_back({ d.name, d.shape, d.moves, d.drive, d.pose, d.pose, d.velocity, ZNVector3(),
 			d.density, d.bounce, d.friction, d.look, d.kick, d.oneWay, d.portal });
+}
+
+float Surface::At(float x, float z, const ZNVector3& halfExtents) const
+{
+	if (height.empty())
+		return 0.0f;
+	const float u = std::clamp(0.5f + 0.5f * x / halfExtents.x, 0.0f, 1.0f) * (countX - 1);
+	const float v = std::clamp(0.5f + 0.5f * z / halfExtents.z, 0.0f, 1.0f) * (countZ - 1);
+	const int i = (std::min)(static_cast<int>(u), countX - 2), j = (std::min)(static_cast<int>(v), countZ - 2);
+	const float s = u - i, t = v - j;
+	const float* row = &height[static_cast<size_t>(j) * countX + i];
+	return (row[0] * (1 - s) + row[1] * s) * (1 - t) + (row[countX] * (1 - s) + row[countX + 1] * s) * t;
 }
 
 void World::SetControl(const std::string& name, bool on)

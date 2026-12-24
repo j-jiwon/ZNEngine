@@ -93,6 +93,21 @@ namespace ZNSim
 		std::optional<float>     density;   // of what fills it, kg/m3: lighter objects float. Water is 1000
 		std::optional<float>     viscosity; // stickiness, Pa s: water 0.001, honey 10
 		std::string look;
+		bool        on = true;              // off: as if it were not there
+		std::optional<float>     waves;     // its top moves like water, see WaveRule. This far between the points
+		                                    // that are followed, m. Needs an upright Box
+	};
+
+	// The moving top of a volume with waves: heights over its resting level, on a grid from edge to
+	// edge, x first. Empty when it does not move.
+	struct Surface
+	{
+		int countX = 0, countZ = 0;
+		std::vector<float> height;
+		std::vector<float> previousHeight;   // one step earlier, for drawing between steps
+
+		// At a place in the volume's own frame.
+		float At(float x, float z, const ZNVector3& halfExtents) const;
 	};
 
 	struct Environment
@@ -159,6 +174,10 @@ namespace ZNSim
 		std::vector<Volume>&       GetVolumes()       { return volumes; }
 		const std::vector<Volume>& GetVolumes() const { return volumes; }
 
+		// Same order as the volumes.
+		std::vector<Surface>&       GetSurfaces()       { return surfaces; }
+		const std::vector<Surface>& GetSurfaces() const { return surfaces; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
@@ -175,6 +194,7 @@ namespace ZNSim
 		Environment         environment;
 		std::vector<Object> objects;
 		std::vector<Volume> volumes;
+		std::vector<Surface> surfaces;
 		std::vector<Contact> contacts;
 		std::unordered_set<std::string> controls;   // the ones that are on
 	};

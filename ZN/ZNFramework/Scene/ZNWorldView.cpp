@@ -1,9 +1,37 @@
 #include "ZNWorldView.h"
+#include "WaterMesh.h"
 #include "../../ZNFramework.h"
 #include "ZNSim/Simulation.h"
 #include <algorithm>
 
 using namespace ZNFramework;
+
+namespace
+{
+	ZNMesh* CreateMeshFor(const ZNSim::Shape& shape)
+	{
+		switch (shape.type)
+		{
+		case ZNSim::Shape::Type::Box:      return ZNMeshFactory::CreateCube(1.0f);
+		case ZNSim::Shape::Type::Cylinder: return ZNMeshFactory::CreateCylinder(1.0f, 1.0f);
+		case ZNSim::Shape::Type::Capsule:  return ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength);
+		case ZNSim::Shape::Type::Mesh:     return ZNMeshFactory::CreateFlatShaded(shape.triangles);
+		default:                           return ZNMeshFactory::CreateSphere(1.0f, 32, 32);
+		}
+	}
+
+	// For the unit-sized meshes above.
+	ZNVector3 ScaleFor(const ZNSim::Shape& shape)
+	{
+		switch (shape.type)
+		{
+		case ZNSim::Shape::Type::Sphere:   return ZNVector3(1.0f, 1.0f, 1.0f) * shape.radius;
+		case ZNSim::Shape::Type::Box:      return shape.halfExtents;
+		case ZNSim::Shape::Type::Cylinder: return ZNVector3(shape.radius, shape.halfLength, shape.radius);
+		default:                           return ZNVector3(1.0f, 1.0f, 1.0f);
+		}
+	}
+}
 
 ZNWorldView::ZNWorldView(ZNScene& scene)
 	: scene(scene)
@@ -27,14 +55,7 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Shape& shape, const std::string& look,
 	std::unique_ptr<ZNMesh>& mesh = meshes[{ look, measurements }];
 	if (!mesh)
 	{
-		switch (shape.type)
-		{
-		case ZNSim::Shape::Type::Sphere:  mesh.reset(ZNMeshFactory::CreateSphere(1.0f, 32, 32)); break;
-		case ZNSim::Shape::Type::Box:     mesh.reset(ZNMeshFactory::CreateCube(1.0f)); break;
-		case ZNSim::Shape::Type::Cylinder: mesh.reset(ZNMeshFactory::CreateCylinder(1.0f, 1.0f)); break;
-		case ZNSim::Shape::Type::Capsule: mesh.reset(ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength)); break;
-		case ZNSim::Shape::Type::Mesh:    mesh.reset(ZNMeshFactory::CreateFlatShaded(shape.triangles)); break;
-		}
+		mesh.reset(CreateMeshFor(shape));
 		mesh->SetMaterial(material);
 	}
 	return mesh.get();
@@ -55,12 +76,7 @@ ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look
 	shown->SetName(name);
 	shown->SetMesh(MeshFor(shape, look, found->second));
 	shown->SetMaterial(found->second);
-	if (shape.type == ZNSim::Shape::Type::Sphere)
-		shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * shape.radius;
-	else if (shape.type == ZNSim::Shape::Type::Box)
-		shown->GetTransform().scale = shape.halfExtents;
-	else if (shape.type == ZNSim::Shape::Type::Cylinder)
-		shown->GetTransform().scale = ZNVector3(shape.radius, shape.halfLength, shape.radius);
+	shown->GetTransform().scale = ScaleFor(shape);
 	shown->GetTransform().position = pose.position;
 	shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
 	return shown;
@@ -75,6 +91,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		scene.Destroy(handles[i]);
 	volumeHandles.clear();
 	handles.clear();
+	waters.clear();
 
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
@@ -82,12 +99,36 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		handles.push_back(shown ? scene.AddGameObject(shown) : ZNObjectHandle{});
 	}
 	for (const ZNSim::Volume& volume : world.GetVolumes())
-		if (ZNGameObject* shown = Show(volume.name, volume.look, volume.shape, volume.pose))
-			volumeHandles.push_back(scene.AddForwardGameObject(shown));
+	{
+		ZNGameObject* shown = Show(volume.name, volume.look, volume.shape, volume.pose);
+		const ZNSim::Surface& surface = world.GetSurfaces()[volumeHandles.size()];
+		if (shown && !surface.height.empty())
+		{
+			Water water{ volumeHandles.size(), std::unique_ptr<ZNMesh>(Platform::CreateMesh()) };
+			BuildWaterVertices(volume, surface, 1.0f, waterVertices);
+			water.mesh->Init(waterVertices, BuildWaterIndices(surface));
+			water.mesh->SetMaterial(shown->GetMaterial());
+			shown->SetMesh(water.mesh.get());
+			shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f);
+			waters.push_back(std::move(water));
+		}
+		volumeHandles.push_back(shown ? scene.AddForwardGameObject(shown) : ZNObjectHandle{});
+	}
 }
 
 void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 {
+	const auto& volumes = simulation.GetWorld().GetVolumes();
+	for (size_t i = 0; i < (std::min)(volumes.size(), volumeHandles.size()); ++i)
+		if (ZNGameObject* shown = scene.Resolve(volumeHandles[i]))
+			shown->SetVisible(volumes[i].on);
+	for (Water& water : waters)
+		if (volumes[water.volume].on)
+		{
+			BuildWaterVertices(volumes[water.volume], simulation.GetWorld().GetSurfaces()[water.volume], simulation.GetBlend(), waterVertices);
+			water.mesh->UpdateVertices(waterVertices);
+		}
+
 	const auto& objects = simulation.GetWorld().GetObjects();
 	for (size_t i = 0; i < (std::min)(objects.size(), handles.size()); ++i)
 	{

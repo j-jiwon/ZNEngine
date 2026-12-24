@@ -368,7 +368,7 @@ namespace
 	Volume ReadVolume(const json& j, size_t index)
 	{
 		const std::string at = "volumes[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "shape", "position", "rotation", "gravity", "density", "viscosity", "look" });
+		CheckKeys(j, at, { "name", "shape", "position", "rotation", "gravity", "density", "viscosity", "look", "on", "waves" });
 		Volume v;
 		v.name = ReadName(j, at);
 		const std::string where = "'" + v.name + "'";
@@ -381,6 +381,15 @@ namespace
 		if (j.contains("gravity"))   v.gravity       = ReadVector(j["gravity"], where + ".gravity");
 		if (j.contains("density"))   v.density       = ReadNumber(j["density"], where + ".density");
 		if (j.contains("viscosity")) v.viscosity     = ReadNumber(j["viscosity"], where + ".viscosity");
+		v.on = j.value("on", true);
+		if (j.contains("waves"))
+		{
+			v.waves = ReadPositive(j["waves"], where + ".waves");
+			if (v.shape.type != Shape::Type::Box || j.contains("rotation") || !v.density)
+				Fail(where + ".waves: only for a box with a 'density' and no 'rotation'");
+			if (v.shape.halfExtents.x * v.shape.halfExtents.z * 4.0f / (*v.waves * *v.waves) > 40000.0f)
+				Fail(where + ".waves: too fine for this size");
+		}
 		if (v.density && !(*v.density >= 0.0f))     Fail(where + ".density: must not be negative");
 		if (v.viscosity && !(*v.viscosity >= 0.0f)) Fail(where + ".viscosity: must not be negative");
 		return v;

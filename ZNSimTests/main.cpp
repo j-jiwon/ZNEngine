@@ -7,6 +7,7 @@
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
 #include "ZNSim/VolumeRule.h"
+#include "ZNSim/WaveRule.h"
 #include "ZNSim/WorldFile.h"
 #include "ZNFramework/ZNTransform.h"
 #include <algorithm>
@@ -735,6 +736,13 @@ namespace
 		CHECK(Near(sim.GetWorld().Find("overlap")->velocity, ZNVector3(0, 0, 3), 1e-3f));   // the later one counts
 		CHECK(sim.GetWorld().Find("ball")->spin.Length() < 1e-3f);
 
+		// Switched off, it is as if it were not there.
+		desc.volumes[0].on = false;
+		Simulation off(desc);
+		AddVolumesAndPhysics(off);
+		off.Step(240);
+		CHECK(Near(off.GetWorld().Find("ball")->velocity, ZNVector3(0, -9.81f, 0), 1e-3f));
+
 		// Changing it while running works at once; Reset() goes back to the file.
 		sim.GetWorld().GetVolumes()[0].gravity = ZNVector3(-2, 0, 0);
 		sim.Step(240);
@@ -867,6 +875,150 @@ namespace
 	}
 
 	// The world that shows all of it: the same ball dropped in five places.
+	// Highest and lowest point of the surface, over its resting level.
+	std::pair<float, float> Heights(const Surface& surface)
+	{
+		const auto ends = std::minmax_element(surface.height.begin(), surface.height.end());
+		return { *ends.second, *ends.first };
+	}
+
+	void TestWaves()
+	{
+		// A 6 x 6 m pool, 2 m deep, its surface at y = 0.
+		WorldDesc pool;
+		Volume water;
+		water.name = "water";
+		water.shape.type = Shape::Type::Box;
+		water.shape.halfExtents = ZNVector3(3, 1, 3);
+		water.pose.position = ZNVector3(0, -1, 0);
+		water.density = 1000.0f;
+		water.viscosity = 0.001f;
+		water.waves = 0.1f;
+		pool.volumes = { water };
+		const auto start = [](Simulation& sim) {
+			sim.AddRule(std::make_unique<WaveRule>());
+			AddVolumesAndPhysics(sim);
+		};
+		const auto surfaceOf = [](const Simulation& sim) -> const Surface& { return sim.GetWorld().GetSurfaces()[0]; };
+
+		// Left alone, water lies still.
+		Simulation still(pool);
+		start(still);
+		still.Step(240);
+		CHECK(surfaceOf(still).countX == 61 && surfaceOf(still).countZ == 61);
+		CHECK(Heights(surfaceOf(still)) == std::make_pair(0.0f, 0.0f));
+
+		// A ball falls in: a splash, then rings that reach the edge, then calm again.
+		WorldDesc desc = pool;
+		ObjectDesc ball = BallAt(2.0f).objects[0];
+		ball.velocity = ZNVector3();
+		ball.shape.radius = 0.3f;
+		ball.density = 400.0f;
+		desc.objects = { ball, Box("floor", ZNVector3(0, -2.5f, 0), ZNVector3(8, 1, 8)) };
+		Simulation sim(desc), same(desc);
+		start(sim);
+		start(same);
+		const ZNVector3 half = water.shape.halfExtents;
+		double reached = 0.0;
+		float splash = 0.0f, uneven = 0.0f, volumeError = 0.0f;
+		for (int i = 0; i < 240 * 40; ++i)
+		{
+			sim.Step();
+			if (i < 1200)
+				same.Step();
+			const Surface& surface = surfaceOf(sim);
+			const auto [high, low] = Heights(surface);
+			if (i < 960)
+				splash = (std::max)(splash, high - low);
+			if (reached == 0.0 && std::fabs(surface.At(2.9f, 0, half)) > 0.004f)
+				reached = sim.GetTime();
+			// The ball lands in the middle, so the waves are the same on all sides.
+			uneven = (std::max)(uneven, std::fabs(surface.At(1.5f, 0, half) - surface.At(0, -1.5f, half)));
+			if (i > 240 * 2)
+			{
+				const float under = std::clamp(0.3f - sim.GetWorld().Find("ball")->pose.position.y, 0.0f, 0.6f);
+				const float displaced = 3.14159f * under * under * (0.3f - under / 3.0f);
+				float mean = 0.0f;
+				for (const float h : surface.height) mean += h / surface.height.size();
+				volumeError = (std::max)(volumeError, std::fabs(mean - displaced / 36.0f));
+			}
+			if (i == 1199)
+				CHECK(surface.height == surfaceOf(same).height);
+		}
+		const double fell = std::sqrt(2.0 * 1.7 / 9.81);
+		std::printf("waves: splash %.2f m, at the edge after %.2f s, uneven %.4f, level off by %.5f m\n", splash, reached - fell, uneven, volumeError);
+		CHECK(splash > 0.15f && splash < 1.0f);
+		CHECK(reached - fell > 0.4 && reached - fell < 1.8);
+		CHECK(uneven < 0.01f);
+		CHECK(volumeError < 0.002f);
+		std::printf("waves: at the end %.4f m, ball %.3f %.3f %.3f at %.3f m/s\n", Heights(surfaceOf(sim)).first - Heights(surfaceOf(sim)).second,
+			sim.GetWorld().Find("ball")->pose.position.x, sim.GetWorld().Find("ball")->pose.position.y, sim.GetWorld().Find("ball")->pose.position.z, sim.GetWorld().Find("ball")->velocity.Length());
+		CHECK(Heights(surfaceOf(sim)).first - Heights(surfaceOf(sim)).second < 0.004f);
+		const Object& floating = *sim.GetWorld().Find("ball");
+		CHECK(floating.velocity.Length() < 0.02f);
+		CHECK(Near(floating.pose.position.y, 0.04f, 0.03f));   // 40 % under water
+		CHECK(std::fabs(floating.pose.position.x) < 0.05f && std::fabs(floating.pose.position.z) < 0.05f);
+
+		// Back at the start it is flat, and so it is while the volume is off.
+		sim.Reset();
+		CHECK(Heights(surfaceOf(sim)) == std::make_pair(0.0f, 0.0f));
+		sim.Step(240);
+		CHECK(Heights(surfaceOf(sim)).first > 0.01f);
+		sim.GetWorld().GetVolumes()[0].on = false;
+		sim.Step(2);
+		CHECK(Heights(surfaceOf(sim)) == std::make_pair(0.0f, 0.0f));
+
+		// Switching water on around something does not make a splash.
+		WorldDesc later = pool;
+		later.volumes[0].on = false;
+		later.objects = { Box("block", ZNVector3(0, -0.5f, 0), ZNVector3(1, 1, 1)) };
+		later.objects[0].drive = Drive{ "push" };
+		later.objects[0].drive->slide = ZNVector3(1, 0, 0);
+		later.objects[0].drive->pressSeconds = 0.5f;
+		Simulation switched(later);
+		switched.AddRule(std::make_unique<DriveRule>());
+		start(switched);
+		switched.Step(10);
+		switched.GetWorld().GetVolumes()[0].on = true;
+		switched.Step(10);
+		CHECK(Heights(surfaceOf(switched)).first - Heights(surfaceOf(switched)).second < 0.001f);
+		// Something driven through the water piles it up in front and leaves a hollow behind.
+		switched.GetWorld().SetControl("push", true);
+		switched.Step(80);
+		std::printf("waves: %.3f m in front of a pushed block, %.3f m behind\n", surfaceOf(switched).At(1.3f, 0, half), surfaceOf(switched).At(0.4f, 0, half));
+		CHECK(surfaceOf(switched).At(1.3f, 0, half) > 0.03f);
+		CHECK(surfaceOf(switched).At(0.4f, 0, half) < -0.1f);
+
+		// A wall across the pool keeps the other half calm.
+		WorldDesc walled = desc;
+		walled.objects.push_back(Box("wall", ZNVector3(1.5f, 0, 0), ZNVector3(0.05f, 3, 6)));
+		Simulation divided(walled);
+		start(divided);
+		divided.Step(480);
+		CHECK(std::fabs(surfaceOf(divided).At(1.2f, 0, half) - surfaceOf(divided).At(1.2f, 1, half)) > 1e-4f);
+		CHECK(std::fabs(surfaceOf(divided).At(2.5f, 0, half) - surfaceOf(divided).At(2.5f, 1, half)) < 1e-6f);
+
+		// Whatever is asked of it, it stays within bounds.
+		for (const float viscosity : { 0.0f, 5000.0f })
+			for (const float gravity : { 1.0f, 200.0f })
+			{
+				WorldDesc wild = desc;
+				wild.environment.gravity = ZNVector3(0, -gravity, 0);
+				wild.volumes[0].viscosity = viscosity;
+				wild.objects[0].velocity = ZNVector3(5, -60, 3);
+				Simulation storm(wild);
+				start(storm);
+				bool sane = true;
+				for (int i = 0; i < 1200; ++i)
+				{
+					storm.Step();
+					const auto [high, low] = Heights(surfaceOf(storm));
+					sane = sane && high < 2.0f && low > -2.0f;   // false for NaN as well
+				}
+				CHECK(sane);
+			}
+	}
+
 	void TestVolumeWorld(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -875,6 +1027,7 @@ namespace
 		if (!error.empty()) std::printf("  %s\n", error.c_str());
 		CHECK(desc.volumes.size() == 4);
 		Simulation sim(desc);
+		sim.AddRule(std::make_unique<WaveRule>());
 		AddVolumesAndPhysics(sim);
 
 		std::map<std::string, double> landed;
@@ -1007,6 +1160,8 @@ namespace
 		}
 		CHECK(climbed == 10);
 		CHECK(wentUnder == 10);
+
+
 
 		// The wormholes: left to right, right and middle to left.
 		const auto comesOutAt = [&](const char* hole, ZNVector3 exit) {
@@ -1183,6 +1338,10 @@ namespace
 			R"({"volumes":[{"name":"v","shape":{"sphere":1},"viscosity":-1}]})",
 			R"({"volumes":[{"name":"v","shape":{"sphere":1},"gravity":5}]})",
 			R"({"volumes":[{"name":"v","shape":{"sphere":1},"drag":5}]})",
+			R"({"volumes":[{"name":"v","shape":{"sphere":1},"density":1000,"waves":0.1}]})",
+			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"waves":0.1}]})",
+			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"density":1000,"waves":0}]})",
+			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"density":1000,"waves":0.001}]})",
 			R"({"objects":[{"name":"v","shape":{"sphere":1}}],"volumes":[{"name":"v","shape":{"sphere":1}}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[0,0]],"height":1,"thickness":1}]})",
@@ -1231,35 +1390,47 @@ namespace
 	}
 }
 
+// ZNSimTests [Resources folder] [part]: without a part, everything runs. The parts do not depend on
+// each other, so they can run at the same time.
 int main(int argc, char** argv)
 {
-	TestFreeFall();
-	TestFrameRateIndependent();
-	TestClock();
-	TestBlend();
-	TestReset();
-	TestBounce();
-	TestFastBallHitsThinWall();
-	TestRolling();
-	TestSameStartSameResult();
-	TestOthersMayChangeTheWorld();
-	TestDrive();
-	TestFlipper();
-	TestReturnFallen();
-	TestContacts();
-	TestKick();
-	TestOneWay();
-	TestRamp();
-	TestPortal();
-	TestVolumeGravity();
-	TestBuoyancy();
-	TestDrag();
-	TestVolumeWorld(argc > 1 ? argv[1] : "Resources");
-	TestRulesRunInOrder();
-	TestWorldFile(argc > 1 ? argv[1] : "Resources");
-	TestPinball(argc > 1 ? argv[1] : "Resources");
-	TestQuaternion();
+	const std::filesystem::path resources = argc > 1 ? argv[1] : "Resources";
+	const std::string part = argc > 2 ? argv[2] : "";
+
+	if (part.empty() || part == "basics")
+	{
+		TestFreeFall();
+		TestFrameRateIndependent();
+		TestClock();
+		TestBlend();
+		TestReset();
+		TestBounce();
+		TestFastBallHitsThinWall();
+		TestRolling();
+		TestSameStartSameResult();
+		TestOthersMayChangeTheWorld();
+		TestDrive();
+		TestFlipper();
+		TestReturnFallen();
+		TestContacts();
+		TestKick();
+		TestOneWay();
+		TestRamp();
+		TestPortal();
+		TestVolumeGravity();
+		TestBuoyancy();
+		TestDrag();
+		TestRulesRunInOrder();
+		TestWorldFile(resources);
+		TestQuaternion();
+	}
+	if (part.empty() || part == "waves")
+		TestWaves();
+	if (part.empty() || part == "volumes")
+		TestVolumeWorld(resources);
+	if (part.empty() || part == "pinball")
+		TestPinball(resources);
 
 	std::printf("%d checks, %d failed\n", checks, failures);
-	return failures ? 1 : 0;
+	return failures || !checks ? 1 : 0;
 }

@@ -23,7 +23,7 @@
   "volumes": [
     {"name": "moon", "shape": {"box": [1.8, 6, 2.4]}, "position": [-3.6, 3, 0], "gravity": [0, -1.62, 0], "look": "moon"},
     {"name": "upside_down", "shape": {"box": [1.8, 3, 2.4]}, "position": [-1.2, 1.5, 0], "gravity": [0, 19.62, 0], "look": "upside_down"},
-    {"name": "water", "shape": {"box": [3.0, 3.5, 2.4]}, "position": [1.8, 1.75, 0], "density": 1000, "viscosity": 0.001, "look": "water"},
-    {"name": "slime", "shape": {"box": [2.4, 3.5, 2.4]}, "position": [5.4, 1.75, 0], "density": 1200, "viscosity": 200, "look": "slime"}
+    {"name": "water", "shape": {"box": [3.0, 3.5, 2.4]}, "position": [1.8, 1.75, 0], "density": 1000, "viscosity": 0.001, "waves": 0.06, "look": "water"},
+    {"name": "slime", "shape": {"box": [2.4, 3.5, 2.4]}, "position": [5.4, 1.75, 0], "density": 1200, "viscosity": 200, "waves": 0.06, "look": "slime"}
   ]
 }

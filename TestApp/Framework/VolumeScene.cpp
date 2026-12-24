@@ -1,6 +1,7 @@
 #include "VolumeScene.h"
 #include "ZNSim/PhysicsRule.h"
 #include "ZNSim/VolumeRule.h"
+#include "ZNSim/WaveRule.h"
 
 using namespace ZNFramework;
 
@@ -35,14 +36,15 @@ void VolumeScene::Initialize()
     AddBallLook("ball");
     AddVolumeLook("moon", ZNVector4(0.75f, 0.72f, 0.45f, 0.30f));
     AddVolumeLook("upside_down", ZNVector4(0.80f, 0.25f, 0.45f, 0.30f));
-    AddVolumeLook("water", ZNVector4(0.08f, 0.35f, 0.70f, 0.38f));
-    AddVolumeLook("slime", ZNVector4(0.20f, 0.60f, 0.12f, 0.50f));
+    AddWaterLook("water", ZNVector4(0.08f, 0.35f, 0.70f, 0.38f));
+    AddWaterLook("slime", ZNVector4(0.20f, 0.60f, 0.12f, 0.50f));
 
     LoadWorldFile();
 }
 
 void VolumeScene::AddRules(ZNSim::Simulation& sim)
 {
+    sim.AddRule(std::make_unique<ZNSim::WaveRule>());
     sim.AddRule(std::make_unique<ZNSim::VolumeRule>());
     sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
 }

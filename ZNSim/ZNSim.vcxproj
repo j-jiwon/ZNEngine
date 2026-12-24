@@ -76,7 +76,21 @@
     <ClCompile Include="KickRule.cpp" />
     <ClCompile Include="PhysicsRule.cpp" />
     <ClCompile Include="PortalRule.cpp" />
+    <ClCompile Include="ShapeMath.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="VolumeRule.cpp" />
+    <ClCompile Include="WaveRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="World.cpp" />
@@ -98,7 +112,9 @@
     <ClInclude Include="KickRule.h" />
     <ClInclude Include="PhysicsRule.h" />
     <ClInclude Include="PortalRule.h" />
+    <ClInclude Include="ShapeMath.h" />
     <ClInclude Include="VolumeRule.h" />
+    <ClInclude Include="WaveRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />
     <ClInclude Include="Simulation.h" />
