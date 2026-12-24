@@ -2,7 +2,6 @@
 #include "SceneDebugUI.h"
 #include <imgui.h>
 #include <iostream>
-#include <filesystem>
 #include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Material.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Shader.h"
@@ -82,93 +81,7 @@ void CCTVScene::Initialize()
     // Register CCTV camera for SceneDebugUI's common camera indicator
     RegisterDebugCamera(cctvCamera, "CCTV Overhead");
 
-    // --- Room model (glTF binary, same room.glb + loading logic as MirrorBallScene) ---
-    {
-        std::filesystem::path roomPath =
-            GetResourcePath() / L"Models" / L"room.glb";
-
-        if (std::filesystem::exists(roomPath))
-        {
-            ZNLOG_INFO(LogChannel::Scene, "Loading room.glb");
-            ZNModelLoader* loader = Platform::CreateModelLoader();
-            ModelData modelData;
-            if (loader->Load(roomPath, modelData))
-            {
-                // One material per glTF material slot; textures (embedded or file-based) are
-                // loaded and bound automatically. Flat-color fallback only kicks in when a
-                // slot has no albedo texture and its baked color is near-black. Materials
-                // with baseColor alpha < 1 (e.g. window glass) can't be represented by the
-                // deferred G-buffer pass (opaque, no blending) - route them through
-                // glassShader (forward + alpha blend) instead.
-                std::vector<bool> roomMatIsTransparent;
-                for (const auto& matData : modelData.materials)
-                {
-                    MaterialData patched = matData;
-                    bool hasAlbedoTex =
-                        !patched.texturePaths[static_cast<size_t>(TextureType::Albedo)].empty() ||
-                        !patched.embeddedTextureData[static_cast<size_t>(TextureType::Albedo)].empty();
-                    bool isTransparent = patched.params.albedoColor.w < 0.98f;
-
-                    if (!hasAlbedoTex && !isTransparent)
-                    {
-                        ZNVector4& albedo = patched.params.albedoColor;
-                        float lum = albedo.x * 0.299f + albedo.y * 0.587f + albedo.z * 0.114f;
-                        if (lum < 0.05f)
-                            albedo = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f); // fallback warm-white
-                        if (patched.params.roughness < 0.25f)
-                            patched.params.roughness = 0.25f;
-                    }
-
-                    room.materials.push_back(ZNMaterialFactory::CreatePBRFromData(
-                        isTransparent ? glassShader : defaultShader, patched));
-                    roomMatIsTransparent.push_back(isTransparent);
-                }
-                if (room.materials.empty())
-                {
-                    MaterialData fallback;
-                    fallback.params.albedoColor = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f);
-                    fallback.params.roughness   = 0.6f;
-                    room.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, fallback));
-                    roomMatIsTransparent.push_back(false);
-                }
-
-                for (const auto& meshData : modelData.meshes)
-                {
-                    size_t matIdx = (meshData.materialIndex < room.materials.size())
-                                  ? meshData.materialIndex : 0;
-                    ZNMaterial* mat = room.materials[matIdx];
-
-                    ZNMesh* mesh = Platform::CreateMesh();
-                    mesh->Init(meshData.vertices, meshData.indices);
-                    mesh->SetMaterial(mat);
-
-                    ZNGameObject* obj = new ZNGameObject();
-                    obj->SetMesh(mesh);
-                    obj->SetMaterial(mat);
-                    obj->SetName("Room_" + std::to_string(room.objects.size()));
-                    obj->SetTag("Room");
-                    obj->SetCastShadow(false);
-
-                    if (roomMatIsTransparent[matIdx])
-                        AddForwardGameObject(obj);
-                    else
-                        AddGameObject(obj);
-                    room.objects.push_back(obj);
-                }
-                ZNLOG_INFO(LogChannel::Scene, "Room loaded: %zu meshes, %zu materials",
-                           room.objects.size(), room.materials.size());
-            }
-            else
-            {
-                ZNLOG_WARN(LogChannel::Scene, "Failed to load room.glb");
-            }
-            delete loader;
-        }
-        else
-        {
-            ZNLOG_WARN(LogChannel::Scene, "room.glb not found: %s", roomPath.string().c_str());
-        }
-    }
+    room = SceneModels::AddRoom(*this, defaultShader, glassShader, false);
 
     // Auto-render: all scene gameObjects use their own material params through cctvShader.
     // No manual per-object CCTV material needed.

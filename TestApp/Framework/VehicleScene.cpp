@@ -1,5 +1,6 @@
 #include "VehicleScene.h"
 #include "SceneDebugUI.h"
+#include "SceneModels.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
@@ -224,17 +225,8 @@ ZNObjectHandle VehicleScene::SpawnHumanoidInstance(ObjectClass cls, const std::s
 // under a scaled root. targetLen is the desired real-world length (metres).
 bool VehicleScene::LoadCarModel(const std::filesystem::path& path, float targetLen, CarModel& out, bool isEgo)
 {
-    if (!std::filesystem::exists(path))
-    {
-        ZNLOG_WARN(LogChannel::Scene, "car model not found: %s", path.string().c_str());
-        return false;
-    }
-
-    ZNModelLoader* loader = Platform::CreateModelLoader();
     ModelData modelData;
-    const bool ok = loader->Load(path, modelData);
-    delete loader;
-    if (!ok || modelData.meshes.empty()) return false;
+    if (!SceneModels::Load(path, modelData) || modelData.meshes.empty()) return false;
 
     // Regular traffic intentionally uses a flat material; only the ego keeps the model textures.
     if (isEgo)
@@ -257,10 +249,8 @@ bool VehicleScene::LoadCarModel(const std::filesystem::path& path, float targetL
     float minX = 1e9f, minY = 1e9f, minZ = 1e9f, maxX = -1e9f, maxY = -1e9f, maxZ = -1e9f;
     for (const auto& md : modelData.meshes)
     {
-        ZNMesh* mesh = Platform::CreateMesh();
-        mesh->Init(md.vertices, md.indices);
         const size_t mi = (md.materialIndex < out.mats.size()) ? md.materialIndex : 0;
-        mesh->SetMaterial(out.mats[mi]);
+        ZNMesh* mesh = SceneModels::CreateMesh(md, out.mats[mi]);
         out.meshes.push_back(mesh);
         out.meshMat.push_back(static_cast<int>(mi));
         ownedMeshes.push_back(mesh);

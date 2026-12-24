@@ -1,8 +1,8 @@
 #include "TestGameScene.h"
 #include "SceneDebugUI.h"
+#include "SceneModels.h"
 #include <Windows.h>
 #include <iostream>
-#include <filesystem>
 #include <string>
 #include <imgui.h>
 #include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
@@ -105,49 +105,36 @@ void TestGameScene::Initialize()
 
     // Load bunny model — duplicated into a single row below the sphere grid, all
     // identical for now; reserved for a different (non-PBR-grid) test later.
-    std::filesystem::path modelPath = GetResourcePath() / L"Models" / L"stanford-bunny.fbx";
-    if (std::filesystem::exists(modelPath))
+    ModelData bunnyData;
+    if (SceneModels::Load(GetResourcePath() / L"Models" / L"stanford-bunny.fbx", bunnyData))
     {
-        ZNModelLoader* loader = Platform::CreateModelLoader();
-        ModelData modelData;
-        if (loader->Load(modelPath, modelData))
+        ZNMaterial* bunnyMat = ZNMaterialFactory::CreatePBR(defaultShader,
+            ZNVector4(0.8f, 0.1f, 0.1f, 1.0f), 0.0f, 0.3f);
+        models.materials.push_back(bunnyMat);
+
+        const int bunnyCount = (int)(SceneObjects::kGridCols * 0.5f);
+        const float bunnySpacing = kGridSpacing * 2.0f;
+        // One row below the sphere grid's bottom row, plus an extra gap.
+        const float bottomRowY = kGridBaseY - (SceneObjects::kGridRows - 1) / 2.0f * kGridSpacing;
+        const float bunnyY = bottomRowY - kGridSpacing * 1.5f;
+
+        for (int i = 0; i < bunnyCount; ++i)
         {
-            ZNMaterial* bunnyMat = ZNMaterialFactory::CreatePBR(defaultShader,
-                ZNVector4(0.8f, 0.1f, 0.1f, 1.0f), 0.0f, 0.3f);
-            models.materials.push_back(bunnyMat);
-
-            const int bunnyCount = (int)(SceneObjects::kGridCols * 0.5f);
-            const float bunnySpacing = kGridSpacing * 2.0f;
-            // One row below the sphere grid's bottom row, plus an extra gap.
-            const float bottomRowY = kGridBaseY - (SceneObjects::kGridRows - 1) / 2.0f * kGridSpacing;
-            const float bunnyY = bottomRowY - kGridSpacing * 1.5f;
-
-            for (int i = 0; i < bunnyCount; ++i)
+            for (const auto& meshData : bunnyData.meshes)
             {
-                for (const auto& meshData : modelData.meshes)
-                {
-                    ZNGameObject* obj = new ZNGameObject();
-                    ZNMesh* mesh = Platform::CreateMesh();
-                    mesh->Init(meshData.vertices, meshData.indices);
-                    mesh->SetMaterial(bunnyMat);
+                ZNGameObject* obj = SceneModels::CreateObject(meshData, bunnyMat, "Bunny_" + std::to_string(i));
+                obj->GetTransform().position = ZNVector3(
+                    (i - (bunnyCount - 1) / 2.0f) * bunnySpacing, bunnyY, 0.0f);
+                obj->GetTransform().rotation = ZNVector3(0.f, 0.f, 0.f);
+                obj->GetTransform().scale = ZNVector3(0.00005f, 0.00005f, 0.00005f);
 
-                    obj->SetMesh(mesh);
-                    obj->SetMaterial(bunnyMat);
-                    obj->SetName("Bunny_" + std::to_string(i));
-                    obj->GetTransform().position = ZNVector3(
-                        (i - (bunnyCount - 1) / 2.0f) * bunnySpacing, bunnyY, 0.0f);
-                    obj->GetTransform().rotation = ZNVector3(0.f, 0.f, 0.f);
-                    obj->GetTransform().scale = ZNVector3(0.00005f, 0.00005f, 0.00005f);
-
-                    AddGameObject(obj);
-                    models.objects.push_back(obj);
-                }
+                AddGameObject(obj);
+                models.objects.push_back(obj);
             }
-
-            if (!models.objects.empty())
-                turntableObj = models.objects.front();
         }
-        delete loader;
+
+        if (!models.objects.empty())
+            turntableObj = models.objects.front();
     }
 
     // Debug: Grid plane

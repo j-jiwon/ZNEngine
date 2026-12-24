@@ -1,5 +1,6 @@
 #pragma once
 #include <ZNFramework.h>
+#include "SceneModels.h"
 
 class MirrorBallScene : public ZNFramework::ZNScene
 {
@@ -17,26 +18,11 @@ private:
     ZNFramework::ZNShader* glassShader       = nullptr;
     ZNFramework::ZNShader* envCaptureShader  = nullptr; // forward_pbr.hlsli, used only for the env cubemap capture
 
-    struct BallModel {
-        std::vector<ZNFramework::ZNGameObject*> objects;
-        std::vector<ZNFramework::ZNMaterial*>   materials;
-    };
-    BallModel mirrorBall;  // Metallic 1.0 / Roughness 0.0, deferred pass
-    BallModel glassBall;   // Translucent glass, forward pass
+    SceneModels::Model mirrorBall;  // Metallic 1.0 / Roughness 0.0, deferred pass
+    SceneModels::Model glassBall;   // Translucent glass, forward pass
 
-    struct HelmetModel {
-        ZNFramework::ZNGameObject*              root = nullptr; // R1: model root (moves all parts)
-        std::vector<ZNFramework::ZNGameObject*> objects;
-        std::vector<ZNFramework::ZNMaterial*>   materials; // one per glTF material slot
-    };
-    HelmetModel helmet;  // DamagedHelmet.glb, deferred pass
-
-    struct RoomModel {
-        ZNFramework::ZNGameObject*              root = nullptr; // R1: model root
-        std::vector<ZNFramework::ZNGameObject*> objects;
-        std::vector<ZNFramework::ZNMaterial*>   materials; // one per glTF material slot
-    };
-    RoomModel room;  // room.glb background, deferred pass
+    SceneModels::Model helmet;  // DamagedHelmet.glb, deferred pass
+    SceneModels::Model room;  // room.glb background, deferred pass
 
     ZNFramework::ZNSpotLight*  spotLights[4] = {};
     ZNFramework::ZNPointLight* innerLight    = nullptr;

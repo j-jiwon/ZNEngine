@@ -123,6 +123,7 @@
     <ClCompile Include="Framework\CCTVScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
+    <ClCompile Include="Framework\SceneModels.cpp" />
     <ClCompile Include="Framework\TestGameScene.cpp" />
     <ClCompile Include="Framework\VehicleScene.cpp" />
     <ClCompile Include="Framework\Vehicle\SyntheticSource.cpp" />
@@ -141,6 +142,7 @@
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />
     <ClInclude Include="Framework\SceneManager.h" />
+    <ClInclude Include="Framework\SceneModels.h" />
     <ClInclude Include="Framework\TestGameScene.h" />
     <ClInclude Include="Framework\UILayout.h" />
     <ClInclude Include="Framework\VehicleScene.h" />

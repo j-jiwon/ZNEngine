@@ -1,5 +1,6 @@
 #pragma once
 #include <ZNFramework.h>
+#include "SceneModels.h"
 
 namespace ZNFramework { class RenderTexture; }
 
@@ -39,9 +40,6 @@ private:
     ZNFramework::ZNMaterial*    tvMat      = nullptr;
 
     // Room model (loaded from room.glb, same as MirrorBallScene)
-    struct RoomModel {
-        std::vector<ZNFramework::ZNGameObject*> objects;
-        std::vector<ZNFramework::ZNMaterial*>   materials; // main (deferred) materials
-    } room;
+    SceneModels::Model room;
 
 };

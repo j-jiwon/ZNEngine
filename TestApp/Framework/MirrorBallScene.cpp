@@ -2,7 +2,6 @@
 #include "SceneDebugUI.h"
 #include <imgui.h>
 #include <iostream>
-#include <filesystem>
 #include <cmath>
 #include "ZNFramework/Graphics/Platform/Direct3D12/Shader.h"
 
@@ -73,26 +72,9 @@ void MirrorBallScene::Initialize()
     AddPointLight(innerLight);
 
     // Load FBX once; instantiate as two separate sets of GameObjects
-    std::filesystem::path fbxPath =
-        GetResourcePath() / L"Models" / L"MirrorBall" / L"mirrorball_a.fbx";
-
-    std::vector<MeshData> meshes;
-    if (std::filesystem::exists(fbxPath))
-    {
-        ZNLOG_INFO(LogChannel::Scene, "Loading mirrorball_a.fbx");
-        ZNModelLoader* loader = Platform::CreateModelLoader();
-        ModelData modelData;
-        if (loader->Load(fbxPath, modelData))
-        {
-            meshes = std::move(modelData.meshes);
-            ZNLOG_INFO(LogChannel::Scene, "Loaded %zu mirror-ball meshes", meshes.size());
-        }
-        else
-            ZNLOG_WARN(LogChannel::Scene, "mirrorball_a.fbx load failed");
-        delete loader;
-    }
-    else
-        ZNLOG_WARN(LogChannel::Scene, "mirrorball_a.fbx not found: %s", fbxPath.string().c_str());
+    ModelData ballData;
+    SceneModels::Load(GetResourcePath() / L"Models" / L"MirrorBall" / L"mirrorball_a.fbx", ballData);
+    const std::vector<MeshData>& meshes = ballData.meshes;
 
     // --- Mirror ball: Metallic=1.0, Roughness=0.0, deferred ---
     {
@@ -105,14 +87,7 @@ void MirrorBallScene::Initialize()
 
         for (size_t i = 0; i < meshes.size(); ++i)
         {
-            ZNMesh* mesh = Platform::CreateMesh();
-            mesh->Init(meshes[i].vertices, meshes[i].indices);
-            mesh->SetMaterial(mat);
-
-            ZNGameObject* obj = new ZNGameObject();
-            obj->SetMesh(mesh);
-            obj->SetMaterial(mat);
-            obj->SetName("MirrorBall_" + std::to_string(i));
+            ZNGameObject* obj = SceneModels::CreateObject(meshes[i], mat, "MirrorBall_" + std::to_string(i));
             obj->GetTransform().position = ZNVector3(0.f, 1.55f, 0.1f); // hangs near ceiling center
             // Raw mesh radius is ~100.5 units (FBX authored in cm); 0.0018 -> ~18cm radius,
             // a normal disco-ball size for this room (ceiling at Y~1.87).
@@ -123,89 +98,43 @@ void MirrorBallScene::Initialize()
     }
 
     // --- Helmet model (glTF binary) ---
+    ModelData helmetData;
+    if (SceneModels::Load(GetResourcePath() / L"Models" / L"DamagedHelmet.glb", helmetData))
     {
-        std::filesystem::path helmetPath =
-            GetResourcePath() / L"Models" / L"DamagedHelmet.glb";
-
-        if (std::filesystem::exists(helmetPath))
+        for (MaterialData& matData : helmetData.materials)
         {
-            ZNLOG_INFO(LogChannel::Scene, "Loading DamagedHelmet.glb");
-            ZNModelLoader* loader = Platform::CreateModelLoader();
-            ModelData modelData;
-            if (loader->Load(helmetPath, modelData))
-            {
-                // One material per glTF material slot; textures (embedded or file-based) are
-                // loaded and bound automatically. Flat-color fallback only kicks in when a
-                // slot has no albedo texture and its baked color is near-black.
-                for (const auto& matData : modelData.materials)
-                {
-                    MaterialData patched = matData;
-                    bool hasAlbedoTex =
-                        !patched.texturePaths[static_cast<size_t>(TextureType::Albedo)].empty() ||
-                        !patched.embeddedTextureData[static_cast<size_t>(TextureType::Albedo)].empty();
+            SceneModels::BrightenIfBlack(matData);
 
-                    if (!hasAlbedoTex)
-                    {
-                        ZNVector4& albedo = patched.params.albedoColor;
-                        float lum = albedo.x * 0.299f + albedo.y * 0.587f + albedo.z * 0.114f;
-                        if (lum < 0.05f)
-                            albedo = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f); // fallback warm-white
-                    }
+            // Shine for slots with no ARM texture, so the body reflects the shared env
+            // cubemap rather than only scattering glints onto the room. DamagedHelmet
+            // ships a metallicRoughness map, so these apply to untextured slots only.
+            matData.params.metallic  = 0.9f;
+            matData.params.roughness = 0.3f;
 
-                    // Shine for slots with no ARM texture, so the body reflects the shared env
-                    // cubemap rather than only scattering glints onto the room. DamagedHelmet
-                    // ships a metallicRoughness map, so these apply to untextured slots only.
-                    patched.params.metallic  = 0.9f;
-                    patched.params.roughness = 0.3f;
+            // Preserve the texture variation while softening its specular response.
+            matData.params.roughnessScale = 1.2f;
+            matData.params.metallicScale  = 0.8f;
 
-                    // Preserve the texture variation while softening its specular response.
-                    patched.params.roughnessScale = 1.2f;
-                    patched.params.metallicScale  = 0.8f;
-
-                    helmet.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, patched));
-                }
-                if (helmet.materials.empty())
-                {
-                    MaterialData fallback;
-                    fallback.params.albedoColor = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f);
-                    fallback.params.roughness   = 0.6f;
-                    helmet.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, fallback));
-                }
-
-                Transform helmetXform;
-                helmetXform.position = ZNVector3(0.0f, 0.8f, 0.0f);
-                helmetXform.rotation = ZNVector3(0.0f, -40.f, 0.0f);
-                helmetXform.scale    = ZNVector3(0.5f, 0.5f, 0.5f);
-                helmet.root = AddModelRoot("Helmet", helmetXform);
-
-                for (const auto& meshData : modelData.meshes)
-                {
-                    size_t matIdx = (meshData.materialIndex < helmet.materials.size())
-                                  ? meshData.materialIndex : 0;
-                    ZNMaterial* mat = helmet.materials[matIdx];
-
-                    ZNMesh* mesh = Platform::CreateMesh();
-                    mesh->Init(meshData.vertices, meshData.indices);
-                    mesh->SetMaterial(mat);
-
-                    ZNGameObject* obj = new ZNGameObject();
-                    obj->SetMesh(mesh);
-                    obj->SetMaterial(mat);
-                    obj->SetName("Helmet_" + std::to_string(helmet.objects.size()));
-                    // identity local transform -> inherits helmet.root's world transform
-                    helmet.root->AddChild(obj);
-                    AddGameObject(obj);
-                    helmet.objects.push_back(obj);
-                }
-                ZNLOG_INFO(LogChannel::Scene, "Helmet loaded: %zu meshes, %zu materials",
-                           helmet.objects.size(), helmet.materials.size());
-            }
-            else
-                ZNLOG_WARN(LogChannel::Scene, "Failed to load DamagedHelmet.glb");
-            delete loader;
+            helmet.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, matData));
         }
-        else
-            ZNLOG_WARN(LogChannel::Scene, "DamagedHelmet.glb not found: %s", helmetPath.string().c_str());
+        if (helmet.materials.empty())
+            helmet.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, SceneModels::FallbackMaterial()));
+
+        Transform helmetXform;
+        helmetXform.position = ZNVector3(0.0f, 0.8f, 0.0f);
+        helmetXform.rotation = ZNVector3(0.0f, -40.f, 0.0f);
+        helmetXform.scale    = ZNVector3(0.5f, 0.5f, 0.5f);
+        helmet.root = AddModelRoot("Helmet", helmetXform);
+
+        for (const auto& meshData : helmetData.meshes)
+        {
+            ZNGameObject* obj = SceneModels::CreateObject(meshData, SceneModels::MaterialFor(meshData, helmet.materials),
+                                                          "Helmet_" + std::to_string(helmet.objects.size()));
+            // identity local transform -> inherits helmet.root's world transform
+            helmet.root->AddChild(obj);
+            AddGameObject(obj);
+            helmet.objects.push_back(obj);
+        }
     }
 
     // --- Glass ball: semi-transparent, forward pass with alpha blend ---
@@ -219,14 +148,7 @@ void MirrorBallScene::Initialize()
 
         for (size_t i = 0; i < meshes.size(); ++i)
         {
-            ZNMesh* mesh = Platform::CreateMesh();
-            mesh->Init(meshes[i].vertices, meshes[i].indices);
-            mesh->SetMaterial(mat);
-
-            ZNGameObject* obj = new ZNGameObject();
-            obj->SetMesh(mesh);
-            obj->SetMaterial(mat);
-            obj->SetName("GlassBall_" + std::to_string(i));
+            ZNGameObject* obj = SceneModels::CreateObject(meshes[i], mat, "GlassBall_" + std::to_string(i));
             obj->GetTransform().position = ZNVector3(-0.7f, 0.25f, -0.9f); // open floor area near the door
             obj->GetTransform().scale    = ZNVector3(0.0015f, 0.0015f, 0.0015f); // ~15cm radius decorative sphere
             obj->SetCastShadow(false);
@@ -235,94 +157,7 @@ void MirrorBallScene::Initialize()
         }
     }
 
-    // --- Room model (glTF binary background) ---
-    {
-        std::filesystem::path roomPath =
-            GetResourcePath() / L"Models" / L"room.glb";
-
-        if (std::filesystem::exists(roomPath))
-        {
-            ZNLOG_INFO(LogChannel::Scene, "Loading room.glb");
-            ZNModelLoader* loader = Platform::CreateModelLoader();
-            ModelData modelData;
-            if (loader->Load(roomPath, modelData))
-            {
-                // One material per glTF material slot; textures (embedded or file-based) are
-                // loaded and bound automatically. Flat-color fallback only kicks in when a
-                // slot has no albedo texture and its baked color is near-black.
-                // Materials with baseColor alpha < 1 (e.g. window glass) can't be represented
-                // by the deferred G-buffer pass at all (it's opaque, no blending) - route them
-                // through glassShader (forward + alpha blend) like the mirror ball's glass ball.
-                std::vector<bool> roomMatIsTransparent;
-                for (const auto& matData : modelData.materials)
-                {
-                    MaterialData patched = matData;
-                    bool hasAlbedoTex =
-                        !patched.texturePaths[static_cast<size_t>(TextureType::Albedo)].empty() ||
-                        !patched.embeddedTextureData[static_cast<size_t>(TextureType::Albedo)].empty();
-                    bool isTransparent = patched.params.albedoColor.w < 0.98f;
-
-                    if (!hasAlbedoTex && !isTransparent)
-                    {
-                        ZNVector4& albedo = patched.params.albedoColor;
-                        float lum = albedo.x * 0.299f + albedo.y * 0.587f + albedo.z * 0.114f;
-                        if (lum < 0.05f)
-                            albedo = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f); // fallback warm-white
-                        if (patched.params.roughness < 0.25f)
-                            patched.params.roughness = 0.25f;
-                    }
-
-                    room.materials.push_back(ZNMaterialFactory::CreatePBRFromData(
-                        isTransparent ? glassShader : defaultShader, patched));
-                    roomMatIsTransparent.push_back(isTransparent);
-                }
-                if (room.materials.empty())
-                {
-                    MaterialData fallback;
-                    fallback.params.albedoColor = ZNVector4(0.8f, 0.75f, 0.70f, 1.0f);
-                    fallback.params.roughness   = 0.6f;
-                    room.materials.push_back(ZNMaterialFactory::CreatePBRFromData(defaultShader, fallback));
-                    roomMatIsTransparent.push_back(false);
-                }
-
-                // R1: single room root; parts (opaque + transparent) parent under it. World
-                // transform is inherited regardless of which render list a part lives in.
-                room.root = AddModelRoot("Room", Transform{});
-
-                for (const auto& meshData : modelData.meshes)
-                {
-                    size_t matIdx = (meshData.materialIndex < room.materials.size())
-                                  ? meshData.materialIndex : 0;
-                    ZNMaterial* mat = room.materials[matIdx];
-
-                    ZNMesh* mesh = Platform::CreateMesh();
-                    mesh->Init(meshData.vertices, meshData.indices);
-                    mesh->SetMaterial(mat);
-
-                    ZNGameObject* obj = new ZNGameObject();
-                    obj->SetMesh(mesh);
-                    obj->SetMaterial(mat);
-                    obj->SetName("Room_" + std::to_string(room.objects.size()));
-                    obj->SetTag("Room");
-                    obj->SetCastShadow(false);
-                    room.root->AddChild(obj);
-
-                    if (roomMatIsTransparent[matIdx])
-                        AddForwardGameObject(obj);
-                    else
-                        AddGameObject(obj);
-                    room.objects.push_back(obj);
-                }
-                ZNLOG_INFO(LogChannel::Scene, "Room loaded: %zu meshes, %zu materials",
-                           room.objects.size(), room.materials.size());
-            }
-            else
-                ZNLOG_WARN(LogChannel::Scene, "Failed to load room.glb");
-            delete loader;
-        }
-        else
-            ZNLOG_WARN(LogChannel::Scene, "room.glb not found: %s", roomPath.string().c_str());
-    }
+    room = SceneModels::AddRoom(*this, defaultShader, glassShader, true);
 
     // Disco caustics are registered per-frame in Update() (see SetDiscoSources) — no
     // per-glint objects to create here; the deferred lighting pass scatters the spotlights
