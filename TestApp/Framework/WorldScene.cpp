@@ -4,6 +4,8 @@
 #include "ZNSim/WorldFile.h"
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <algorithm>
+#include <cfloat>
 
 using namespace ZNFramework;
 
@@ -90,32 +92,130 @@ void WorldScene::LoadWorldFile()
         return;
     }
 
+    const bool comparing = second != nullptr;
+    Start(desc, comparing ? &desc : nullptr);
+}
+
+// From the beginning, with one world or two.
+void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
+{
     const bool   playing = simulation && simulation->IsPlaying();
     const double speed   = simulation ? simulation->GetSpeed() : 1.0;
-
-    simulation = std::make_unique<ZNSim::Simulation>(std::move(desc));
-    AddRules(*simulation);
-    simulation->SetSpeed(speed);
-    if (!playing)
-        simulation->Pause();   // starts paused: the scene is loaded long before it is shown
-
+    const auto create = [&](ZNSim::WorldDesc from, int index) {
+        auto created = std::make_unique<ZNSim::Simulation>(std::move(from));
+        AddRules(*created);
+        records[index] = nullptr;
+        if (other)
+        {
+            auto record = std::make_unique<ZNSim::RecordRule>();
+            records[index] = record.get();
+            created->AddRule(std::move(record));
+        }
+        created->SetSpeed(speed);
+        if (!playing)
+            created->Pause();   // starts paused: the scene is loaded long before it is shown
+        return created;
+    };
     if (IsActiveScene())
-        SceneDebugUI::Get().ClearSelection();   // Build() frees the objects it may point to
+        SceneDebugUI::Get().ClearSelection();   // the objects it may point to go away
+
+    secondView.reset();
+    second.reset();
+    if (other)
+        second = create(*other, 1);
+    simulation = create(std::move(desc), 0);
+    view.SetSpillLights(other ? 4 : 8);
     view.Build(simulation->GetWorld());
+    if (second)
+    {
+        secondView = std::make_unique<ZNWorldView>(*this);
+        secondView->CopyLooks(view);
+        secondView->SetOffset(offset);
+        secondView->SetSpillLights(4);
+        secondView->Build(second->GetWorld());
+    }
+}
+
+void WorldScene::SetComparing(bool on)
+{
+    if (!simulation || on == (second != nullptr))
+        return;
+    const ZNSim::WorldDesc desc = simulation->GetInitial();
+    Start(desc, on ? &desc : nullptr);
+    if (ZNCamera* cam = GetCamera())
+        cam->SetPosition(cam->GetPosition() + cameraMove * (on ? 1.0f : -1.0f));
+    SetShadowArea(shadowMiddle, shadowSize, shadowFar);
+}
+
+void WorldScene::SetComparison(ZNVector3 newOffset, ZNVector3 newCameraMove, const char* first, const char* other)
+{
+    offset = newOffset;
+    cameraMove = newCameraMove;
+    names[0] = first;
+    names[1] = other;
+}
+
+void WorldScene::SetShadowArea(ZNVector3 middle, float size, float farPlane)
+{
+    shadowMiddle = middle;
+    shadowSize = size;
+    shadowFar = farPlane;
+    if (ZNDirectionalLight* light = GetDirectionalLight())
+    {
+        light->SetShadowFocusPoint(second ? middle + offset * 0.5f : middle);
+        light->SetShadowBounds(second ? size + 0.5f * offset.Length() : size, 0.1f, farPlane);
+    }
+}
+
+void WorldScene::SetControl(const char* control, bool on)
+{
+    for (ZNSim::Simulation* world : { simulation.get(), second.get() })
+        if (world)
+            world->GetWorld().SetControl(control, on);
+}
+
+void WorldScene::ResetAll()
+{
+    simulation->Reset();
+    if (second)
+        second->Reset();
+}
+
+void WorldScene::StepAll()
+{
+    for (ZNSim::Simulation* world : { simulation.get(), second.get() })
+        if (world)
+        {
+            world->Pause();
+            world->Step();
+        }
 }
 
 void WorldScene::TogglePlay()
 {
-    if (simulation->IsPlaying()) simulation->Pause();
-    else                         simulation->Play();
+    const bool play = !simulation->IsPlaying();
+    for (ZNSim::Simulation* world : { simulation.get(), second.get() })
+        if (world)
+            play ? world->Play() : world->Pause();
 }
 
 void WorldScene::Update(float deltaTime)
 {
+    if (wantsReload)
+        LoadWorldFile();
+    if (wantsCompare)
+        SetComparing(!second);
+    wantsReload = wantsCompare = false;
+
     if (simulation)
     {
         simulation->Advance(deltaTime);
         view.Sync(*simulation);
+    }
+    if (second)
+    {
+        second->Advance(deltaTime);   // the same number of steps, as both have the same clock
+        secondView->Sync(*second);
     }
     ZNScene::Update(deltaTime);
 }
@@ -128,8 +228,9 @@ void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
     switch (event.type)
     {
     case KEY_TYPE::KEY_P: TogglePlay(); break;
-    case KEY_TYPE::KEY_N: simulation->Pause(); simulation->Step(); break;
-    case KEY_TYPE::KEY_R: simulation->Reset(); break;
+    case KEY_TYPE::KEY_N: StepAll(); break;
+    case KEY_TYPE::KEY_R: ResetAll(); break;
+    case KEY_TYPE::KEY_C: wantsCompare = true; break;
     default: break;
     }
 }
@@ -141,10 +242,11 @@ void WorldScene::RenderForward()
         RenderSimulationPanel();
 }
 
-// Each volume on or off, and the values it sets in the world file.
-void WorldScene::RenderVolumeControls()
+// What one world is like: the scene's own controls, then each volume on or off and its values.
+bool WorldScene::RenderConditions(ZNSim::Simulation& world)
 {
-    std::vector<ZNSim::Volume>& volumes = simulation->GetWorld().GetVolumes();
+    bool anyChanged = RenderPanelControls(world);
+    std::vector<ZNSim::Volume>& volumes = world.GetWorld().GetVolumes();
     for (size_t i = 0; i < volumes.size(); ++i)
     {
         ZNSim::Volume& volume = volumes[i];
@@ -161,9 +263,121 @@ void WorldScene::RenderVolumeControls()
                                           ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::EndDisabled();
         if (changed)
-            simulation->GetInitial().volumes[i] = volume;   // so that Reset() keeps it
+            world.GetInitial().volumes[i] = volume;   // so that Reset() keeps it
+        anyChanged |= changed;
         ImGui::PopID();
     }
+    return anyChanged;
+}
+
+namespace
+{
+    constexpr ImU32 kColors[2] = { IM_COL32(90, 190, 255, 255), IM_COL32(255, 165, 60, 255) };
+
+    // The last seconds of the same object in both worlds.
+    void DrawGraph(const ZNSim::RecordRule::Track* const (&tracks)[2], int quantity)
+    {
+        constexpr size_t kShown = 600;   // samples: 10 s
+        const auto value = [quantity](const ZNSim::RecordRule::Sample& sample) {
+            return quantity == 0 ? sample.velocity.Length() : quantity == 1 ? sample.position.y
+                 : quantity == 2 ? sample.position.x : sample.position.z;
+        };
+        const size_t count = (std::min)(tracks[0]->samples.size(), tracks[1]->samples.size());
+        const size_t from = count > kShown ? count - kShown : 0;
+        float low = FLT_MAX, high = -FLT_MAX;
+        for (const auto* track : tracks)
+            for (size_t i = from; i < count; ++i)
+            {
+                low = (std::min)(low, value(track->samples[i]));
+                high = (std::max)(high, value(track->samples[i]));
+            }
+        if (high - low < 0.01f)
+        {
+            low -= 0.005f;
+            high += 0.005f;
+        }
+
+        const ImVec2 size(300.0f, 90.0f), corner = ImGui::GetCursorScreenPos();
+        const ImVec2 end(corner.x + size.x, corner.y + size.y);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(corner, end, IM_COL32(20, 22, 28, 255));
+        draw->PushClipRect(corner, end, true);
+        for (int which = 1; which >= 0; --which)
+        {
+            for (size_t i = from; i < count; ++i)
+                draw->PathLineTo(ImVec2(corner.x + size.x * static_cast<float>(i - from) / kShown,
+                                        end.y - 3.0f - (size.y - 6.0f) * (value(tracks[which]->samples[i]) - low) / (high - low)));
+            draw->PathStroke(kColors[which], 0, which ? 3.0f : 1.5f);   // the first on top, so that equal lines both show
+        }
+        draw->PopClipRect();
+        char text[32];
+        snprintf(text, sizeof(text), "%.2f", high);
+        draw->AddText(ImVec2(corner.x + 4.0f, corner.y + 2.0f), IM_COL32(170, 170, 170, 255), text);
+        snprintf(text, sizeof(text), "%.2f", low);
+        draw->AddText(ImVec2(corner.x + 4.0f, end.y - ImGui::GetTextLineHeight() - 2.0f), IM_COL32(170, 170, 170, 255), text);
+        ImGui::Dummy(size);
+    }
+}
+
+// Conditions of both worlds, what differs in them, and what became of it.
+void WorldScene::RenderComparison()
+{
+    const auto& firstTracks = records[0]->GetTracks();
+    followed = std::clamp(followed, 0, (std::max)(0, static_cast<int>(firstTracks.size()) - 1));
+    const std::string object = firstTracks.empty() ? "" : firstTracks[followed].object;
+
+    ZNSim::Simulation* worlds[2] = { simulation.get(), second.get() };
+    bool changed = false;
+    if (ImGui::BeginTabBar("Worlds"))
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, kColors[i]);
+            const bool open = ImGui::BeginTabItem(names[i]);
+            ImGui::PopStyleColor();
+            if (!open)
+                continue;
+            changed |= RenderConditions(*worlds[i]);
+            for (ZNSim::ObjectDesc& desc : worlds[i]->GetInitial().objects)
+                if (desc.name == object)
+                {
+                    ImGui::SeparatorText(object.c_str());
+                    changed |= ImGui::SliderFloat("Density##object", &desc.density, 10.0f, 20000.0f, "%.0f kg/m3",
+                                                  ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+                    changed |= ImGui::SliderFloat("Bounce##object", &desc.bounce, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+                    changed |= ImGui::SliderFloat("Friction##object", &desc.friction, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+                }
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    if (changed)
+        ResetAll();
+
+    ImGui::SeparatorText("Different");
+    const std::vector<std::string> lines = ZNSim::DifferentConditions(simulation->GetInitial(), second->GetInitial());
+    for (const std::string& line : lines)
+        ImGui::TextUnformatted(line.c_str());
+    if (lines.empty())
+        ImGui::TextUnformatted("nothing: both go the same way");
+
+    if (firstTracks.empty())
+        return;
+    ImGui::SeparatorText("Result");
+    if (ImGui::BeginCombo("Object", object.c_str()))
+    {
+        for (int i = 0; i < static_cast<int>(firstTracks.size()); ++i)
+            if (ImGui::Selectable(firstTracks[i].object.c_str(), i == followed))
+                followed = i;
+        ImGui::EndCombo();
+    }
+    ImGui::Combo("Graph", &quantity, "Speed, m/s\0Height, m\0X, m\0Z, m\0");
+    const ZNSim::RecordRule::Track* tracks[2] = { &firstTracks[followed], &records[1]->GetTracks()[followed] };
+    DrawGraph(tracks, quantity);
+    const size_t last = (std::min)(tracks[0]->samples.size(), tracks[1]->samples.size()) - 1;
+    ImGui::Text("Apart   %.2f m", (tracks[0]->samples[last].position - tracks[1]->samples[last].position).Length());
+    if (const auto parted = ZNSim::FirstApart(*tracks[0], *tracks[1], 0.01f))
+        ImGui::Text("        1 cm after %.2f s", ZNSim::RecordRule::SecondsAt(*parted));
 }
 
 void WorldScene::RenderSimulationPanel()
@@ -182,28 +396,35 @@ void WorldScene::RenderSimulationPanel()
             TogglePlay();
         ImGui::SameLine();
         if (ImGui::Button("Step (N)"))
-        {
-            simulation->Pause();
-            simulation->Step();
-        }
+            StepAll();
         ImGui::SameLine();
         if (ImGui::Button("Reset (R)"))
-            simulation->Reset();
+            ResetAll();
 
         float speed = static_cast<float>(simulation->GetSpeed());
         if (ImGui::SliderFloat("Speed", &speed, 0.01f, 2.0f, "x%.2f", ImGuiSliderFlags_Logarithmic))
+        {
             simulation->SetSpeed(speed);
+            if (second)
+                second->SetSpeed(speed);
+        }
 
         ImGui::Separator();
         ImGui::Text("Time    %.3f s  (step %llu)", simulation->GetTime(),
                     static_cast<unsigned long long>(simulation->GetStepCount()));
-        RenderPanelControls(*simulation);
-        RenderVolumeControls();
+        bool comparing = second != nullptr;
+        if (ImGui::Checkbox("Compare two worlds (C)", &comparing))
+            wantsCompare = true;
+        ImGui::Separator();
+        if (second)
+            RenderComparison();
+        else
+            RenderConditions(*simulation);
         ImGui::Separator();
     }
 
     if (ImGui::Button("Reload world file"))
-        LoadWorldFile();
+        wantsReload = true;
     if (!loadError.empty())
         ImGui::TextWrapped("%s: %s", worldFile.c_str(), loadError.c_str());
 

@@ -1,0 +1,98 @@
+#include "RecordRule.h"
+#include "Simulation.h"
+#include <algorithm>
+#include <cstdio>
+
+using namespace ZNSim;
+
+void RecordRule::Begin(World& world)
+{
+	tracks.clear();
+	steps = 0;
+	for (const Object& object : world.GetObjects())
+		if (object.moves)
+			tracks.push_back({ object.name, {} });
+	Write(world);
+}
+
+void RecordRule::Step(World& world, float dt)
+{
+	if (++steps % kSampleSteps == 0)
+		Write(world);
+}
+
+void RecordRule::Write(const World& world)
+{
+	size_t next = 0;
+	for (const Object& object : world.GetObjects())
+		if (object.moves)
+			tracks[next++].samples.push_back({ object.pose.position, object.velocity });
+}
+
+double RecordRule::SecondsAt(size_t sample)
+{
+	return static_cast<double>(sample) * kSampleSteps * Simulation::kStepSeconds;
+}
+
+std::optional<size_t> ZNSim::FirstApart(const RecordRule::Track& a, const RecordRule::Track& b, float distance)
+{
+	const size_t count = (std::min)(a.samples.size(), b.samples.size());
+	for (size_t i = 0; i < count; ++i)
+		if (!((a.samples[i].position - b.samples[i].position).Length() <= distance))
+			return i;
+	return std::nullopt;
+}
+
+namespace
+{
+	std::string Text(float value)
+	{
+		char text[32];
+		std::snprintf(text, sizeof(text), "%.4g", value);
+		return text;
+	}
+	std::string Text(bool value)
+	{
+		return value ? "on" : "off";
+	}
+	std::string Text(const ZNVector3& value)
+	{
+		return "(" + Text(value.x) + ", " + Text(value.y) + ", " + Text(value.z) + ")";
+	}
+	template <typename T> std::string Text(const std::optional<T>& value)
+	{
+		return value ? Text(*value) : "-";
+	}
+
+	template <typename T> void Compare(std::vector<std::string>& lines, const std::string& what, const T& a, const T& b)
+	{
+		if (Text(a) != Text(b))
+			lines.push_back(what + "  " + Text(a) + " / " + Text(b));
+	}
+}
+
+std::vector<std::string> ZNSim::DifferentConditions(const WorldDesc& a, const WorldDesc& b)
+{
+	std::vector<std::string> lines;
+	Compare(lines, "gravity", a.environment.gravity, b.environment.gravity);
+	for (size_t i = 0; i < (std::min)(a.volumes.size(), b.volumes.size()); ++i)
+	{
+		const Volume& one = a.volumes[i];
+		const Volume& other = b.volumes[i];
+		Compare(lines, one.name, one.on, other.on);
+		if (!one.on && !other.on)
+			continue;
+		Compare(lines, one.name + " gravity", one.gravity, other.gravity);
+		Compare(lines, one.name + " density", one.density, other.density);
+		Compare(lines, one.name + " viscosity", one.viscosity, other.viscosity);
+	}
+	for (size_t i = 0; i < (std::min)(a.objects.size(), b.objects.size()); ++i)
+	{
+		const ObjectDesc& one = a.objects[i];
+		const ObjectDesc& other = b.objects[i];
+		Compare(lines, one.name + " density", one.density, other.density);
+		Compare(lines, one.name + " bounce", one.bounce, other.bounce);
+		Compare(lines, one.name + " friction", one.friction, other.friction);
+	}
+	return lines;
+}

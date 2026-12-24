@@ -25,7 +25,6 @@ namespace
 	constexpr float kLedOff = 0.12f;       // seconds to go out
 	constexpr float kLedHalfHeight = 0.012f;
 	constexpr float kLedPitch = 0.2f;      // along a wall
-	constexpr size_t kSpillLights = 8;     // as many as the lighting pass takes
 
 	// 1 while on, then down to 0.
 	float Brightness(const TouchGlow& glow, float sinceTouch)
@@ -53,7 +52,13 @@ ZNWorldView::ZNWorldView(ZNScene& scene)
 
 ZNWorldView::~ZNWorldView()
 {
-	RemoveLights();
+	Clear();
+}
+
+void ZNWorldView::CopyLooks(const ZNWorldView& other)
+{
+	looks = other.looks;
+	glows = other.glows;
 }
 
 void ZNWorldView::RemoveLights()
@@ -105,7 +110,7 @@ ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look
 	shown->SetMesh(MeshFor(shape, look, found->second));
 	shown->SetMaterial(found->second);
 	shown->GetTransform().scale = ScaleFor(shape);
-	shown->GetTransform().position = pose.position;
+	shown->GetTransform().position = pose.position + offset;
 	shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
 	return shown;
 }
@@ -181,7 +186,7 @@ void ZNWorldView::ShowLevel(Led& led, int level)
 	shown->SetMaterial(material.get());
 }
 
-void ZNWorldView::Build(const ZNSim::World& world)
+void ZNWorldView::Clear()
 {
 	// Backwards, because the scene reuses the last freed slot first: this keeps the objects in file order.
 	for (size_t i = volumeHandles.size(); i-- > 0;)
@@ -190,6 +195,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		if (glowing[leds[i].glowing].look->led)   // else it is one of the objects below
 			scene.Destroy(leds[i].handle);
 	scene.Destroy(ledRoot);
+	ledRoot = {};
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
 	RemoveLights();
@@ -198,7 +204,11 @@ void ZNWorldView::Build(const ZNSim::World& world)
 	glowing.clear();
 	leds.clear();
 	waters.clear();
+}
 
+void ZNWorldView::Build(const ZNSim::World& world)
+{
+	Clear();
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
 		ZNGameObject* shown = Show(object.name, object.look, object.shape, object.pose);
@@ -212,7 +222,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 				AddLeds(i, world.GetObjects()[i]);
 		for (Led& led : leds)
 			ShowLevel(led, 0);
-		for (size_t i = 0; i < kSpillLights; ++i)
+		for (size_t i = 0; i < spillLights; ++i)
 		{
 			lights.emplace_back(Platform::CreatePointLight());
 			lights.back()->SetIntensity(0.0f);
@@ -260,7 +270,7 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 			continue;
 		shown->SetVisible(!objects[i].hidden);
 		const ZNSim::Pose pose = simulation.GetBlendedPose(objects[i]);
-		shown->GetTransform().position = pose.position;
+		shown->GetTransform().position = pose.position + offset;
 		shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
 	}
 
@@ -287,7 +297,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 		if (own.look->led)
 		{
 			Transform& transform = scene.Resolve(led.handle)->GetTransform();
-			transform.position = position;
+			transform.position = position + offset;
 			transform.rotation = pose.rotation.ToEulerDegrees();
 		}
 	}
@@ -317,6 +327,6 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 		if (i >= shown)
 			continue;
 		lights[i]->SetColor(spills[i].glow->color);
-		lights[i]->SetPosition(spills[i].position + ZNVector3(0.0f, 0.3f, 0.0f));
+		lights[i]->SetPosition(spills[i].position + offset + ZNVector3(0.0f, 0.3f, 0.0f));
 	}
 }

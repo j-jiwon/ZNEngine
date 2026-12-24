@@ -50,9 +50,21 @@ namespace ZNFramework
 		// top of each and the object keeps its look; without, the object itself is the LED. Set it before Build().
 		void SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led = nullptr);
 
+		// The looks and glows of another view, to show a second world the same way.
+		void CopyLooks(const ZNWorldView& other);
+
+		// Shows the world this far from where it is. Set it before Build().
+		void SetOffset(const ZNVector3& value) { offset = value; }
+
+		// How many lights the LEDs may use. The lighting pass takes 8 for the whole scene. Set it before Build().
+		void SetSpillLights(size_t count) { spillLights = count; }
+
 		// Creates the scene objects, replacing the ones from an earlier Build(). Objects without a
 		// look are invisible; a look that was never set is reported.
 		void Build(const ZNSim::World& world);
+
+		// Removes everything from the scene again.
+		void Clear();
 
 		// Every frame: move the scene objects to where the simulation is now.
 		void Sync(const ZNSim::Simulation& simulation);
@@ -91,7 +103,9 @@ namespace ZNFramework
 		void SyncLeds(const ZNSim::Simulation& simulation);
 		void RemoveLights();
 
-		ZNScene& scene;
+		ZNScene&  scene;
+		ZNVector3 offset;
+		size_t    spillLights = 8;
 		std::unordered_map<std::string, ZNMaterial*> looks;
 		// Shared per (shape, look), so equal-looking objects are drawn instanced. Most shapes are
 		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.

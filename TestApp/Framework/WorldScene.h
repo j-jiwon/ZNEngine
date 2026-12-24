@@ -1,6 +1,7 @@
 #pragma once
 #include <ZNFramework.h>
 #include "ZNFramework/Scene/ZNWorldView.h"
+#include "ZNSim/RecordRule.h"
 #include "ZNSim/Simulation.h"
 #include <memory>
 #include <string>
@@ -8,7 +9,9 @@
 
 // A scene that shows a simulated world from Resources/Worlds. Derived scenes set up the camera, light
 // and looks, and choose the rules; playing, stepping, resetting and reloading are handled here.
-// P play/pause, N one step, R back to the start.
+// P play/pause, N one step, R back to the start, C compare two worlds.
+// Two worlds can run side by side: same start, same controls, other conditions. Changing a condition
+// starts both again, so what differs in the end comes from the conditions alone.
 class WorldScene : public ZNFramework::ZNScene
 {
 public:
@@ -21,7 +24,16 @@ public:
 
 protected:
     virtual void AddRules(ZNSim::Simulation& simulation) = 0;
-    virtual void RenderPanelControls(ZNSim::Simulation& simulation) {}
+    // Conditions of one world. Writes changes to the world and to its initial placement, and reports them.
+    virtual bool RenderPanelControls(ZNSim::Simulation& simulation) { return false; }
+
+    // A switch that rules read, in both worlds.
+    void SetControl(const char* control, bool on);
+    // How the second world is shown: how far from the first, how the camera moves to see both, and
+    // what to call the two.
+    void SetComparison(ZNFramework::ZNVector3 offset, ZNFramework::ZNVector3 cameraMove, const char* first, const char* second);
+    // The part of the scene that gets shadows; widened while two worlds are shown.
+    void SetShadowArea(ZNFramework::ZNVector3 middle, float size, float farPlane);
 
     void LoadWorldFile();
     void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f);
@@ -38,8 +50,13 @@ protected:
 private:
     ZNFramework::ZNMaterial* CreateLedMaterial(ZNFramework::ZNVector4 off);
     void TogglePlay();
+    void Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* second);
+    void SetComparing(bool on);
+    void ResetAll();
+    void StepAll();
     void RenderSimulationPanel();
-    void RenderVolumeControls();
+    bool RenderConditions(ZNSim::Simulation& world);
+    void RenderComparison();
 
     std::string worldFile;
     std::string loadError;
@@ -49,4 +66,17 @@ private:
     std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> materials;
     ZNFramework::ZNMaterial*                              ledTexture = nullptr;   // in materials; the others borrow it
     ZNFramework::ZNWorldView                              view;
+
+    // Both kept in step with `simulation`; null unless two worlds are compared.
+    std::unique_ptr<ZNSim::Simulation>        second;
+    std::unique_ptr<ZNFramework::ZNWorldView> secondView;
+    const ZNSim::RecordRule*                  records[2] = {};   // owned by the simulations
+    ZNFramework::ZNVector3 offset = ZNFramework::ZNVector3(10.0f, 0.0f, 0.0f), cameraMove;
+    ZNFramework::ZNVector3 shadowMiddle;
+    float                  shadowSize = 10.0f, shadowFar = 60.0f;
+    const char*            names[2] = { "First", "Second" };
+    int  followed = 0;           // index into the tracks
+    int  quantity = 0;           // what the graph shows
+    // Asked for in the panel, done before the next frame: what it draws must not be deleted meanwhile.
+    bool wantsReload = false, wantsCompare = false;
 };

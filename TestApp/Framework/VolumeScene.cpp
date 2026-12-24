@@ -23,9 +23,9 @@ void VolumeScene::Initialize()
     light->SetIntensity(2.0f);
     light->SetColor(ZNVector3(1.0f, 1.0f, 1.0f));
     light->SetAmbientIntensity(1.0f);
-    light->SetShadowFocusPoint(ZNVector3(0.0f, 2.0f, 0.0f));
-    light->SetShadowBounds(12.0f, 0.1f, 60.0f);
     SetDirectionalLight(light);
+    SetShadowArea(ZNVector3(0.0f, 2.0f, 0.0f), 12.0f, 60.0f);
+    SetComparison(ZNVector3(0.0f, -8.5f, 0.0f), ZNVector3(0.8f, -4.0f, -11.5f), "Upper", "Lower");
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
     SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");

@@ -32,9 +32,9 @@ void PinballScene::Initialize()
     light->SetIntensity(1.15f);
     light->SetColor(ZNVector3(1.0f, 1.0f, 1.0f));
     light->SetAmbientIntensity(0.28f);
-    light->SetShadowFocusPoint(ZNVector3(0.0f, 0.0f, 0.0f));
-    light->SetShadowBounds(6.0f, 0.1f, 40.0f);
     SetDirectionalLight(light);
+    SetShadowArea(ZNVector3(0.0f, 0.0f, 0.0f), 6.0f, 40.0f);
+    SetComparison(ZNVector3(5.6f, 0.0f, 0.0f), ZNVector3(5.6f, 4.5f, -3.0f), "Left", "Right");
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
     SetSkyboxTexture(GetResourcePath() / L"Textures" / L"night_free_Bg.jpg");
@@ -102,14 +102,14 @@ void PinballScene::Update(float deltaTime)
         if (left || right || launch)
             ImGui::SetWindowFocus(nullptr);
 
-        simulation->GetWorld().SetControl("left_flipper", left);
-        simulation->GetWorld().SetControl("right_flipper", right);
-        simulation->GetWorld().SetControl("plunger", launch);
+        SetControl("left_flipper", left);
+        SetControl("right_flipper", right);
+        SetControl("plunger", launch);
     }
     WorldScene::Update(deltaTime);
 }
 
-void PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
+bool PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     // Gravity is shown as strength and tilt. Real size would be 9.81 m/s2; see the class comment.
     ZNVector3 g = sim.GetWorld().GetEnvironment().gravity;
@@ -130,4 +130,5 @@ void PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
         ImGui::Text("Ball    %.1f m/s", ball->velocity.Length());
     ImGui::TextUnformatted("Z, /    flippers (or arrows)");
     ImGui::TextUnformatted("Space   hold and release to launch");
+    return changed;
 }

@@ -6,6 +6,7 @@
 #include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
 #include "ZNSim/Simulation.h"
+#include "ZNSim/RecordRule.h"
 #include "ZNSim/TouchRule.h"
 #include "ZNSim/VolumeRule.h"
 #include "ZNSim/WaveRule.h"
@@ -910,6 +911,63 @@ namespace
 		CHECK(sim.GetWorld().Find("aside")->sinceTouch > 1e5f);
 	}
 
+	// Two worlds side by side: kept in step, and apart only because of what was changed.
+	void TestComparison()
+	{
+		WorldDesc desc = BallAt(5.0f);
+		Volume pond;
+		pond.name = "pond";
+		pond.density = 1000.0f;
+		pond.on = false;
+		desc.volumes = { pond };
+		WorldDesc heavy = desc, bouncy = desc;
+		heavy.environment.gravity = ZNVector3(0, -19.62f, 0);
+		bouncy.objects[0].bounce = 0.9f;
+		bouncy.volumes[0].on = true;
+		bouncy.volumes[0].density = 500.0f;
+
+		CHECK(DifferentConditions(desc, desc).empty());
+		CHECK(DifferentConditions(desc, heavy).size() == 1);
+		CHECK(DifferentConditions(desc, bouncy).size() == 3);
+
+		std::vector<std::unique_ptr<Simulation>> worlds;
+		std::vector<const RecordRule*> records;
+		for (const WorldDesc* from : { &desc, &desc, &heavy })
+		{
+			worlds.push_back(std::make_unique<Simulation>(*from));
+			AddPhysics(*worlds.back());
+			auto record = std::make_unique<RecordRule>();
+			records.push_back(record.get());
+			worlds.back()->AddRule(std::move(record));
+		}
+		for (int run = 0; run < 2; ++run)
+		{
+			// Uneven frames, a pause and a single step, as with a window.
+			for (int frame = 0; frame < 300; ++frame)
+				for (const auto& world : worlds)
+				{
+					frame == 100 ? world->Pause() : frame == 110 ? world->Play() : void();
+					world->Advance(0.004 + 0.007 * (frame % 5));
+					if (frame == 105)
+						world->Step();
+				}
+			CHECK(worlds[0]->GetStepCount() > 1000);
+			for (const auto& world : worlds)
+				CHECK(world->GetStepCount() == worlds[0]->GetStepCount());
+			const auto& tracks = records[0]->GetTracks();
+			CHECK(tracks.size() == 1 && tracks[0].object == desc.objects[0].name);
+			CHECK(tracks[0].samples.size() == worlds[0]->GetStepCount() / RecordRule::kSampleSteps + 1);
+			CHECK(Near(tracks[0].samples[0].position, desc.objects[0].pose.position, 0.0f + 1e-6f));
+			CHECK(!FirstApart(tracks[0], records[1]->GetTracks()[0], 0.0f));
+			// 9.81 m/s2 more is 1 cm after 0.045 s.
+			const auto parted = FirstApart(tracks[0], records[2]->GetTracks()[0], 0.01f);
+			CHECK(parted && RecordRule::SecondsAt(*parted) > 0.03 && RecordRule::SecondsAt(*parted) < 0.07);
+			for (const auto& world : worlds)
+				world->Reset();
+			CHECK(records[0]->GetTracks()[0].samples.size() == 1);
+		}
+	}
+
 	// Highest and lowest point of the surface, over its resting level.
 	std::pair<float, float> Heights(const Surface& surface)
 	{
@@ -1532,6 +1590,7 @@ int main(int argc, char** argv)
 		TestBuoyancy();
 		TestDrag();
 		TestTouch();
+		TestComparison();
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestQuaternion();

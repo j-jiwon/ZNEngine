@@ -14,5 +14,5 @@ public:
 
 private:
     void AddRules(ZNSim::Simulation& simulation) override;
-    void RenderPanelControls(ZNSim::Simulation& simulation) override;
+    bool RenderPanelControls(ZNSim::Simulation& simulation) override;
 };

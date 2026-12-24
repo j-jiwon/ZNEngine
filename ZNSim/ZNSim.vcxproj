@@ -84,7 +84,13 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="TouchRule.cpp" />
-    <ClCompile Include="VolumeRule.cpp" />
+    <ClCompile Include="VolumeRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="WaveRule.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -92,6 +98,7 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
+    <ClCompile Include="RecordRule.cpp" />
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="World.cpp" />
@@ -103,9 +110,21 @@
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNMatrix2.cpp" />
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNMatrix3.cpp" />
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNMatrix4.cpp" />
-    <ClCompile Include="..\ZN\ZNFramework\Math\ZNQuaternion.cpp" />
+    <ClCompile Include="..\ZN\ZNFramework\Math\ZNQuaternion.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector2.cpp" />
-    <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector3.cpp" />
+    <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector3.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector4.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -117,6 +136,7 @@
     <ClInclude Include="TouchRule.h" />
     <ClInclude Include="VolumeRule.h" />
     <ClInclude Include="WaveRule.h" />
+    <ClInclude Include="RecordRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />
     <ClInclude Include="Simulation.h" />

@@ -22,9 +22,9 @@ void FallingBallScene::Initialize()
     light->SetIntensity(2.0f);
     light->SetColor(ZNVector3(1.0f, 1.0f, 1.0f));
     light->SetAmbientIntensity(1.0f);
-    light->SetShadowFocusPoint(ZNVector3(0.0f, 5.0f, 0.0f));
-    light->SetShadowBounds(15.0f, 0.1f, 60.0f);
     SetDirectionalLight(light);
+    SetShadowArea(ZNVector3(0.0f, 5.0f, 0.0f), 15.0f, 60.0f);
+    SetComparison(ZNVector3(14.0f, 0.0f, 0.0f), ZNVector3(12.0f, 0.0f, -20.0f), "Left", "Right");
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
     SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
@@ -44,11 +44,12 @@ void FallingBallScene::AddRules(ZNSim::Simulation& sim)
     sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
 }
 
-void FallingBallScene::RenderPanelControls(ZNSim::Simulation& sim)
+bool FallingBallScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     // Written to both: the running world changes now, and Reset() keeps the new condition.
     float gravity = sim.GetWorld().GetEnvironment().gravity.y;
-    if (ImGui::SliderFloat("Gravity", &gravity, -25.0f, 5.0f, "%.2f m/s2"))
+    const bool changed = ImGui::SliderFloat("Gravity", &gravity, -25.0f, 5.0f, "%.2f m/s2");
+    if (changed)
     {
         sim.GetWorld().GetEnvironment().gravity.y = gravity;
         sim.GetInitial().environment.gravity.y = gravity;
@@ -60,4 +61,5 @@ void FallingBallScene::RenderPanelControls(ZNSim::Simulation& sim)
         ImGui::Text("Height  %.3f m", ball->pose.position.y);
         ImGui::Text("Speed   %.3f m/s", ball->velocity.Length());
     }
+    return changed;
 }
