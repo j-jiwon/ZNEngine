@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -29,8 +30,8 @@ namespace ZNFramework
 		// Which material an ObjectDesc::look name means. The caller keeps ownership.
 		void SetLook(const std::string& look, ZNMaterial* material);
 
-		// Creates the scene objects, replacing the ones from an earlier Build(). Objects whose look
-		// was never set are skipped with a warning.
+		// Creates the scene objects, replacing the ones from an earlier Build(). Objects without a
+		// look are invisible; a look that was never set is reported.
 		void Build(const ZNSim::World& world);
 
 		// Every frame: move the scene objects to where the simulation is now.
@@ -41,8 +42,9 @@ namespace ZNFramework
 
 		ZNScene& scene;
 		std::unordered_map<std::string, ZNMaterial*> looks;
-		// Unit-sized and shared per (shape, look), so equal-looking objects are drawn instanced.
-		std::map<std::pair<ZNSim::Shape::Type, std::string>, std::unique_ptr<ZNMesh>> meshes;
+		// Shared per (shape, look), so equal-looking objects are drawn instanced. Spheres and boxes are
+		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.
+		std::map<std::tuple<ZNSim::Shape::Type, std::string, float, float>, std::unique_ptr<ZNMesh>> meshes;
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
 	};
 }

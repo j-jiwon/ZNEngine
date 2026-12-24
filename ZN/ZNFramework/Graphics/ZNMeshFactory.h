@@ -17,6 +17,10 @@ namespace ZNFramework
 		// slices: number of vertical divisions (longitude)
 		static ZNMesh* CreateSphere(float radius = 1.0f, int stacks = 16, int slices = 16);
 
+		// Creates a capsule lying along x
+		// halfLength: from the centre to the middle of either round end
+		static ZNMesh* CreateCapsule(float radius, float halfLength, int stacks = 16, int slices = 24);
+
 		// Creates a cone mesh
 		// radius: base radius
 		// height: cone height

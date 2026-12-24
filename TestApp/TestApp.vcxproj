@@ -123,10 +123,12 @@
     <ClCompile Include="Framework\CCTVScene.cpp" />
     <ClCompile Include="Framework\FallingBallScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
+    <ClCompile Include="Framework\PinballScene.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
     <ClCompile Include="Framework\SceneModels.cpp" />
     <ClCompile Include="Framework\TestGameScene.cpp" />
     <ClCompile Include="Framework\VehicleScene.cpp" />
+    <ClCompile Include="Framework\WorldScene.cpp" />
     <ClCompile Include="Framework\Vehicle\SyntheticSource.cpp" />
     <ClCompile Include="Framework\Vehicle\FrameInterpolator.cpp" />
     <ClCompile Include="Framework\Vehicle\LogFormat.cpp" />
@@ -145,12 +147,14 @@
     <ClInclude Include="Framework\CCTVScene.h" />
     <ClInclude Include="Framework\FallingBallScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
+    <ClInclude Include="Framework\PinballScene.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />
     <ClInclude Include="Framework\SceneManager.h" />
     <ClInclude Include="Framework\SceneModels.h" />
     <ClInclude Include="Framework\TestGameScene.h" />
     <ClInclude Include="Framework\UILayout.h" />
     <ClInclude Include="Framework\VehicleScene.h" />
+    <ClInclude Include="Framework\WorldScene.h" />
     <ClInclude Include="Framework\Vehicle\FrameData.h" />
     <ClInclude Include="Framework\Vehicle\IDataSource.h" />
     <ClInclude Include="Framework\Vehicle\SyntheticSource.h" />

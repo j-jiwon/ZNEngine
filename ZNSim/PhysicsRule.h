@@ -4,7 +4,8 @@
 
 namespace ZNSim
 {
-	// Gravity, collisions, bouncing, friction and rolling, computed by Jolt Physics.
+	// Gravity, collisions, bouncing, friction and rolling, computed by Jolt Physics. Objects with a
+	// Drive push others but are not pushed back.
 	//
 	// The World stays the truth: each step starts from the poses and velocities in it, so other rules
 	// may change them, and ends by writing the results back. Shape, density, bounce and friction are

@@ -10,6 +10,8 @@
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 
 #include "PhysicsRule.h"
@@ -63,6 +65,8 @@ namespace
 		JPH::ConvexShape* shape;
 		if (object.shape.type == Shape::Type::Sphere)
 			shape = new JPH::SphereShape(object.shape.radius);
+		else if (object.shape.type == Shape::Type::Capsule)
+			shape = new JPH::CapsuleShape(object.shape.halfLength, object.shape.radius);
 		else
 		{
 			// Jolt rounds box edges by this radius. Kept small, so thin boxes stay boxes.
@@ -70,6 +74,8 @@ namespace
 			shape = new JPH::BoxShape(half, (std::min)(0.02f, 0.1f * half.ReduceMin()));
 		}
 		shape->SetDensity(object.density);
+		if (object.shape.type == Shape::Type::Capsule)   // Jolt's stand along y, ours lie along x
+			return new JPH::RotatedTranslatedShape(JPH::Vec3::sZero(), JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.5f * JPH::JPH_PI), shape);
 		return shape;
 	}
 }
@@ -121,7 +127,8 @@ struct PhysicsRule::Impl
 		for (const Object& object : world.GetObjects())
 		{
 			JPH::BodyCreationSettings body(MakeShape(object), ToJolt(object.pose.position), ToJolt(object.pose.rotation),
-				object.moves ? JPH::EMotionType::Dynamic : JPH::EMotionType::Static, object.moves ? kMoving : kFixed);
+				object.moves ? JPH::EMotionType::Dynamic : object.drive ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static,
+				object.moves || object.drive ? kMoving : kFixed);
 			body.mFriction = object.friction;
 			body.mRestitution = object.bounce;
 			// Air and water are the environment's business, not a constant hidden in here.
@@ -139,20 +146,26 @@ struct PhysicsRule::Impl
 			}
 
 			const JPH::BodyID id = system->GetBodyInterfaceNoLock().CreateAndAddBody(
-				body, object.moves ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+				body, object.moves || object.drive ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 			links.push_back({ id, object.pose, object.velocity, object.spin });
 		}
 		system->OptimizeBroadPhase();
 	}
 
 	// Pick up what others changed in the world since our last step.
-	void ReadWorld(const World& world)
+	void ReadWorld(const World& world, float dt)
 	{
 		JPH::BodyInterface& bodies = system->GetBodyInterfaceNoLock();
 		for (size_t i = 0; i < links.size(); ++i)
 		{
 			const Object& object = world.GetObjects()[i];
 			Link& link = links[i];
+			if (object.drive)
+			{
+				// Reach the new pose by moving through the step, so that it hits things at full speed.
+				bodies.MoveKinematic(link.body, ToJolt(object.pose.position), ToJolt(object.pose.rotation), dt);
+				continue;
+			}
 			if (!SameVector(object.pose.position, link.pose.position) || !SameRotation(object.pose.rotation, link.pose.rotation))
 			{
 				bodies.SetPositionAndRotation(link.body, ToJolt(object.pose.position), ToJolt(object.pose.rotation),
@@ -204,7 +217,7 @@ void PhysicsRule::Begin(World& world)
 
 void PhysicsRule::Step(World& world, float dt)
 {
-	impl->ReadWorld(world);
+	impl->ReadWorld(world, dt);
 	impl->system->SetGravity(ToJolt(world.GetEnvironment().gravity));
 	[[maybe_unused]] const JPH::EPhysicsUpdateError error = impl->system->Update(dt, 1, &impl->scratch, &impl->jobs);
 	JPH_ASSERT(error == JPH::EPhysicsUpdateError::None);

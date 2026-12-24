@@ -80,6 +80,45 @@ namespace ZNFramework
 		return mesh;
 	}
 
+	ZNMesh* ZNMeshFactory::CreateCapsule(float radius, float halfLength, int stacks, int slices)
+	{
+		// A sphere with its poles on x, cut at the equator and pulled apart. The equator ring is there
+		// twice, once per end, and the strip between the two copies becomes the side.
+		std::vector<Vertex> vertices;
+		std::vector<uint32> indices;
+		const float PI = 3.14159265f;
+		const int half = stacks / 2;
+		const int rings = 2 * half + 2;
+
+		for (int i = 0; i < rings; ++i)
+		{
+			const bool right = i <= half;
+			const float phi = PI * (right ? i : i - 1) / (2 * half);
+			for (int j = 0; j <= slices; ++j)
+			{
+				const float theta = 2.0f * PI * j / slices;
+				const ZNVector3 normal(cosf(phi), sinf(phi) * sinf(theta), sinf(phi) * cosf(theta));
+				const ZNVector3 pos = normal * radius + ZNVector3(right ? halfLength : -halfLength, 0.0f, 0.0f);
+				const ZNVector2 uv(static_cast<float>(j) / slices, static_cast<float>(i) / (rings - 1));
+				vertices.push_back(Vertex(pos, ZNVector4(1, 1, 1, 1), uv, normal));
+			}
+		}
+
+		for (int i = 0; i < rings - 1; ++i)
+			for (int j = 0; j < slices; ++j)
+			{
+				const uint32 a = i * (slices + 1) + j;
+				const uint32 b = a + 1;
+				const uint32 c = a + (slices + 1);
+				const uint32 d = c + 1;
+				indices.insert(indices.end(), { a, c, b, b, c, d });
+			}
+
+		ZNMesh* mesh = Platform::CreateMesh();
+		mesh->Init(vertices, indices);
+		return mesh;
+	}
+
 	ZNMesh* ZNMeshFactory::CreateCone(float radius, float height, int slices)
 	{
 		std::vector<Vertex> vertices;

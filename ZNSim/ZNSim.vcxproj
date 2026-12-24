@@ -72,7 +72,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="DriveRule.cpp" />
     <ClCompile Include="PhysicsRule.cpp" />
+    <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldFile.cpp" />
@@ -89,7 +91,9 @@
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNVector4.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="DriveRule.h" />
     <ClInclude Include="PhysicsRule.h" />
+    <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />
     <ClInclude Include="Simulation.h" />
     <ClInclude Include="World.h" />

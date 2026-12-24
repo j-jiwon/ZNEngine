@@ -6,6 +6,7 @@
 #include "Framework/MirrorBallScene.h"
 #include "Framework/VehicleScene.h"
 #include "Framework/FallingBallScene.h"
+#include "Framework/PinballScene.h"
 #include "Framework/SceneManager.h"
 #include "Framework/SceneDebugUI.h"
 
@@ -61,6 +62,7 @@ void TestApp::OnInitialize()
     initializeScene("Test Scene", new TestGameScene());
     initializeScene("CCTV Scene", new CCTVScene());
     initializeScene("Falling Ball", new FallingBallScene());
+    initializeScene("Pinball", new PinballScene());
 
     // Wire up SceneManager so ImGui buttons can trigger switches
     std::vector<std::string> names;

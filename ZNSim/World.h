@@ -1,7 +1,9 @@
 #pragma once
 #include "ZNFramework/Math/ZNVector3.h"
 #include "ZNFramework/Math/ZNQuaternion.h"
+#include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 // ZNSim: the simulated world. No OS, window or graphics API in here, so it runs headless.
@@ -13,10 +15,11 @@ namespace ZNSim
 
 	struct Shape
 	{
-		enum class Type { Sphere, Box };
+		enum class Type { Sphere, Box, Capsule };
 
 		Type      type = Type::Sphere;
-		float     radius = 0.5f;                                     // Sphere
+		float     radius = 0.5f;                                     // Sphere, Capsule
+		float     halfLength = 0.5f;                                 // Capsule: along x, centre to the middle of an end
 		ZNVector3 halfExtents = ZNVector3(0.5f, 0.5f, 0.5f);         // Box
 	};
 
@@ -26,12 +29,27 @@ namespace ZNSim
 		ZNQuaternion rotation;
 	};
 
+	// Moves an object between its starting pose and a driven one while a control is on, whatever is in
+	// the way: a flipper, a plunger, a door. See DriveRule.
+	struct Drive
+	{
+		std::string control;
+		ZNVector3   pivot;                                  // turn around this point...
+		ZNVector3   axis = ZNVector3(0.0f, 1.0f, 0.0f);
+		float       degrees = 0.0f;                         // ...by this much, right-hand rule
+		ZNVector3   slide;                                  // and move by this much
+		float       pressSeconds = 0.1f;                    // time to get all the way there
+		float       releaseSeconds = 0.1f;                  // time back, from wherever it was: like a
+		                                                    // spring, a longer pull returns faster
+	};
+
 	// How an object starts out. `look` is only a name: whoever draws the world decides what it means.
 	struct ObjectDesc
 	{
 		std::string name;
 		Shape       shape;
-		bool        moves = false;
+		bool        moves = false;        // by physics
+		std::optional<Drive> drive;       // or by a control; not both
 		Pose        pose;
 		ZNVector3   velocity;
 		float       density  = 1000.0f;   // kg/m3, water is 1000
@@ -57,6 +75,7 @@ namespace ZNSim
 		std::string name;
 		Shape       shape;
 		bool        moves = false;
+		std::optional<Drive> drive;
 		Pose        pose;
 		Pose        previousPose;   // one step earlier, for drawing between steps
 		ZNVector3   velocity;
@@ -80,6 +99,10 @@ namespace ZNSim
 		std::vector<Object>&       GetObjects()       { return objects; }
 		const std::vector<Object>& GetObjects() const { return objects; }
 
+		// Named switches that people or programs flip and rules read. All off in a new world.
+		void SetControl(const std::string& name, bool on);
+		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
+
 		// Null when there is no object with that name.
 		Object*       Find(const std::string& name);
 		const Object* Find(const std::string& name) const;
@@ -87,5 +110,6 @@ namespace ZNSim
 	private:
 		Environment         environment;
 		std::vector<Object> objects;
+		std::unordered_set<std::string> controls;   // the ones that are on
 	};
 }

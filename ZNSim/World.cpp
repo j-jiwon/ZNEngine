@@ -7,8 +7,14 @@ World::World(const WorldDesc& desc)
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)
-		objects.push_back({ d.name, d.shape, d.moves, d.pose, d.pose, d.velocity, ZNVector3(),
+		objects.push_back({ d.name, d.shape, d.moves, d.drive, d.pose, d.pose, d.velocity, ZNVector3(),
 			d.density, d.bounce, d.friction, d.look });
+}
+
+void World::SetControl(const std::string& name, bool on)
+{
+	if (on) controls.insert(name);
+	else    controls.erase(name);
 }
 
 const Object* World::Find(const std::string& name) const

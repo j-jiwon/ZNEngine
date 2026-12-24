@@ -19,12 +19,18 @@ void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
 
 ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 {
-	std::unique_ptr<ZNMesh>& mesh = meshes[{ object.shape.type, object.look }];
+	const ZNSim::Shape& shape = object.shape;
+	const bool capsule = shape.type == ZNSim::Shape::Type::Capsule;
+	std::unique_ptr<ZNMesh>& mesh = meshes[{ shape.type, object.look,
+		capsule ? shape.radius : 1.0f, capsule ? shape.halfLength : 1.0f }];
 	if (!mesh)
 	{
-		mesh.reset(object.shape.type == ZNSim::Shape::Type::Sphere
-			? ZNMeshFactory::CreateSphere(1.0f, 32, 32)
-			: ZNMeshFactory::CreateCube(1.0f));
+		switch (shape.type)
+		{
+		case ZNSim::Shape::Type::Sphere:  mesh.reset(ZNMeshFactory::CreateSphere(1.0f, 32, 32)); break;
+		case ZNSim::Shape::Type::Box:     mesh.reset(ZNMeshFactory::CreateCube(1.0f)); break;
+		case ZNSim::Shape::Type::Capsule: mesh.reset(ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength)); break;
+		}
 		mesh->SetMaterial(material);
 	}
 	return mesh.get();
@@ -42,8 +48,9 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		const auto look = looks.find(object.look);
 		if (look == looks.end())
 		{
-			ZNLOG_WARN(LogChannel::Scene, "ZNWorldView: '%s' has unknown look '%s', not drawn",
-			           object.name.c_str(), object.look.c_str());
+			if (!object.look.empty())
+				ZNLOG_WARN(LogChannel::Scene, "ZNWorldView: '%s' has unknown look '%s', not drawn",
+				           object.name.c_str(), object.look.c_str());
 			handles.push_back({});
 			continue;
 		}
@@ -52,9 +59,10 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		shown->SetName(object.name);
 		shown->SetMesh(MeshFor(object, look->second));
 		shown->SetMaterial(look->second);
-		const float r = object.shape.radius;
-		shown->GetTransform().scale = object.shape.type == ZNSim::Shape::Type::Sphere
-			? ZNVector3(r, r, r) : object.shape.halfExtents;
+		if (object.shape.type == ZNSim::Shape::Type::Sphere)
+			shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * object.shape.radius;
+		else if (object.shape.type == ZNSim::Shape::Type::Box)
+			shown->GetTransform().scale = object.shape.halfExtents;
 		shown->GetTransform().position = object.pose.position;
 		shown->GetTransform().rotation = object.pose.rotation.ToEulerDegrees();
 		handles.push_back(scene.AddGameObject(shown));

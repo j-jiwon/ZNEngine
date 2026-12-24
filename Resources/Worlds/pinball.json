@@ -1,0 +1,42 @@
+{
+  "gravity": [0, -97.5, -11.1],
+  "objects": [
+    { "name": "ball", "shape": { "sphere": 0.1 }, "moves": true, "position": [2.165, 0.1, -3.6], "density": 7800, "bounce": 0, "friction": 0.3, "look": "ball" },
+
+    { "name": "left_flipper", "shape": { "capsule": { "radius": 0.09, "length": 0.59 } }, "position": [-0.515, 0.1, -3.85], "rotation": { "axis": [0, 1, 0], "degrees": 37.5 },
+      "drive": { "control": "left_flipper", "pivot": [-0.75, 0.1, -3.67], "degrees": -62, "press": 0.03, "release": 0.08 }, "bounce": 0.3, "friction": 0.6, "look": "flipper" },
+    { "name": "right_flipper", "shape": { "capsule": { "radius": 0.09, "length": 0.59 } }, "position": [0.515, 0.1, -3.85], "rotation": { "axis": [0, 1, 0], "degrees": -37.5 },
+      "drive": { "control": "right_flipper", "pivot": [0.75, 0.1, -3.67], "degrees": 62, "press": 0.03, "release": 0.08 }, "bounce": 0.3, "friction": 0.6, "look": "flipper" },
+    { "name": "plunger", "shape": { "box": [0.26, 0.16, 0.16] }, "position": [2.165, 0.1, -3.8],
+      "drive": { "control": "plunger", "slide": [0, 0, -0.35], "press": 0.8, "release": 0.018 }, "bounce": 0.2, "friction": 0.1, "look": "plunger" },
+
+    { "name": "floor", "shape": { "box": [5, 0.2, 8.4] }, "position": [0, -0.1, 0], "bounce": 0, "friction": 0.3, "look": "floor" },
+    { "name": "glass", "shape": { "box": [5, 0.2, 9] }, "position": [0, 0.4, 0], "bounce": 0, "friction": 0 }
+  ],
+  "walls": [
+    { "name": "outer", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "wall", "points": [
+        [2.39, -4.2], [2.39, 1.9], [2.376, 2.141], [2.336, 2.379], [2.269, 2.608], [2.177, 2.825], [2.061, 3.026], [1.924, 3.208],
+        [1.768, 3.368], [1.595, 3.502], [1.408, 3.609], [1.212, 3.687], [1.008, 3.734], [0.8, 3.75], [0, 3.78], [-0.65, 3.7],
+        [-0.95, 3.48], [-1.018, 3.512], [-1.116, 3.661], [-1.251, 3.776], [-1.414, 3.847], [-1.591, 3.87], [-1.766, 3.841], [-1.927, 3.764],
+        [-2.058, 3.644], [-2.151, 3.492], [-2.196, 3.32], [-2.191, 3.142], [-2.08, 2.85], [-1.9, 2.6], [-2.1, 2.25], [-2.26, 1.8],
+        [-2.34, 1.2], [-2.3, 0.7], [-1.75, 0], [-1.4, -0.6], [-1.4, -1.55], [-2.34, -1.95], [-2.34, -3], [-1.1, -3.9],
+        [-1.1, -4.4] ] },
+    { "name": "lane", "height": 0.28, "thickness": 0.1, "bounce": 0.4, "friction": 0.2, "look": "wall", "points": [
+        [1.93, -4.2], [1.93, 1.9], [1.918, 2.1], [1.881, 2.295], [1.82, 2.481], [1.737, 2.655], [1.633, 2.812], [1.511, 2.949],
+        [1.374, 3.063], [1.223, 3.152] ] },
+    { "name": "top_left", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "guide", "points": [
+        [-0.78, 3.7], [-0.55, 3], [-0.55, 2.6], [-1.1, 2.3], [-1.12, 3], [-0.95, 3.48] ] },
+    { "name": "left_island", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "guide", "points": [
+        [-1.88, 1.8], [-1.82, 1.2], [-1.5, 0.8], [-0.75, 0.5] ] },
+    { "name": "right_island", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "guide", "points": [
+        [1.22, 3.15], [0.62, 3], [0.62, 2.6], [1, 2.1], [1.22, 1.5], [0.95, 0.8] ] },
+    { "name": "right_side", "height": 0.28, "thickness": 0.08, "bounce": 0.4, "friction": 0.2, "look": "wall", "points": [
+        [1.92, 0.8], [1.3, -0.3], [1.3, -1], [1.9, -1.6] ] },
+    { "name": "left_guide", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
+        [-1.94, -2.2], [-1.94, -2.72], [-0.8, -3.57] ] },
+    { "name": "right_guide", "height": 0.28, "thickness": 0.06, "bounce": 0.2, "friction": 0.2, "look": "guide", "points": [
+        [1.52, -2.2], [1.52, -2.89], [0.8, -3.57] ] },
+    { "name": "right_drain", "height": 0.28, "thickness": 0.08, "bounce": 0.2, "friction": 0.2, "look": "wall", "points": [
+        [1.9, -3.25], [1.1, -3.9], [1.1, -4.4] ] }
+  ]
+}

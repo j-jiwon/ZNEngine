@@ -107,7 +107,7 @@ void ZNCamera::SetTarget(const ZNVector3& target)
 	ZNVector3 direction = (target - position).Normalize();
 
 	// Calculate pitch and yaw from direction
-	pitch = asin(-direction.y);
+	pitch = asin(direction.y);
 	yaw = atan2(direction.x, direction.z);
 
 	UpdateVectors();

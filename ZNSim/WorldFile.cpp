@@ -1,6 +1,8 @@
 #include "WorldFile.h"
 #include "ZNFramework/Math/ZNMath.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
@@ -42,11 +44,19 @@ namespace
 		return j.get<float>();
 	}
 
+	float ReadPositive(const json& j, const std::string& where)
+	{
+		const float value = ReadNumber(j, where);
+		if (!(value > 0.0f))
+			Fail(where + ": must be positive");
+		return value;
+	}
+
 	Shape ReadShape(const json& j, const std::string& where)
 	{
-		CheckKeys(j, where, { "sphere", "box" });
+		CheckKeys(j, where, { "sphere", "box", "capsule" });
 		if (j.size() != 1)
-			Fail(where + ": expected exactly one of 'sphere' or 'box'");
+			Fail(where + ": expected exactly one of 'sphere', 'box' or 'capsule'");
 
 		Shape shape;
 		if (j.contains("sphere"))
@@ -57,6 +67,16 @@ namespace
 			shape.radius = j["sphere"].get<float>();
 			if (!(shape.radius > 0.0f))
 				Fail(where + ".sphere: radius must be positive");
+		}
+		else if (j.contains("capsule"))
+		{
+			const json& c = j["capsule"];
+			CheckKeys(c, where + ".capsule", { "radius", "length" });
+			if (!c.contains("radius") || !c.contains("length"))
+				Fail(where + ".capsule: expected 'radius' and 'length'");
+			shape.type = Shape::Type::Capsule;
+			shape.radius = ReadPositive(c["radius"], where + ".capsule.radius");
+			shape.halfLength = 0.5f * ReadPositive(c["length"], where + ".capsule.length");
 		}
 		else
 		{
@@ -81,16 +101,100 @@ namespace
 		return ZNQuaternion::FromAxisAngle(axis, ConvertDegreesToRadians(j["degrees"].get<float>()));
 	}
 
+	Drive ReadDrive(const json& j, const std::string& where)
+	{
+		CheckKeys(j, where, { "control", "pivot", "axis", "degrees", "slide", "press", "release" });
+		if (!j.contains("control") || !j["control"].is_string() || j["control"].get<std::string>().empty())
+			Fail(where + ": needs a 'control'");
+
+		Drive d;
+		d.control = j["control"].get<std::string>();
+		if (j.contains("pivot"))   d.pivot          = ReadVector(j["pivot"], where + ".pivot");
+		if (j.contains("axis"))    d.axis           = ReadVector(j["axis"], where + ".axis");
+		if (j.contains("degrees")) d.degrees        = ReadNumber(j["degrees"], where + ".degrees");
+		if (j.contains("slide"))   d.slide          = ReadVector(j["slide"], where + ".slide");
+		if (j.contains("press"))   d.pressSeconds   = ReadPositive(j["press"], where + ".press");
+		if (j.contains("release")) d.releaseSeconds = ReadPositive(j["release"], where + ".release");
+		if (d.axis.LengthSq() == 0.0f)
+			Fail(where + ".axis: must not be zero");
+		return d;
+	}
+
+	void ReadSurface(const json& j, ObjectDesc& d, const std::string& where)
+	{
+		if (j.contains("bounce"))   d.bounce   = ReadNumber(j["bounce"], where + ".bounce");
+		if (j.contains("friction")) d.friction = ReadNumber(j["friction"], where + ".friction");
+		if (!(d.bounce >= 0.0f && d.bounce <= 1.0f))   Fail(where + ".bounce: must be between 0 and 1");
+		if (!(d.friction >= 0.0f))                     Fail(where + ".friction: must not be negative");
+	}
+
+	std::string ReadName(const json& j, const std::string& at)
+	{
+		if (!j.contains("name") || !j["name"].is_string() || j["name"].get<std::string>().empty())
+			Fail(at + ": needs a 'name'");
+		return j["name"].get<std::string>();
+	}
+
+	// A wall standing on y = 0 along a line of [x, z] points: one box per stretch, named "name/0",
+	// "name/1"... Curves are written as several short stretches.
+	void ReadWall(const json& j, size_t index, std::vector<ObjectDesc>& out)
+	{
+		const std::string at = "walls[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "points", "height", "thickness", "bounce", "friction", "look" });
+		const std::string name = ReadName(j, at);
+		const std::string where = "'" + name + "'";
+		if (!j.contains("points") || !j["points"].is_array() || j["points"].size() < 2)
+			Fail(where + ": needs at least two 'points'");
+		if (!j.contains("height") || !j.contains("thickness"))
+			Fail(where + ": needs 'height' and 'thickness'");
+
+		ObjectDesc wall;
+		wall.shape.type = Shape::Type::Box;
+		wall.look = j.value("look", std::string());
+		ReadSurface(j, wall, where);
+		const float height = ReadPositive(j["height"], where + ".height");
+		const float thickness = ReadPositive(j["thickness"], where + ".thickness");
+
+		std::vector<ZNVector3> points;
+		for (const json& p : j["points"])
+		{
+			if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number())
+				Fail(where + ".points: expected [x, z]");
+			points.push_back(ZNVector3(p[0].get<float>(), 0.5f * height, p[1].get<float>()));
+			if (points.size() > 1 && points.back() == points[points.size() - 2])
+				Fail(where + ".points: the same point twice in a row");
+		}
+
+		const size_t count = points.size() - 1;
+		const auto direction = [&](size_t i) { return (points[i + 1] - points[i]) * (1.0f / (points[i + 1] - points[i]).Length()); };
+		// Lengthen both boxes at a corner until their outer edges meet, leaving neither gap nor bump.
+		const auto corner = [&](size_t i) {
+			const float cosine = ZNVector3::Dot(direction(i), direction(i + 1));
+			const float tangent = std::sqrt((std::max)(0.0f, 1.0f - cosine) / (std::max)(1e-6f, 1.0f + cosine));   // of half the turn
+			return 0.5f * thickness * (std::min)(1.0f, tangent);
+		};
+		for (size_t i = 0; i < count; ++i)
+		{
+			const ZNVector3 along = direction(i);
+			const ZNVector3 a = i > 0 ? points[i] - along * corner(i - 1) : points[i];
+			const ZNVector3 b = i + 1 < count ? points[i + 1] + along * corner(i) : points[i + 1];
+			ObjectDesc box = wall;
+			box.name = name + "/" + std::to_string(i);
+			box.shape.halfExtents = ZNVector3(0.5f * (b - a).Length(), 0.5f * height, 0.5f * thickness);
+			box.pose.position = (a + b) * 0.5f;
+			box.pose.rotation = ZNQuaternion::FromAxisAngle(ZNVector3(0.0f, 1.0f, 0.0f), std::atan2(-along.z, along.x));
+			out.push_back(box);
+		}
+	}
+
 	ObjectDesc ReadObject(const json& j, size_t index)
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "shape", "moves", "position", "rotation", "velocity",
+		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
 			"density", "bounce", "friction", "look" });
-		if (!j.contains("name") || !j["name"].is_string() || j["name"].get<std::string>().empty())
-			Fail(at + ": needs a 'name'");
 
 		ObjectDesc d;
-		d.name = j["name"].get<std::string>();
+		d.name = ReadName(j, at);
 		const std::string where = "'" + d.name + "'";
 		if (!j.contains("shape"))
 			Fail(where + ": needs a 'shape'");
@@ -98,15 +202,17 @@ namespace
 		d.shape = ReadShape(j["shape"], where + ".shape");
 		d.moves = j.value("moves", false);
 		d.look  = j.value("look", std::string());
+		if (j.contains("drive"))
+		{
+			if (d.moves)
+				Fail(where + ": cannot both move freely and have a 'drive'");
+			d.drive = ReadDrive(j["drive"], where + ".drive");
+		}
 		if (j.contains("position")) d.pose.position = ReadVector(j["position"], where + ".position");
 		if (j.contains("rotation")) d.pose.rotation = ReadRotation(j["rotation"], where + ".rotation");
 		if (j.contains("velocity")) d.velocity      = ReadVector(j["velocity"], where + ".velocity");
-		if (j.contains("density"))  d.density       = ReadNumber(j["density"], where + ".density");
-		if (j.contains("bounce"))   d.bounce        = ReadNumber(j["bounce"], where + ".bounce");
-		if (j.contains("friction")) d.friction      = ReadNumber(j["friction"], where + ".friction");
-		if (!(d.density > 0.0f))                       Fail(where + ".density: must be positive");
-		if (!(d.bounce >= 0.0f && d.bounce <= 1.0f))   Fail(where + ".bounce: must be between 0 and 1");
-		if (!(d.friction >= 0.0f))                     Fail(where + ".friction: must not be negative");
+		if (j.contains("density"))  d.density       = ReadPositive(j["density"], where + ".density");
+		ReadSurface(j, d, where);
 		return d;
 	}
 }
@@ -116,7 +222,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "objects" });
+		CheckKeys(root, "world", { "gravity", "objects", "walls" });
 
 		WorldDesc desc;
 		if (root.contains("gravity"))
@@ -126,14 +232,22 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 		{
 			if (!root["objects"].is_array())
 				Fail("objects: expected a list");
-			std::unordered_set<std::string> names;
 			for (const json& j : root["objects"])
-			{
 				desc.objects.push_back(ReadObject(j, desc.objects.size()));
-				if (!names.insert(desc.objects.back().name).second)
-					Fail("'" + desc.objects.back().name + "': name is used twice");
-			}
 		}
+		if (root.contains("walls"))
+		{
+			if (!root["walls"].is_array())
+				Fail("walls: expected a list");
+			size_t index = 0;
+			for (const json& j : root["walls"])
+				ReadWall(j, index++, desc.objects);
+		}
+
+		std::unordered_set<std::string> names;
+		for (const ObjectDesc& d : desc.objects)
+			if (!names.insert(d.name).second)
+				Fail("'" + d.name + "': name is used twice");
 
 		out = std::move(desc);
 		error.clear();
