@@ -98,7 +98,7 @@ struct DeferredLightCB
 
 void DeferredLightingPass::Init()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     CreateFullscreenQuad();
 
@@ -140,7 +140,7 @@ void DeferredLightingPass::Init()
     fallbackEnvCube = new CubeRenderTexture();
     fallbackEnvCube->Init(1);
     {
-        CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+        CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
         ID3D12GraphicsCommandList* cmd = queue->ResourceCommandList();
         float black[4] = { 0.f, 0.f, 0.f, 1.f };
         for (uint32 face = 0; face < 6; ++face)
@@ -155,7 +155,7 @@ void DeferredLightingPass::Init()
 
 void DeferredLightingPass::CreateFullscreenQuad()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     LightingVertex vertices[] = {
         { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
@@ -193,17 +193,17 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
     if (!gbufferManager)
         return;
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     ID3D12GraphicsCommandList* cmdList = queue->CommandList();
 
     // Update lighting constant buffer
     DeferredLightCB lightData = {};
 
-    ZNDirectionalLight* dirLight  = GraphicsContext::GetInstance().GetDirectionalLight();
-    const auto& spotLights        = GraphicsContext::GetInstance().GetSpotLights();
-    const auto& pointLightsCtx   = GraphicsContext::GetInstance().GetPointLights();
-    ZNCamera* camera              = GraphicsContext::GetInstance().GetCamera();
+    ZNDirectionalLight* dirLight  = ZNGraphicsContext::GetInstance().GetDirectionalLight();
+    const auto& spotLights        = ZNGraphicsContext::GetInstance().GetSpotLights();
+    const auto& pointLightsCtx   = ZNGraphicsContext::GetInstance().GetPointLights();
+    ZNCamera* camera              = ZNGraphicsContext::GetInstance().GetCamera();
 
     if (dirLight)
     {
@@ -291,7 +291,7 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
     lightData.numPointLights = numPoints;
 
     // Fill disco sources array (facet-mirror bodies scattering the spotlights)
-    const auto& discoCtx = GraphicsContext::GetInstance().GetDiscoSources();
+    const auto& discoCtx = ZNGraphicsContext::GetInstance().GetDiscoSources();
     int numDisco = 0;
     for (size_t i = 0; i < discoCtx.size() && i < MAX_DISCO_SOURCES; ++i)
     {

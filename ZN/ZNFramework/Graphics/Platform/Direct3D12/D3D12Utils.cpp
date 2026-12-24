@@ -1,8 +1,8 @@
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 
 using Microsoft::WRL::ComPtr;
 
-namespace ZNUtils {
+namespace D3D12Utils {
 	ComPtr<ID3DBlob> CompileShader(
 		const std::wstring& fileName,
 		const D3D_SHADER_MACRO* defines,

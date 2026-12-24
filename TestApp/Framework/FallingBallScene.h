@@ -1,6 +1,6 @@
 #pragma once
 #include <ZNFramework.h>
-#include "ZNFramework/Scene/WorldView.h"
+#include "ZNFramework/Scene/ZNWorldView.h"
 #include "ZNSim/Simulation.h"
 #include <memory>
 #include <string>
@@ -29,5 +29,5 @@ private:
 
     std::unique_ptr<ZNFramework::ZNShader>                shader;
     std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> materials;
-    ZNFramework::WorldView                                view;
+    ZNFramework::ZNWorldView                                view;
 };

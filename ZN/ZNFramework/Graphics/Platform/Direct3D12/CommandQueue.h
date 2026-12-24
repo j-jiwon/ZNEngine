@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNCommandQueue.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 #include "RenderGraph.h"
 #include "RenderTexture.h"
 #include "CubeRenderTexture.h"

@@ -80,7 +80,7 @@ void Texture::CreateTexture(const std::wstring& path)
 
 void Texture::UploadToGPU(const std::string& source)
 {
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     HRESULT hr = ::CreateTexture(device->Device().Get(), image.GetMetadata(), &tex2d);
     if (FAILED(hr)) ThrowTextureFailure("resource creation", source, hr);
@@ -106,7 +106,7 @@ void Texture::UploadToGPU(const std::string& source)
     if (FAILED(hr))
         ThrowTextureFailure("upload heap creation", source, hr);
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     // UpdateSubresources returns the number of bytes uploaded (UINT64), 0 on failure — NOT an
     // HRESULT. The old `hr = UpdateSubresources(...); if (FAILED(hr))` truncated that byte count
     // to HRESULT (C4244) and mis-checked it. Check the documented failure sentinel instead.
@@ -134,7 +134,7 @@ void Texture::CreateView(const std::string& source, bool srgb)
 	srvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 	srvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	const HRESULT hr = device->Device()->CreateDescriptorHeap(&srvHeapDesc, IID_PPV_ARGS(&srvHeap));
 	if (FAILED(hr)) ThrowTextureFailure("SRV descriptor heap creation", source, hr);
 	srvHandle = srvHeap->GetCPUDescriptorHandleForHeapStart();

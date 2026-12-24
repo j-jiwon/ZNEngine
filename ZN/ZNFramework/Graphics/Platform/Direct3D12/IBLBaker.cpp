@@ -58,7 +58,7 @@ void IBLBaker::Init()
 
     CreateFallbackCubes();
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     uint32 cbSize = (sizeof(FaceCB) + 255) & ~255;
@@ -98,7 +98,7 @@ void IBLBaker::Init()
 
 void IBLBaker::CreateFullscreenQuad()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     IBLVertex vertices[] = {
         { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
@@ -152,7 +152,7 @@ void IBLBaker::CreateFallbackCubes()
     fallbackIrradianceCube.Init(1);
     fallbackPrefilteredCube.Init(1);
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     ID3D12GraphicsCommandList* cmd = queue->ResourceCommandList();
     float black[4] = { 0.f, 0.f, 0.f, 1.f };
     for (uint32 face = 0; face < 6; ++face)
@@ -175,7 +175,7 @@ void IBLBaker::DrawFace(ID3D12GraphicsCommandList* cmd, Shader* shader,
                        uint32 faceSize, const FaceCB& cbData,
                        ID3D12Resource* cbResource, void* mappedCB, ID3D12DescriptorHeap* heap)
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     memcpy(mappedCB, &cbData, sizeof(FaceCB));
 

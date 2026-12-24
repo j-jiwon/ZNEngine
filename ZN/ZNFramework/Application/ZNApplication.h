@@ -1,10 +1,10 @@
 #pragma once
 #include "../../ZNInclude.h"
-#include "ZNApplicationContextInterface.h"
+#include "ZNApplicationContext.h"
 
 namespace ZNFramework
 {	
-	class ZNApplicationContextInterface;
+	class ZNApplicationContext;
 	class ZNApplication
 	{
 	public:
@@ -16,6 +16,6 @@ namespace ZNFramework
 		virtual void OnTerminate() = 0;
 
 	protected:
-		ZNApplicationContextInterface* context;
+		ZNApplicationContext* context;
 	};
 }

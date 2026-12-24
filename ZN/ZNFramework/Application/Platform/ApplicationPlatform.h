@@ -1,12 +1,12 @@
 #pragma once
-#include "../ZNApplicationContextInterface.h"
+#include "../ZNApplicationContext.h"
 #include "Win32/ApplicationContext.h"
 
 using namespace ZNFramework;
 
 // create context according to platform 
 	
-ZNFramework::ZNApplicationContextInterface* CreateContext()
+ZNFramework::ZNApplicationContext* CreateContext()
 {
 	return new ApplicationContext();
 }

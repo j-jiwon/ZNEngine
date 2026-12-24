@@ -28,12 +28,12 @@ namespace ZNFramework
         float     brightness   = 1.f;   // overall intensity multiplier
     };
 
-    class GraphicsContext
+    class ZNGraphicsContext
     {
     public:
-        static GraphicsContext& GetInstance()
+        static ZNGraphicsContext& GetInstance()
         {
-            static GraphicsContext instance;
+            static ZNGraphicsContext instance;
             return instance;
         }
 
@@ -164,9 +164,9 @@ namespace ZNFramework
         ZNDirectionalLight* directionalLight = nullptr;
         bool debugOverlayVisible = true;
 
-        GraphicsContext() = default;
-        ~GraphicsContext() = default;
-        GraphicsContext(const GraphicsContext&) = delete;
-        GraphicsContext& operator=(const GraphicsContext&) = delete;
+        ZNGraphicsContext() = default;
+        ~ZNGraphicsContext() = default;
+        ZNGraphicsContext(const ZNGraphicsContext&) = delete;
+        ZNGraphicsContext& operator=(const ZNGraphicsContext&) = delete;
     };
 }

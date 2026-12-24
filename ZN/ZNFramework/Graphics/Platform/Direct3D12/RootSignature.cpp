@@ -20,7 +20,7 @@ void RootSignature::Init()
 
 void RootSignature::CreateRootSignature()
 {
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
 	CD3DX12_DESCRIPTOR_RANGE ranges[] =
 	{

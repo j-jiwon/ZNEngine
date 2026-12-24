@@ -111,7 +111,7 @@ void Material::SetParams(const MaterialParams& inParams)
 
 void Material::Bind()
 {
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	bool isMRTMode = (queue->GetGBufferManager() != nullptr);
 	bool isForwardPass = queue->IsForwardPass();
 
@@ -122,8 +122,8 @@ void Material::Bind()
 	}
 
 	// Bind material parameters to constant buffer (b1)
-	ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-	TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+	ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+	TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
 	MaterialParams paramsToUse = params;
 	if (queue->GetViewMode() == ViewMode::Wireframe)
@@ -164,7 +164,7 @@ void Material::Bind()
 		};
 
 		FwdPointLightCB plCB = {};
-		const auto& pls = GraphicsContext::GetInstance().GetPointLights();
+		const auto& pls = ZNGraphicsContext::GetInstance().GetPointLights();
 		int n = (int)(std::min)((int)pls.size(), 8);
 		plCB.numPointLights = n;
 		for (int i = 0; i < n; ++i)

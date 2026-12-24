@@ -85,7 +85,7 @@ void ConstantBuffer::CreateBuffer()
 	D3D12_HEAP_PROPERTIES heapProperty = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
 	D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(bufferSize);
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateCommittedResource(
 		&heapProperty,
 		D3D12_HEAP_FLAG_NONE,
@@ -104,7 +104,7 @@ void ConstantBuffer::CreateView()
 	cbvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 	cbvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateDescriptorHeap(&cbvDesc, IID_PPV_ARGS(&cbvHeap));
 	cpuHandleBegin = cbvHeap->GetCPUDescriptorHandleForHeapStart();
 	handleIncrementSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);

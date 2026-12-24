@@ -2,7 +2,7 @@
 #include "PostProcessPass.h"
 #include "../RenderTexture.h"
 #include "../SwapChain.h"
-#include "../ZNUtils.h"
+#include "../D3D12Utils.h"
 #include "Graphics/ZNShader.h"
 #include <d3d12.h>
 

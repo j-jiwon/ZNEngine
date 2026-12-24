@@ -34,13 +34,13 @@ void Mesh::Init(const vector<Vertex>& vertrexBuffer, const vector<uint32>& index
 }
 
 // Shared by Render() (per-object forward draws) and RenderForwardInstanced() (batched ones):
-// builds cbForwardLight at b2 from the current GraphicsContext lights/camera and binds the shadow
+// builds cbForwardLight at b2 from the current ZNGraphicsContext lights/camera and binds the shadow
 // map (t3) + IBL irradiance cube (t4). Harmless during the GBuffer pass, whose shaders ignore b2.
 void Mesh::BindForwardLightData(ZNCamera* camera)
 {
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
-	ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-	TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
+	ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+	TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
 	struct FwdSpot {
 		float pos[3];    float intensity;
@@ -59,7 +59,7 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 	} fwdLight = {};
 	static_assert(sizeof(FwdLightCB) == 256, "FwdLightCB must be exactly 256 bytes");
 
-	ZNDirectionalLight* dirLight = GraphicsContext::GetInstance().GetDirectionalLight();
+	ZNDirectionalLight* dirLight = ZNGraphicsContext::GetInstance().GetDirectionalLight();
 	if (dirLight)
 	{
 		ZNVector3 d = dirLight->GetDirection();
@@ -81,7 +81,7 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 		ZNVector3 p = camera->GetPosition();
 		fwdLight.viewPos[0] = p.x; fwdLight.viewPos[1] = p.y; fwdLight.viewPos[2] = p.z;
 	}
-	const auto& spotLights = GraphicsContext::GetInstance().GetSpotLights();
+	const auto& spotLights = ZNGraphicsContext::GetInstance().GetSpotLights();
 	int ns = 0;
 	for (size_t si = 0; si < spotLights.size() && ns < 2; ++si)
 	{
@@ -121,13 +121,13 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 
 void Mesh::Render()
 {
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	queue->CommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	queue->CommandList()->IASetVertexBuffers(0, 1, &vertexBufferView); // Slot: (0~15)
 	queue->CommandList()->IASetIndexBuffer(&indexBufferView);
 
-	// Get camera from GraphicsContext
-	ZNCamera* camera = GraphicsContext::GetInstance().GetCamera();
+	// Get camera from ZNGraphicsContext
+	ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera();
 
 	// Build TransformMatrices (cbTransform : register(b0))
 	TransformMatrices transformMatrices;
@@ -135,8 +135,8 @@ void Mesh::Render()
 	transformMatrices.view = camera ? camera->ViewMatrix() : ZNMatrix4(); // Identity if no camera
 	transformMatrices.projection = camera ? camera->ProjectionMatrix() : ZNMatrix4(); // Identity if no camera
 
-	ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-	TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+	ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+	TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
 	// Set MVP matrices (b0)
 	D3D12_CPU_DESCRIPTOR_HANDLE handle1 = constantBuffer->PushData(0, &transformMatrices, sizeof(TransformMatrices));
@@ -167,12 +167,12 @@ void Mesh::RenderInstanced(const vector<ZNMatrix4>& worldMatrices)
     if (worldMatrices.empty())
         return;
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     queue->CommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     queue->CommandList()->IASetVertexBuffers(0, 1, &vertexBufferView);
     queue->CommandList()->IASetIndexBuffer(&indexBufferView);
 
-    ZNCamera* camera = GraphicsContext::GetInstance().GetCamera();
+    ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera();
 
     // Matches cbViewProj in gbuffer_instanced.hlsli (no per-draw world — that comes from the
     // per-instance StructuredBuffer bound at t3 below).
@@ -184,8 +184,8 @@ void Mesh::RenderInstanced(const vector<ZNMatrix4>& worldMatrices)
     xf.view       = camera ? camera->ViewMatrix() : ZNMatrix4();
     xf.projection = camera ? camera->ProjectionMatrix() : ZNMatrix4();
 
-    ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-    TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+    TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
     D3D12_CPU_DESCRIPTOR_HANDLE cbHandle = constantBuffer->PushData(0, &xf, sizeof(xf));
     tableDescHeap->SetCBV(cbHandle, CBV_REGISTER::b0);
@@ -209,12 +209,12 @@ void Mesh::RenderForwardInstanced(const vector<ZNMatrix4>& worldMatrices)
     if (worldMatrices.empty())
         return;
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     queue->CommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     queue->CommandList()->IASetVertexBuffers(0, 1, &vertexBufferView);
     queue->CommandList()->IASetIndexBuffer(&indexBufferView);
 
-    ZNCamera* camera = GraphicsContext::GetInstance().GetCamera();
+    ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera();
 
     // Matches cbViewProj in forward_pbr_instanced.hlsli (no per-draw world).
     struct InstancedTransformCB
@@ -225,8 +225,8 @@ void Mesh::RenderForwardInstanced(const vector<ZNMatrix4>& worldMatrices)
     xf.view       = camera ? camera->ViewMatrix() : ZNMatrix4();
     xf.projection = camera ? camera->ProjectionMatrix() : ZNMatrix4();
 
-    ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-    TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+    TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
     D3D12_CPU_DESCRIPTOR_HANDLE cbHandle = constantBuffer->PushData(0, &xf, sizeof(xf));
     tableDescHeap->SetCBV(cbHandle, CBV_REGISTER::b0);
@@ -257,7 +257,7 @@ void Mesh::RenderShadowInstanced(const ZNMatrix4& lightViewProj, ZNShader* shado
     if (worldMatrices.empty())
         return;
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     queue->CommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     queue->CommandList()->IASetVertexBuffers(0, 1, &vertexBufferView);
     queue->CommandList()->IASetIndexBuffer(&indexBufferView);
@@ -270,8 +270,8 @@ void Mesh::RenderShadowInstanced(const ZNMatrix4& lightViewProj, ZNShader* shado
     // Matches cbShadowViewProj in shadow_depth_instanced.hlsli.
     ZNMatrix4 vp = lightViewProj;
 
-    ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-    TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+    TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
     D3D12_CPU_DESCRIPTOR_HANDLE cbHandle = constantBuffer->PushData(0, &vp, sizeof(vp));
     tableDescHeap->SetCBV(cbHandle, CBV_REGISTER::b0);
@@ -297,7 +297,7 @@ void Mesh::SetMaterial(ZNMaterial* inMaterial)
 
 void Mesh::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader)
 {
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	queue->CommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	queue->CommandList()->IASetVertexBuffers(0, 1, &vertexBufferView);
 	queue->CommandList()->IASetIndexBuffer(&indexBufferView);
@@ -313,8 +313,8 @@ void Mesh::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader)
 	shadowTransform.world = worldMatrix;
 	shadowTransform.lightViewProj = lightViewProj;
 
-	ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
-	TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+	ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+	TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
 	// Set shadow transform matrices (b0)
 	D3D12_CPU_DESCRIPTOR_HANDLE handle = constantBuffer->PushData(0, &shadowTransform, sizeof(ShadowTransformCB));
@@ -333,7 +333,7 @@ void Mesh::CreateVertexBuffer(const vector<Vertex>& buffer)
 	D3D12_HEAP_PROPERTIES heapProperty = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
 	D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(bufferSize);
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateCommittedResource(
 		&heapProperty,
 		D3D12_HEAP_FLAG_NONE,
@@ -363,7 +363,7 @@ void Mesh::CreateIndexBuffer(const vector<uint32>& buffer)
 	D3D12_HEAP_PROPERTIES heapProperty = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
 	D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Buffer(bufferSize);
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateCommittedResource(
 		&heapProperty,
 		D3D12_HEAP_FLAG_NONE,

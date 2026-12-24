@@ -24,7 +24,7 @@ void TableDescriptorHeap::Init(uint32 inCount)
 	desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 	desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateDescriptorHeap(&desc, IID_PPV_ARGS(&descHeap));
 	handleSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 	groupSize = handleSize * REGISTER_COUNT;
@@ -41,7 +41,7 @@ void TableDescriptorHeap::SetCBV(D3D12_CPU_DESCRIPTOR_HANDLE srcHandle, CBV_REGI
 
 	uint32 destRange = 1;
 	uint32 srcRange = 1;
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CopyDescriptors(1, &destHandle, &destRange, 1, &srcHandle, &srcRange, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 }
 
@@ -50,7 +50,7 @@ void TableDescriptorHeap::SetSRV(D3D12_CPU_DESCRIPTOR_HANDLE srcHandle, SRV_REGI
 	D3D12_CPU_DESCRIPTOR_HANDLE destHandle = GetCPUHandle(reg);
 	uint32 destRange = 1;
 	uint32 srcRange = 1;
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CopyDescriptors(1, &destHandle, &destRange, 1, &srcHandle, &srcRange, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 }
 
@@ -58,7 +58,7 @@ void TableDescriptorHeap::CommitTable()
 {
 	D3D12_GPU_DESCRIPTOR_HANDLE handle = descHeap->GetGPUDescriptorHandleForHeapStart();
 	handle.ptr += currentGroupIndex * groupSize;
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	queue->CommandList()->SetGraphicsRootDescriptorTable(0, handle);
 
 	currentGroupIndex++;

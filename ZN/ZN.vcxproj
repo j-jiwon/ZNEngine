@@ -118,7 +118,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="ZNFramework\Application\ZNApplication.h" />
-    <ClInclude Include="ZNFramework\Application\ZNApplicationContextInterface.h" />
+    <ClInclude Include="ZNFramework\Application\ZNApplicationContext.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\d3dx12.h" />
@@ -184,7 +184,7 @@
     <ClInclude Include="ZNFramework\Scene\ZNGameObject.h" />
     <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h" />
     <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
-    <ClInclude Include="ZNFramework\Scene\WorldView.h" />
+    <ClInclude Include="ZNFramework\Scene\ZNWorldView.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.h" />
@@ -200,7 +200,7 @@
     <ClInclude Include="ZNFramework\ZNColor.h" />
     <ClInclude Include="ZNFramework\ZNTimer.h" />
     <ClInclude Include="ZNFramework\ZNLog.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ZNUtils.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.h" />
     <ClInclude Include="ZNFramework\ZNTransform.h" />
     <ClInclude Include="ZNInclude.h" />
     <ClInclude Include="ZNFramework\Math\ZNPoint.h" />
@@ -255,12 +255,12 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ZNUtils.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNScene.cpp" />
-    <ClCompile Include="ZNFramework\Scene\WorldView.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.cpp" />

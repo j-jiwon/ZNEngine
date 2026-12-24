@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNMaterial.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 #include <array>
 
 namespace ZNFramework

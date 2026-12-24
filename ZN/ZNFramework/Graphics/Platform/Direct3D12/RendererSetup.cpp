@@ -46,7 +46,7 @@ namespace
 
 ZNShader* RendererSetup::LoadShaders()
 {
-    GraphicsContext& context = GraphicsContext::GetInstance();
+    ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
 
     // The *_instanced variants read the world matrix from a per-instance StructuredBuffer instead of
     // a constant buffer (see ZNScene::BuildMeshBatches). Shadow shaders write depth only.

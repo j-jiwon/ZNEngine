@@ -26,7 +26,7 @@ protected:
              const std::vector<RGResource*>& inputs, RGResource* output) override {
         if (!renderer || !gbufferManager || !sceneColor || !queue) return;
 
-        ZNCamera* camera = GraphicsContext::GetInstance().GetCamera();
+        ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera();
         renderer->DrawResolve(cmd, camera, gbufferManager->GetDepthCopySRV(),
                              queue->HasSkybox(), queue->GetSkyboxSRV(),
                              sceneColor->GetRTV(), sceneColor->GetWidth(), sceneColor->GetHeight());

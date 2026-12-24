@@ -16,7 +16,7 @@ void ShadowMap::Init(uint32 inWidth, uint32 inHeight)
 
 void ShadowMap::CreateShadowMapResource()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Use TYPELESS format for dual-use (DSV + SRV)
     D3D12_RESOURCE_DESC texDesc = CD3DX12_RESOURCE_DESC::Tex2D(
@@ -50,7 +50,7 @@ void ShadowMap::CreateShadowMapResource()
 
 void ShadowMap::CreateDSV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Create DSV descriptor heap
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
@@ -72,7 +72,7 @@ void ShadowMap::CreateDSV()
 
 void ShadowMap::CreateSRV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Create SRV descriptor heap (non-shader-visible for CPU copy source)
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};

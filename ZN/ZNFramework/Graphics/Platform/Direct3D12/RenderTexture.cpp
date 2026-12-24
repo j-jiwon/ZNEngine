@@ -39,7 +39,7 @@ void RenderTexture::Resize(uint32 inWidth, uint32 inHeight)
 
 void RenderTexture::CreateColorResource()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
         colorFormat, width, height, 1, 1, 1, 0,
@@ -62,7 +62,7 @@ void RenderTexture::CreateColorResource()
 
 void RenderTexture::CreateDepthResource()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
         depthFormat, width, height, 1, 1, 1, 0,
@@ -79,7 +79,7 @@ void RenderTexture::CreateDepthResource()
 
 void RenderTexture::CreateRTV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
@@ -93,7 +93,7 @@ void RenderTexture::CreateRTV()
 
 void RenderTexture::CreateSRV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -114,7 +114,7 @@ void RenderTexture::CreateSRV()
 
 void RenderTexture::CreateDSV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;

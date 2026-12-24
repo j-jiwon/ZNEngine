@@ -47,7 +47,7 @@ public:
         D3D12_CPU_DESCRIPTOR_HANDLE dsv = output->GetDSV();
         float black[4] = { 0.f, 0.f, 0.f, 1.f };
 
-        ZNCamera* prevCamera = GraphicsContext::GetInstance().GetCamera();
+        ZNCamera* prevCamera = ZNGraphicsContext::GetInstance().GetCamera();
 
         for (uint32 face = 0; face < 6 && face < cams.size(); ++face)
         {
@@ -56,14 +56,14 @@ public:
             cmd->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
             cmd->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
 
-            GraphicsContext::GetInstance().SetCamera(cams[face]);
+            ZNGraphicsContext::GetInstance().SetCamera(cams[face]);
 
             isForwardPassRef = true;
             if (renderCb) renderCb(face);
             isForwardPassRef = false;
         }
 
-        GraphicsContext::GetInstance().SetCamera(prevCamera);
+        ZNGraphicsContext::GetInstance().SetCamera(prevCamera);
 
         rg.Transition(cmd, rg.GetResource(GetName()), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         captured = true;

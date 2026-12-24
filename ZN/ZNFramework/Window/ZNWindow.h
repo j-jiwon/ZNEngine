@@ -69,12 +69,12 @@ namespace ZNFramework
 		std::map<EventHandler, KeyboardEventCallback> keyboardEventHandlers;
 	};
 
-	class WindowContext
+	class ZNWindowContext
 	{
 	public:
-		static WindowContext& GetInstance()
+		static ZNWindowContext& GetInstance()
 		{
-			static WindowContext instance;
+			static ZNWindowContext instance;
 			return instance;
 		}
 
@@ -103,9 +103,9 @@ namespace ZNFramework
 	private:
 		ZNWindow* window = nullptr;
 
-		WindowContext() = default;
-		~WindowContext() = default;
-		WindowContext(const WindowContext&) = delete;
-		WindowContext& operator=(const WindowContext&) = delete;
+		ZNWindowContext() = default;
+		~ZNWindowContext() = default;
+		ZNWindowContext(const ZNWindowContext&) = delete;
+		ZNWindowContext& operator=(const ZNWindowContext&) = delete;
 	};
 }

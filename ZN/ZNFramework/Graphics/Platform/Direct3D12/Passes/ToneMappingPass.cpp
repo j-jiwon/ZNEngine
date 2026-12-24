@@ -32,7 +32,7 @@ ToneMappingPass::ToneMappingPass(RenderTexture* sceneColor, RenderTexture* bloom
 
 void ToneMappingPass::CreateFullscreenQuad()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     ToneMapVertex vertices[] = {
         { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
@@ -67,7 +67,7 @@ void ToneMappingPass::CreateFullscreenQuad()
 
 void ToneMappingPass::CreateConstantBuffer()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     uint32 bufferSize = (sizeof(ToneMapCB) + 255) & ~255;
@@ -83,7 +83,7 @@ void ToneMappingPass::CreateConstantBuffer()
 
 void ToneMappingPass::CreateDescriptorHeap()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Layout must match the root signature's single descriptor table (b0~b4, t0~t9):
     // b0 = tone mapping CB, t0 = SceneColor, t1 = Bloom.
@@ -113,7 +113,7 @@ void ToneMappingPass::Draw(ID3D12GraphicsCommandList* cmd, RenderGraph& rg,
     cbData.bloomIntensity = bloomIntensity;
     memcpy(mappedConstantBuffer, &cbData, sizeof(ToneMapCB));
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     uint32 descSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     D3D12_CPU_DESCRIPTOR_HANDLE heapStart = descriptorHeap->GetCPUDescriptorHandleForHeapStart();
 

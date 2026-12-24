@@ -21,7 +21,7 @@ void GBufferManager::Init(uint32 inWidth, uint32 inHeight)
     width = inWidth;
     height = inHeight;
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     rtvDescriptorSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     srvDescriptorSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -33,7 +33,7 @@ void GBufferManager::Init(uint32 inWidth, uint32 inHeight)
 
 void GBufferManager::CreateGBufferResources()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Define formats for each G-Buffer
     DXGI_FORMAT formats[GBUFFER_COUNT] = {
@@ -79,7 +79,7 @@ void GBufferManager::CreateGBufferResources()
 
 void GBufferManager::CreateRTVs()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Create RTV descriptor heap
     D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDesc = {};
@@ -102,7 +102,7 @@ void GBufferManager::CreateRTVs()
 
 void GBufferManager::CreateSRVs()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // Create SRV descriptor heap. NON-shader-visible on purpose: these SRVs are only ever used
     // as the SOURCE of CopyDescriptorsSimple (DeferredLightingPass copies them into its own

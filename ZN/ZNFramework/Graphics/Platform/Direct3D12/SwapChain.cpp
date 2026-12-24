@@ -18,9 +18,9 @@ namespace ZNFramework::Platform::Direct3D
 void SwapChain::Init(ZNCommandQueue* inQueue)
 {
     // init member variables
-    device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     queue = dynamic_cast<CommandQueue*>(inQueue);
-    ZNWindow* window = WindowContext::GetInstance().GetWindow();
+    ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
     hwnd = reinterpret_cast<HWND>(window->PlatformHandle());
     width = window->Width();
     height = window->Height();
@@ -137,7 +137,7 @@ void SwapChain::CreateSwapChainInternal()
 
 void SwapChain::CreateRTV()
 {
-    device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     rtvHeapSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 
     D3D12_DESCRIPTOR_HEAP_DESC rtvDesc;

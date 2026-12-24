@@ -1,12 +1,12 @@
 #pragma once
 #ifdef _WIN32
-#include "Application/ZNApplicationContextInterface.h"
+#include "Application/ZNApplicationContext.h"
 #include "ZNFramework.h"
 
 
 namespace ZNFramework
 {
-	class ApplicationContext : public ZNApplicationContextInterface
+	class ApplicationContext : public ZNApplicationContext
 	{
 	public:
 		ApplicationContext() = default;

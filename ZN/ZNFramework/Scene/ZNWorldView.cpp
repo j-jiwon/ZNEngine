@@ -1,23 +1,23 @@
-#include "WorldView.h"
+#include "ZNWorldView.h"
 #include "../../ZNFramework.h"
 #include "ZNSim/Simulation.h"
 #include <algorithm>
 
 using namespace ZNFramework;
 
-WorldView::WorldView(ZNScene& scene)
+ZNWorldView::ZNWorldView(ZNScene& scene)
 	: scene(scene)
 {
 }
 
-WorldView::~WorldView() = default;
+ZNWorldView::~ZNWorldView() = default;
 
-void WorldView::SetLook(const std::string& look, ZNMaterial* material)
+void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
 {
 	looks[look] = material;
 }
 
-ZNMesh* WorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
+ZNMesh* ZNWorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 {
 	std::unique_ptr<ZNMesh>& mesh = meshes[{ object.shape.type, object.look }];
 	if (!mesh)
@@ -30,7 +30,7 @@ ZNMesh* WorldView::MeshFor(const ZNSim::Object& object, ZNMaterial* material)
 	return mesh.get();
 }
 
-void WorldView::Build(const ZNSim::World& world)
+void ZNWorldView::Build(const ZNSim::World& world)
 {
 	// Backwards, because the scene reuses the last freed slot first: this keeps the objects in file order.
 	for (size_t i = handles.size(); i-- > 0;)
@@ -42,7 +42,7 @@ void WorldView::Build(const ZNSim::World& world)
 		const auto look = looks.find(object.look);
 		if (look == looks.end())
 		{
-			ZNLOG_WARN(LogChannel::Scene, "WorldView: '%s' has unknown look '%s', not drawn",
+			ZNLOG_WARN(LogChannel::Scene, "ZNWorldView: '%s' has unknown look '%s', not drawn",
 			           object.name.c_str(), object.look.c_str());
 			handles.push_back({});
 			continue;
@@ -61,7 +61,7 @@ void WorldView::Build(const ZNSim::World& world)
 	}
 }
 
-void WorldView::Sync(const ZNSim::Simulation& simulation)
+void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 {
 	const auto& objects = simulation.GetWorld().GetObjects();
 	for (size_t i = 0; i < (std::min)(objects.size(), handles.size()); ++i)

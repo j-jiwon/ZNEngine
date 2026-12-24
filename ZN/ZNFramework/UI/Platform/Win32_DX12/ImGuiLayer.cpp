@@ -47,7 +47,7 @@ void ImGuiLayer::BeginFrame()
 void ImGuiLayer::EndFrame()
 {
 	ImGui::Render();
-	CommandQueue* cmdQueue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* cmdQueue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cmdQueue->CommandList());
 }
 

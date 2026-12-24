@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNGraphicsDevice.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 
 namespace ZNFramework
 {

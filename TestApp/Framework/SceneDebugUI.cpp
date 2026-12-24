@@ -233,7 +233,7 @@ void SceneDebugUI::RenderDebugPanel(ZNScene* scene)
 {
     if (!visible) return;
 
-    ZNCommandQueue* cq = GraphicsContext::GetInstance().GetCommandQueue();
+    ZNCommandQueue* cq = ZNGraphicsContext::GetInstance().GetCommandQueue();
     // Top bar, right of the Scenes panel. Width fixed to the shared panel width; auto-fit height
     // so added rows (camera info/sliders, scene extras) are never clipped by a stale imgui.ini size.
     ImGui::SetNextWindowPos(ImVec2(UILayout::DebugX, UILayout::DebugY), ImGuiCond_FirstUseEver);
@@ -249,7 +249,7 @@ void SceneDebugUI::RenderDebugPanel(ZNScene* scene)
     // pre-instancing behaviour, so the Stats panel's Draw Calls / frame time can be read before and
     // after on an otherwise identical frame. Forced off in wireframe, which needs per-object
     // material overrides for the selection highlight (see ZNScene::InstancingUsable).
-    GraphicsContext& gctx = GraphicsContext::GetInstance();
+    ZNGraphicsContext& gctx = ZNGraphicsContext::GetInstance();
     bool instanced = gctx.IsInstancingEnabled();
     ImGui::BeginDisabled(wireframe);
     if (ImGui::Checkbox("Instanced Draws", &instanced))
@@ -427,21 +427,21 @@ void SceneDebugUI::Render(ZNScene* scene)
     // Render indicator game objects directly (forward pass context is active)
     RenderDebugEntries();
 
-    // Mirror visibility onto GraphicsContext so the engine-drawn GBuffer preview hides with us.
-    GraphicsContext::GetInstance().SetDebugOverlayVisible(visible);
+    // Mirror visibility onto ZNGraphicsContext so the engine-drawn GBuffer preview hides with us.
+    ZNGraphicsContext::GetInstance().SetDebugOverlayVisible(visible);
 
     if (!visible) return;
 
     // --- Stats ---
     const float cpuMs        = fpsDisplay > 0.f ? 1000.f / fpsDisplay : 0.f;
-    const float gpuMs        = GraphicsContext::GetInstance().GetCommandQueue()
-                             ? GraphicsContext::GetInstance().GetCommandQueue()->GetGpuFrameTimeMs()
+    const float gpuMs        = ZNGraphicsContext::GetInstance().GetCommandQueue()
+                             ? ZNGraphicsContext::GetInstance().GetCommandQueue()->GetGpuFrameTimeMs()
                              : 0.f;
-    const float gpuMemUsedMB = GraphicsContext::GetInstance().GetDevice()
-                             ? GraphicsContext::GetInstance().GetDevice()->GetGpuMemoryUsageMB()
+    const float gpuMemUsedMB = ZNGraphicsContext::GetInstance().GetDevice()
+                             ? ZNGraphicsContext::GetInstance().GetDevice()->GetGpuMemoryUsageMB()
                              : 0.f;
-    const float gpuMemBudgMB = GraphicsContext::GetInstance().GetDevice()
-                             ? GraphicsContext::GetInstance().GetDevice()->GetGpuMemoryBudgetMB()
+    const float gpuMemBudgMB = ZNGraphicsContext::GetInstance().GetDevice()
+                             ? ZNGraphicsContext::GetInstance().GetDevice()->GetGpuMemoryBudgetMB()
                              : 0.f;
 
     int totalObjs = 0, visibleObjs = 0;
@@ -465,7 +465,7 @@ void SceneDebugUI::Render(ZNScene* scene)
     ImGui::Text("GPU        %.2f ms", gpuMs);
     if (ImGui::TreeNode("GPU Passes"))
     {
-        ZNCommandQueue* cmdQueue = GraphicsContext::GetInstance().GetCommandQueue();
+        ZNCommandQueue* cmdQueue = ZNGraphicsContext::GetInstance().GetCommandQueue();
         if (cmdQueue)
         {
             for (const GpuPassTiming& pass : cmdQueue->GetGpuPassTimings())

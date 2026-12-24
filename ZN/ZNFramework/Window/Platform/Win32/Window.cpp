@@ -86,7 +86,7 @@ void Window::Create(uint32 inWidth, uint32 inHeight)
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
     ::SendMessage(hwnd, WM_NCACTIVATE, TRUE, 0);
 
-    WindowContext::GetInstance().SetWindow(this);
+    ZNWindowContext::GetInstance().SetWindow(this);
 }
 
 void Window::Destroy()
@@ -147,7 +147,7 @@ void Window::OnKeyboardEvent(KeyboardEvent event)
 LRESULT Window::MainWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     Window* window = (Window*)::GetWindowLongPtr(hWnd, GWLP_USERDATA);
-    //Window* window = WindowContext::GetInstance().GetAs<Window>();
+    //Window* window = ZNWindowContext::GetInstance().GetAs<Window>();
     if (window == nullptr)
     {
         return DefWindowProcW(hWnd, uMsg, wParam, lParam);

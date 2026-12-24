@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNMesh.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 
 using namespace std;
 
@@ -28,7 +28,7 @@ namespace ZNFramework
 
 	private:
 		// Fills cbForwardLight (b2) + the shadow map (t3) and IBL irradiance (t4) SRVs from the
-		// current GraphicsContext. Identical for the per-object and instanced forward paths, so
+		// current ZNGraphicsContext. Identical for the per-object and instanced forward paths, so
 		// both Render() and RenderForwardInstanced() call it.
 		void BindForwardLightData(class ZNCamera* camera);
 		void CreateVertexBuffer(const vector<Vertex>& buffer);

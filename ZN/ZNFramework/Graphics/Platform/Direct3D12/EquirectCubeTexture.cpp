@@ -120,7 +120,7 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
     }
 
     // Upload to GPU (same CreateTexture/PrepareUpload/UpdateSubresources pattern as Texture.cpp)
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     ThrowIfFailed(::CreateTexture(device->Device().Get(), cubeImage.GetMetadata(), &cubeResource));
 
@@ -138,7 +138,7 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
         &heapProp, D3D12_HEAP_FLAG_NONE, &uploadDesc,
         D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(uploadHeap.GetAddressOf())));
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     // UpdateSubresources returns bytes uploaded (UINT64), 0 on failure — not an HRESULT. Wrapping
     // it in ThrowIfFailed truncated the byte count to HRESULT (C4244); check the sentinel instead.
     const UINT64 uploadedBytes = ::UpdateSubresources(queue->ResourceCommandList(), cubeResource.Get(),

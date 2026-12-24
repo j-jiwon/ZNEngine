@@ -20,7 +20,7 @@ void DepthStencilBuffer::Init()
 
 void DepthStencilBuffer::InitInternal(DXGI_FORMAT inDsvFormat)
 {
-	ZNWindow* window = WindowContext::GetInstance().GetWindow();
+	ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
 
 	dsvFormat = inDsvFormat;
 	D3D12_HEAP_PROPERTIES heapProperty = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
@@ -28,7 +28,7 @@ void DepthStencilBuffer::InitInternal(DXGI_FORMAT inDsvFormat)
 	desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
 	D3D12_CLEAR_VALUE optimizedClearValue = CD3DX12_CLEAR_VALUE(dsvFormat, 1.0f, 0);
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	device->Device()->CreateCommittedResource(&heapProperty,
 		D3D12_HEAP_FLAG_NONE,
 		&desc,

@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNShader.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 
 using namespace std;
 

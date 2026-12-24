@@ -33,7 +33,7 @@ namespace ZNFramework::Platform::Direct3D {
 
 void CommandQueue::Init(ZNSwapChain* inSwapChain)
 {
-    device    = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    device    = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     swapChain = dynamic_cast<SwapChain*>(inSwapChain);
 
     D3D12_COMMAND_QUEUE_DESC queueDesc = {};
@@ -133,10 +133,10 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.Import("Bloom", bloomChain->GetOutputResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
 
     // Get concrete types needed by the passes
-    auto* rootSig  = GraphicsContext::GetInstance().GetAs<RootSignature>();
-    auto* tdh      = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
-    auto* dsBuffer = GraphicsContext::GetInstance().GetAs<DepthStencilBuffer>();
-    ZNShader* gbufShader = GraphicsContext::GetInstance().GetGBufferShader();
+    auto* rootSig  = ZNGraphicsContext::GetInstance().GetAs<RootSignature>();
+    auto* tdh      = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    auto* dsBuffer = ZNGraphicsContext::GetInstance().GetAs<DepthStencilBuffer>();
+    ZNShader* gbufShader = ZNGraphicsContext::GetInstance().GetGBufferShader();
 
     // --- Shadow pass (runs first so offscreen cameras can sample the shadow map) ---
     if (shadowMap) {
@@ -218,7 +218,7 @@ void CommandQueue::BuildRenderGraph()
 
     // --- Tone mapping pass (HDR SceneColor + Bloom -> LDR BackBuffer, ACES + gamma) ---
     if (sceneColorRT && bloomChain) {
-        ZNShader* toneMapShader = GraphicsContext::GetInstance().GetToneMapShader();
+        ZNShader* toneMapShader = ZNGraphicsContext::GetInstance().GetToneMapShader();
         auto pass = std::make_unique<ToneMappingPass>(
             sceneColorRT, bloomChain->GetOutputRT(), swapChain, toneMapShader);
         toneMappingPass = pass.get(); // borrowed for the Debug panel's bloom sliders
@@ -353,13 +353,13 @@ void CommandQueue::RenderBegin()
         commandList->EndQuery(timestampQueryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
 
     // Global per-frame setup: root signature, constant buffer, table descriptor heap
-    RootSignature* rootSignature = GraphicsContext::GetInstance().GetAs<RootSignature>();
+    RootSignature* rootSignature = ZNGraphicsContext::GetInstance().GetAs<RootSignature>();
     commandList->SetGraphicsRootSignature(rootSignature->GetSignature().Get());
 
-    ConstantBuffer* constantBuffer = GraphicsContext::GetInstance().GetAs<ConstantBuffer>();
+    ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
     constantBuffer->Clear();
 
-    TableDescriptorHeap* tableDescHeap = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
     tableDescHeap->Clear();
     ID3D12DescriptorHeap* descHeap = tableDescHeap->GetDescriptorHeap().Get();
     commandList->SetDescriptorHeaps(1, &descHeap);

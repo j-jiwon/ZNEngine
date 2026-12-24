@@ -39,7 +39,7 @@ void Shader::Load(const wstring& path)
 	};
 
 	pipelineDesc.InputLayout = { inputElementDescs.data(), static_cast<UINT>(inputElementDescs.size()) };
-	RootSignature* rootSignature = GraphicsContext::GetInstance().GetAs<RootSignature>();
+	RootSignature* rootSignature = ZNGraphicsContext::GetInstance().GetAs<RootSignature>();
 	pipelineDesc.pRootSignature = rootSignature->GetSignature().Get();
 
 	pipelineDesc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
@@ -51,7 +51,7 @@ void Shader::Load(const wstring& path)
 	pipelineDesc.NumRenderTargets = 1;
 	pipelineDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
 	pipelineDesc.SampleDesc.Count = 1;
-	DepthStencilBuffer* dsBuffer = GraphicsContext::GetInstance().GetAs<DepthStencilBuffer>();
+	DepthStencilBuffer* dsBuffer = ZNGraphicsContext::GetInstance().GetAs<DepthStencilBuffer>();
 	pipelineDesc.DSVFormat = dsBuffer->GetDSVFormat();
 
 	// PSO is built lazily — on first Bind(), or when a state setter reconfigures pipelineDesc.
@@ -65,7 +65,7 @@ void Shader::Bind()
 	if (!pipelineState) // built lazily (see Load) — this shader was only Load()'ed, no state setter
 		RebuildPSO();
 
-	CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	ID3D12PipelineState* pso =
 		(queue->GetViewMode() == ViewMode::Wireframe && pipelineStateWireframe)
 		? pipelineStateWireframe.Get() : pipelineState.Get();
@@ -85,7 +85,7 @@ ComPtr<ID3D12PipelineState> Shader::CreateWireframePSO()
 	wireDesc.RasterizerState.FillMode = D3D12_FILL_MODE_WIREFRAME;
 	wireDesc.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
 
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	ComPtr<ID3D12PipelineState> wireframeState;
 	const HRESULT hr = device->Device()->CreateGraphicsPipelineState(&wireDesc, IID_PPV_ARGS(&wireframeState));
 	if (FAILED(hr))
@@ -100,7 +100,7 @@ ComPtr<ID3D12PipelineState> Shader::CreateWireframePSO()
 
 void Shader::RebuildPSO()
 {
-	GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+	GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 	ComPtr<ID3D12PipelineState> newPipelineState;
 	const HRESULT hr = device->Device()->CreateGraphicsPipelineState(
 		&pipelineDesc, IID_PPV_ARGS(&newPipelineState));

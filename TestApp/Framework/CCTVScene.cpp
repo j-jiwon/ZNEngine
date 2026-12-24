@@ -97,7 +97,7 @@ void CCTVScene::Render()
 {
     auto& sel = SceneDebugUI::Get().GetSelection();
     void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    GraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
+    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
 
     ZNScene::Render();
 }

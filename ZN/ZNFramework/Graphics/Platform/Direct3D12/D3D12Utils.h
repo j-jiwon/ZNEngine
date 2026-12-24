@@ -103,7 +103,7 @@ namespace VectorMath {
 	}
 } 
 
-namespace ZNUtils {
+namespace D3D12Utils {
     constexpr UINT CalcConstantBufferByteSize(UINT byteSize)
     {
         return (byteSize + 255) & ~255;
@@ -116,7 +116,7 @@ namespace ZNUtils {
 		UploadBuffer(ID3D12Device* device, std::uint32_t elementCount, bool isConstantBuffer)
 			: mIsConstantBuffer{ isConstantBuffer } {
 			if (isConstantBuffer)
-				byteSize = ZNUtils::CalcConstantBufferByteSize(sizeof(T));
+				byteSize = D3D12Utils::CalcConstantBufferByteSize(sizeof(T));
 
 			D3D12_HEAP_PROPERTIES prop{};
 			prop.Type = D3D12_HEAP_TYPE_UPLOAD;

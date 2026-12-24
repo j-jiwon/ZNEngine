@@ -18,13 +18,13 @@ namespace ZNFramework
 
 	// Shows a simulated world in a scene: one game object per world object. Copies one way only,
 	// world -> scene. Moving a scene object by hand does nothing to the world.
-	class WorldView
+	class ZNWorldView
 	{
 	public:
-		explicit WorldView(ZNScene& scene);
-		~WorldView();
-		WorldView(const WorldView&) = delete;
-		WorldView& operator=(const WorldView&) = delete;
+		explicit ZNWorldView(ZNScene& scene);
+		~ZNWorldView();
+		ZNWorldView(const ZNWorldView&) = delete;
+		ZNWorldView& operator=(const ZNWorldView&) = delete;
 
 		// Which material an ObjectDesc::look name means. The caller keeps ownership.
 		void SetLook(const std::string& look, ZNMaterial* material);

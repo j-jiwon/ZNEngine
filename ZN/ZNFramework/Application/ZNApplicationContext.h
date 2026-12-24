@@ -6,11 +6,11 @@ namespace ZNFramework
 	class ZNWindow;
 	class ZNGraphicsDevice;
 	class ZNScene;
-	class ZNApplicationContextInterface
+	class ZNApplicationContext
 	{
 	public:
-		ZNApplicationContextInterface() = default;
-		virtual ~ZNApplicationContextInterface() = default;
+		ZNApplicationContext() = default;
+		virtual ~ZNApplicationContext() = default;
 
 		virtual void Initialize(ZNWindow* window, ZNGraphicsDevice* device) = 0;
 		virtual int MessageLoop() = 0;

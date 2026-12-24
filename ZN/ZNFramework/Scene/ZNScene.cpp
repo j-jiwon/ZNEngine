@@ -42,7 +42,7 @@ void ZNScene::Update(float deltaTime)
 
 void ZNScene::SyncGraphicsContext()
 {
-	GraphicsContext& ctx = GraphicsContext::GetInstance();
+	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
 	ctx.SetCamera(camera);
 	ctx.SetSpotLights(spotLights);
 	ctx.SetPointLights(pointLights);
@@ -57,7 +57,7 @@ void ZNScene::SyncGraphicsContext()
 bool ZNScene::InstancingUsable(const ZNShader* instancedShader)
 {
 	if (!instancedShader) return false;
-	GraphicsContext& ctx = GraphicsContext::GetInstance();
+	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
 	if (!ctx.IsInstancingEnabled()) return false;
 	ZNCommandQueue* cq = ctx.GetCommandQueue();
 	return !(cq && cq->GetViewMode() == ViewMode::Wireframe);
@@ -113,7 +113,7 @@ void ZNScene::Render()
 	// Runs inside GBufferPass, before DeferredLightingPass/ForwardRenderPass read the context.
 	SyncGraphicsContext();
 
-	GraphicsContext& ctx = GraphicsContext::GetInstance();
+	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
 	ZNShader* instancedShader = ctx.GetGBufferInstancedShader();
 
 	if (!InstancingUsable(instancedShader))
@@ -158,7 +158,7 @@ void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShade
 {
 	// Shadow casters come from the deferred (opaque) list. Forward/transparent objects (glass,
 	// windows) intentionally cast no shadow.
-	ZNShader* instancedShader = GraphicsContext::GetInstance().GetShadowInstancedShader();
+	ZNShader* instancedShader = ZNGraphicsContext::GetInstance().GetShadowInstancedShader();
 
 	if (!InstancingUsable(instancedShader))
 	{
@@ -188,7 +188,7 @@ void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShade
 
 void ZNScene::RenderForward()
 {
-	// GraphicsContext was already synced by Render() earlier this frame (GBufferPass precedes
+	// ZNGraphicsContext was already synced by Render() earlier this frame (GBufferPass precedes
 	// ForwardRenderPass, and nothing in between rebinds camera/lights), so no re-push here.
 	ForEachLiveObject(true, [](ZNGameObject* obj) { obj->Render(); });
 }
@@ -392,7 +392,7 @@ void ZNScene::AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
 	offscreenCamEntries.push_back({ cam, rt, resourceName, forwardShader, forwardInstancedShader, {} });
 	const size_t idx = offscreenCamEntries.size() - 1;
 
-	CommandQueue* cmdQ = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	cmdQ->AddOffscreenCamera(cam, rt, resourceName, [this, idx]()
 	{
 		// Every scene's offscreen passes stay registered (eager init); skip the geometry work
@@ -406,7 +406,7 @@ void ZNScene::AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
 		// lighting context may still belong to the previously active scene. Push this
 		// callback owner's lighting explicitly while preserving the offscreen camera
 		// that OffscreenCameraPass installed immediately before invoking us.
-		GraphicsContext& ctx = GraphicsContext::GetInstance();
+		ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
 		ctx.SetSpotLights(spotLights);
 		ctx.SetPointLights(pointLights);
 		ctx.SetDirectionalLight(directionalLight);
@@ -521,7 +521,7 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 		cams.push_back(cam);
 	}
 
-	CommandQueue* cmdQ = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	cmdQ->AddCubemapCapture(cams, cubeRT, resourceName, [this, idx, cubeRT, resolution](uint32 face)
 	{
 		CubemapCaptureEntry& entry = cubemapCaptureEntries[idx];
@@ -532,7 +532,7 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 		// frame regardless of which scene is currently active, so the global skybox may belong to a
 		// different scene (that leak is what made MirrorBall's reflection pick up another scene's
 		// background). Real geometry rendered below naturally overwrites it via depth test.
-		CommandQueue* cmdQ2 = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+		CommandQueue* cmdQ2 = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 		SkyboxRenderer* skyboxRenderer = cmdQ2->GetSkyboxRenderer();
 		if (skyboxRenderer)
 		{
@@ -553,9 +553,9 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 
 		// CubeCapturePass executes before GBufferPass in the render graph, which is the
 		// only place ZNScene::Render() (and thus SetSpotLights/SetDirectionalLight) normally
-		// runs. Since this capture is one-shot on the very first frame, GraphicsContext's
+		// runs. Since this capture is one-shot on the very first frame, ZNGraphicsContext's
 		// light data would otherwise still be unset — so set it explicitly here.
-		GraphicsContext& ctx = GraphicsContext::GetInstance();
+		ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
 		ctx.SetSpotLights(spotLights);
 		ctx.SetPointLights(pointLights);
 		ctx.SetDirectionalLight(directionalLight);
@@ -607,7 +607,7 @@ void ZNScene::SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 face
 
 void ZNScene::ApplyEnvCubemap()
 {
-	CommandQueue* cmdQ = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	if (hasOwnedEnvCubemap)
 		cmdQ->SetEnvCubemapSRV(ownedEnvCubemapSRV);
 	else
@@ -625,7 +625,7 @@ void ZNScene::SetSkyboxTexture(const std::wstring& panoramaPath, uint32 faceSize
 
 void ZNScene::ApplySkybox()
 {
-	CommandQueue* cmdQ = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	if (hasOwnedSkybox)
 		cmdQ->SetSkyboxSRV(ownedSkyboxSRV);
 	else
@@ -645,7 +645,7 @@ void ZNScene::SetBloom(float threshold, float intensity)
 
 void ZNScene::ApplyBloom()
 {
-	ZNCommandQueue* cmdQ = GraphicsContext::GetInstance().GetCommandQueue();
+	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
 	if (!cmdQ) return;
 	cmdQ->SetBloomThreshold(bloomThreshold);
 	cmdQ->SetBloomIntensity(bloomIntensity);

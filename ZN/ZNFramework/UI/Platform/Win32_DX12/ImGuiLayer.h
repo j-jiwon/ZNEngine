@@ -1,7 +1,7 @@
 #pragma once
 #ifdef _WIN32
 #include "UI/ZNImGuiLayer.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/ZNUtils.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/D3D12Utils.h"
 #include <Windows.h>
 #include "imgui.h"
 

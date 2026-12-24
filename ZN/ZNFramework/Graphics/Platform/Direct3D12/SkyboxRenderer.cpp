@@ -57,7 +57,7 @@ void SkyboxRenderer::Init()
 
 void SkyboxRenderer::CreateFullscreenQuad()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     SkyboxVertex vertices[] = {
         { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
@@ -103,7 +103,7 @@ void SkyboxRenderer::CreateShaders()
 
 void SkyboxRenderer::CreateConstantBuffers()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
 
     {
@@ -128,7 +128,7 @@ void SkyboxRenderer::CreateConstantBuffers()
 
 void SkyboxRenderer::CreateDescriptorHeaps()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -144,7 +144,7 @@ void SkyboxRenderer::CreateFallbackCube()
 {
     fallbackCube.Init(1);
 
-    CommandQueue* queue = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
     ID3D12GraphicsCommandList* cmd = queue->ResourceCommandList();
     float black[4] = { 0.f, 0.f, 0.f, 1.f };
     for (uint32 face = 0; face < 6; ++face)
@@ -184,7 +184,7 @@ void SkyboxRenderer::DrawResolve(ID3D12GraphicsCommandList* cmd, ZNCamera* camer
 
     if (resolveShader) resolveShader->Bind();
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     uint32 descSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     D3D12_CPU_DESCRIPTOR_HANDLE heapStart = resolveHeap->GetCPUDescriptorHandleForHeapStart();
 
@@ -231,7 +231,7 @@ void SkyboxRenderer::DrawBackground(ID3D12GraphicsCommandList* cmd, uint32 faceI
 
     if (backgroundShader) backgroundShader->Bind();
 
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
     uint32 descSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     ID3D12DescriptorHeap* heap = backgroundHeaps[faceIndex].Get();
     D3D12_CPU_DESCRIPTOR_HANDLE heapStart = heap->GetCPUDescriptorHandleForHeapStart();
@@ -257,8 +257,8 @@ void SkyboxRenderer::DrawBackground(ID3D12GraphicsCommandList* cmd, uint32 faceI
     // Restore the shared root signature + table descriptor heap: the caller's per-object
     // rendering that follows this (each face's real scene geometry) expects the shared
     // heap already bound, same as ForwardRenderPass/OffscreenCameraPass's own restore.
-    RootSignature* rootSig = GraphicsContext::GetInstance().GetAs<RootSignature>();
-    TableDescriptorHeap* tdh = GraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
+    RootSignature* rootSig = ZNGraphicsContext::GetInstance().GetAs<RootSignature>();
+    TableDescriptorHeap* tdh = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
     if (rootSig && tdh)
     {
         cmd->SetGraphicsRootSignature(rootSig->GetSignature().Get());

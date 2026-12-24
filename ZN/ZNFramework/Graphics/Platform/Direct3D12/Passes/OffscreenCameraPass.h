@@ -48,8 +48,8 @@ public:
         cmd->SetDescriptorHeaps(1, &tableDescHeap);
 
         // Swap in the offscreen camera so Mesh::Render() picks up correct view/projection
-        ZNCamera* prevCamera = GraphicsContext::GetInstance().GetCamera();
-        GraphicsContext::GetInstance().SetCamera(camera);
+        ZNCamera* prevCamera = ZNGraphicsContext::GetInstance().GetCamera();
+        ZNGraphicsContext::GetInstance().SetCamera(camera);
 
         // isForwardPass = true so Material::Bind() calls shader->Bind() (not skipped by MRT check)
         isForwardPassRef = true;
@@ -57,7 +57,7 @@ public:
         isForwardPassRef = false;
 
         // Restore main camera
-        GraphicsContext::GetInstance().SetCamera(prevCamera);
+        ZNGraphicsContext::GetInstance().SetCamera(prevCamera);
 
         // Transition → PIXEL_SHADER_RESOURCE so it can be sampled in the main GBuffer pass
         rg.Transition(cmd, rg.GetResource(GetName()), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

@@ -20,7 +20,7 @@ void CubeRenderTexture::Init(uint32 inSize, uint32 inMipLevels, DXGI_FORMAT inCo
 
 void CubeRenderTexture::CreateColorResource()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     // DepthOrArraySize = 6: a cubemap is just a 2D texture array with 6 slices, tagged
     // TEXTURECUBE at the SRV level.
@@ -45,7 +45,7 @@ void CubeRenderTexture::CreateColorResource()
 
 void CubeRenderTexture::CreateDepthResource()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
         depthFormat, size, size, 1, 1, 1, 0,
@@ -62,7 +62,7 @@ void CubeRenderTexture::CreateDepthResource()
 
 void CubeRenderTexture::CreateRTV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     uint32 count = mipLevels * 6;
 
@@ -98,7 +98,7 @@ void CubeRenderTexture::CreateRTV()
 
 void CubeRenderTexture::CreateSRV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -121,7 +121,7 @@ void CubeRenderTexture::CreateSRV()
 
 void CubeRenderTexture::CreateDSV()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;

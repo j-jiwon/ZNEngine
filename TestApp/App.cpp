@@ -96,7 +96,7 @@ void TestApp::SwitchToScene(int index)
     // context->SetScene() already set the forward callback; we override it here
     // to append SceneDebugUI::Render() and the always-visible toggle button.
     auto* scene = slots[index].instance;
-    GraphicsContext::GetInstance().GetCommandQueue()->SetForwardRenderCallback([scene]() {
+    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetForwardRenderCallback([scene]() {
         if (scene) scene->RenderForward();
         SceneDebugUI::Get().Render(scene);
         SceneDebugUI::Get().RenderToggle();

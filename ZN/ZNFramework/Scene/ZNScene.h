@@ -93,7 +93,7 @@ namespace ZNFramework
 
 		// Disco sources — facet-mirror bodies (ball, monster tiles) that scatter the spotlights
 		// onto the room. Rebuilt each frame by the owning scene's Update() (rotation changes),
-		// pushed to GraphicsContext by Render()/RenderForward() alongside the lights. Empty for
+		// pushed to ZNGraphicsContext by Render()/RenderForward() alongside the lights. Empty for
 		// scenes that never set it, so nothing leaks between scenes.
 		void SetDiscoSources(const std::vector<DiscoSource>& sources) { sceneDiscoSources = sources; }
 
@@ -195,7 +195,7 @@ namespace ZNFramework
 		}
 		void RebuildEnumeration(std::vector<ZNGameObject*>& out, bool forward) const;
 
-		// Pushes camera + lights + disco sources to the global GraphicsContext. Called once per
+		// Pushes camera + lights + disco sources to the global ZNGraphicsContext. Called once per
 		// frame from Render() (see .cpp) — previously duplicated in Render() and RenderForward().
 		void           SyncGraphicsContext();
 

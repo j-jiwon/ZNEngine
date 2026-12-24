@@ -59,7 +59,7 @@ void BloomChain::CreateResources(uint32 w, uint32 h)
 
 void BloomChain::CreateFullscreenQuad()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     BloomVertex vertices[] = {
         { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
@@ -111,7 +111,7 @@ void BloomChain::CreateShaders()
 
 void BloomChain::CreateConstantBuffer()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     uint32 bufferSize = (sizeof(ThresholdCB) + 255) & ~255;
@@ -127,7 +127,7 @@ void BloomChain::CreateConstantBuffer()
 
 void BloomChain::CreateDescriptorHeaps()
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -155,7 +155,7 @@ void BloomChain::DrawFullscreen(ID3D12GraphicsCommandList* cmd, Shader* shader,
                                 RenderTexture& dst, ID3D12DescriptorHeap* heap,
                                 ID3D12Resource* cb)
 {
-    GraphicsDevice* device = GraphicsContext::GetInstance().GetAs<GraphicsDevice>();
+    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_VIEWPORT viewport   = { 0, 0, static_cast<FLOAT>(dst.GetWidth()), static_cast<FLOAT>(dst.GetHeight()), 0.f, 1.f };
     D3D12_RECT     scissorRect = { 0, 0, static_cast<LONG>(dst.GetWidth()), static_cast<LONG>(dst.GetHeight()) };

@@ -549,7 +549,7 @@ void VehicleScene::Render()
     // Highlight the Outliner-selected object with a wireframe overlay (same as CCTVScene).
     auto& sel = SceneDebugUI::Get().GetSelection();
     void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    GraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
+    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
 
     ZNScene::Render();
 }
@@ -634,9 +634,9 @@ void VehicleScene::RenderDataSourcePanel()
     if (!surroundViews.empty() &&
         ImGui::CollapsingHeader("Surround View", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        auto* cq  = GraphicsContext::GetInstance().GetAs<CommandQueue>();
+        auto* cq  = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
         auto* gui = cq ? cq->GetImGuiLayer() : nullptr;
-        auto* dev = static_cast<GraphicsDevice*>(GraphicsContext::GetInstance().GetDevice());
+        auto* dev = static_cast<GraphicsDevice*>(ZNGraphicsContext::GetInstance().GetDevice());
         if (gui && dev)
         {
             const float cell = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
@@ -747,9 +747,9 @@ void VehicleScene::RenderDataSourcePanel()
     ImGui::Separator();
     ImGui::TextUnformatted("Instancing / stress");
 
-    bool instOn = ZNFramework::GraphicsContext::GetInstance().IsInstancingEnabled();
+    bool instOn = ZNFramework::ZNGraphicsContext::GetInstance().IsInstancingEnabled();
     if (ImGui::Checkbox("Instanced draws", &instOn))
-        ZNFramework::GraphicsContext::GetInstance().SetInstancingEnabled(instOn);
+        ZNFramework::ZNGraphicsContext::GetInstance().SetInstancingEnabled(instOn);
     ImGui::SameLine();
     ImGui::TextDisabled(instOn ? "(shared mesh -> 1 draw)" : "(1 draw per object)");
 

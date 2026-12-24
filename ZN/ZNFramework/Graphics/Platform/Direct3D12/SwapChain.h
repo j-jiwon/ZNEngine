@@ -1,6 +1,6 @@
 #pragma once
 #include "Graphics/ZNSwapChain.h"
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
 
 namespace ZNFramework

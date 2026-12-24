@@ -1,5 +1,5 @@
 #pragma once
-#include "ZNUtils.h"
+#include "D3D12Utils.h"
 
 namespace ZNFramework
 {
@@ -9,7 +9,7 @@ namespace ZNFramework
     // Startup and resize of the D3D12 renderer: engine shaders, render targets and pass objects.
     namespace RendererSetup
     {
-        // Loads the shaders every scene shares and registers them on GraphicsContext.
+        // Loads the shaders every scene shares and registers them on ZNGraphicsContext.
         // Returns the shadow depth shader, which the shadow pass callback needs directly.
         ZNShader* LoadShaders();
 

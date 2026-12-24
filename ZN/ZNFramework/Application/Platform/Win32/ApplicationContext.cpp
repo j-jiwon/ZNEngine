@@ -55,7 +55,7 @@ int ApplicationContext::MessageLoop()
             // valid surface to present to. Keep the loop spinning (lightly) so we resume as
             // soon as the window is restored, and reset the timer so the first live frame
             // after restore doesn't see a huge accumulated deltaTime.
-            ZNWindow* win = WindowContext::GetInstance().GetWindow();
+            ZNWindow* win = ZNWindowContext::GetInstance().GetWindow();
             if (win && win->IsMinimized())
             {
                 timer->Reset();
@@ -80,8 +80,8 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
         return;
     }
 
-    GraphicsContext::GetInstance().SetDevice(inDevice);
-    //WindowContext::GetInstance().SetWindow(inWindow);
+    ZNGraphicsContext::GetInstance().SetDevice(inDevice);
+    //ZNWindowContext::GetInstance().SetWindow(inWindow);
 
     CreateCoreResources(inDevice);
     RegisterWindowEvents(inWindow);
@@ -101,20 +101,20 @@ void ApplicationContext::CreateCoreResources(ZNGraphicsDevice* inDevice)
 {
     device = inDevice;
     commandQueue = ZNFramework::Platform::CreateCommandQueue();
-    GraphicsContext::GetInstance().SetCommandQueue(commandQueue);
+    ZNGraphicsContext::GetInstance().SetCommandQueue(commandQueue);
 
     swapChain = ZNFramework::Platform::CreateSwapChain();
     rootSignature = ZNFramework::Platform::CreateRootSignature();
-    GraphicsContext::GetInstance().SetRootSignature(rootSignature);
+    ZNGraphicsContext::GetInstance().SetRootSignature(rootSignature);
 
     constantBuffer = ZNFramework::Platform::CreateConstantBuffer();
-    GraphicsContext::GetInstance().SetConstantBuffer(constantBuffer);
+    ZNGraphicsContext::GetInstance().SetConstantBuffer(constantBuffer);
     
     tableDescriptorHeap = ZNFramework::Platform::CreateTableDescriptorHeap();
-    GraphicsContext::GetInstance().SetTableDescriptorHeap(tableDescriptorHeap);
+    ZNGraphicsContext::GetInstance().SetTableDescriptorHeap(tableDescriptorHeap);
 
     depthStencilBuffer = ZNFramework::Platform::CreateDepthStencilBuffer();
-    GraphicsContext::GetInstance().SetDepthStencilBuffer(depthStencilBuffer);
+    ZNGraphicsContext::GetInstance().SetDepthStencilBuffer(depthStencilBuffer);
 
     // Initialize graphics resources
     commandQueue->Init(swapChain);
@@ -161,8 +161,8 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
     commandQueue->SetImGuiRenderCallback([guiLayer, gfxDevice, d3dCmdQueue]()
     {
         // Hide together with the rest of the debug panels (the app's SceneDebugUI toggle
-        // mirrors its state onto GraphicsContext since this window is engine-drawn).
-        if (GraphicsContext::GetInstance().IsDebugOverlayVisible())
+        // mirrors its state onto ZNGraphicsContext since this window is engine-drawn).
+        if (ZNGraphicsContext::GetInstance().IsDebugOverlayVisible())
             DrawGBufferPreview(*guiLayer, gfxDevice->Device().Get(), *d3dCmdQueue);
 
         guiLayer->EndFrame();
@@ -284,7 +284,7 @@ void ApplicationContext::Update()
     // key-repeat stream, so holding a key moves smoothly + framerate-independently and diagonals
     // combine naturally. Skipped while ImGui owns the keyboard (typing in a field).
     ZNCamera* camera = currentScene->GetCamera();
-    ZNWindow*  win    = WindowContext::GetInstance().GetWindow();
+    ZNWindow*  win    = ZNWindowContext::GetInstance().GetWindow();
     if (camera && win && !ImGui::GetIO().WantCaptureKeyboard)
     {
         ZNVector3 intent(0.0f, 0.0f, 0.0f);
