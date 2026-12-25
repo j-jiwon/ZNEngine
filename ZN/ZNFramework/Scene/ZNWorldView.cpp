@@ -16,7 +16,7 @@ namespace
 		case ZNSim::Shape::Type::Box:      return ZNMeshFactory::CreateCube(1.0f);
 		case ZNSim::Shape::Type::Cylinder: return ZNMeshFactory::CreateCylinder(1.0f, 1.0f);
 		case ZNSim::Shape::Type::Capsule:  return ZNMeshFactory::CreateCapsule(shape.radius, shape.halfLength);
-		case ZNSim::Shape::Type::Mesh:     return ZNMeshFactory::CreateFlatShaded(shape.triangles);
+		case ZNSim::Shape::Type::Mesh:     return ZNMeshFactory::CreateFlatShaded(*shape.triangles);
 		default:                           return ZNMeshFactory::CreateSphere(1.0f, 32, 32);
 		}
 	}
@@ -81,6 +81,7 @@ void ZNWorldView::CopyLooks(const ZNWorldView& other)
 {
 	looks = other.looks;
 	glows = other.glows;
+	filter = other.filter;
 }
 
 void ZNWorldView::RemoveLights()
@@ -90,9 +91,9 @@ void ZNWorldView::RemoveLights()
 	lights.clear();
 }
 
-void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material)
+void ZNWorldView::SetLook(const std::string& look, ZNMaterial* material, bool seeThrough)
 {
-	looks[look] = material;
+	looks[look] = { material, seeThrough };
 }
 
 void ZNWorldView::SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led)
@@ -105,9 +106,7 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Shape& shape, const std::string& look,
 	std::vector<float> measurements = { static_cast<float>(shape.type) };
 	if (shape.type == ZNSim::Shape::Type::Capsule)
 		measurements.insert(measurements.end(), { shape.radius, shape.halfLength });
-	for (const ZNVector3& corner : shape.triangles)
-		measurements.insert(measurements.end(), { corner.x, corner.y, corner.z });
-	std::unique_ptr<ZNMesh>& mesh = meshes[{ look, measurements }];
+	std::unique_ptr<ZNMesh>& mesh = meshes[{ look, measurements, shape.triangles, material }];
 	if (!mesh)
 	{
 		mesh.reset(CreateMeshFor(shape));
@@ -129,8 +128,8 @@ ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look
 
 	ZNGameObject* shown = new ZNGameObject();
 	shown->SetName(name);
-	shown->SetMesh(MeshFor(shape, look, found->second));
-	shown->SetMaterial(found->second);
+	shown->SetMesh(MeshFor(shape, look, found->second.material));
+	shown->SetMaterial(found->second.material);
 	shown->GetTransform().scale = ScaleFor(shape);
 	shown->GetTransform().position = pose.position + offset;
 	shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
@@ -193,7 +192,7 @@ void ZNWorldView::ShowLevel(Led& led, int level)
 	std::unique_ptr<ZNMaterial>& material = ledMaterials[{ own.name, level }];
 	if (!material)
 	{
-		const ZNMaterial* base = own.look->led ? own.look->led : looks[own.name];
+		const ZNMaterial* base = own.look->led ? own.look->led : looks[own.name].material;
 		const TouchGlow& glow = own.look->glow;
 		const float amount = static_cast<float>(level) / (LevelsOf(glow) - 1);
 		const ZNVector3 color = glow.shades.empty() ? glow.color * (glow.idle + (1.0f - glow.idle) * amount)
@@ -235,8 +234,11 @@ void ZNWorldView::Build(const ZNSim::World& world)
 	Clear();
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
-		ZNGameObject* shown = Show(object.name, object.look, object.shape, object.pose);
-		handles.push_back(shown ? scene.AddGameObject(shown) : ZNObjectHandle{});
+		ZNGameObject* shown = !filter || filter(object) ? Show(object.name, object.look, object.shape, object.pose) : nullptr;
+		if (!shown)
+			handles.push_back({});
+		else
+			handles.push_back(looks[object.look].seeThrough ? scene.AddForwardGameObject(shown) : scene.AddGameObject(shown));
 	}
 	if (!glows.empty())
 	{

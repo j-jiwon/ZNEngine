@@ -27,6 +27,7 @@ WorldScene::WorldScene(std::string worldFile)
     };
     volumeShader.reset(loadSeeThrough(L"volume.hlsli"));
     waterShader.reset(loadSeeThrough(L"water.hlsli"));
+    view.SetFilter([this](const ZNSim::Object& object) { return !hiddenLooks.count(object.look) && !hiddenGroups.count(object.group); });
 }
 
 WorldScene::~WorldScene() = default;
@@ -35,12 +36,58 @@ void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, flo
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, metallic, roughness));
     view.SetLook(look, materials.back().get());
+    lookMaterials[look].solid = materials.back().get();
+}
+
+void WorldScene::SetShowing(const char* look, Showing showing)
+{
+    wantsRebuild = true;
+    if (showing == Showing::Hidden)
+    {
+        hiddenLooks.insert(look);
+        return;
+    }
+    hiddenLooks.erase(look);
+    LookMaterials& own = lookMaterials[look];
+    if (showing == Showing::SeeThrough && !own.seeThrough)
+    {
+        ZNVector4 color = own.solid->GetParams().albedoColor;
+        color.w = 0.035f;   // several walls are behind each other
+        materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
+        own.seeThrough = materials.back().get();
+    }
+    view.SetLook(look, showing == Showing::Solid ? own.solid : own.seeThrough, showing == Showing::SeeThrough);
+}
+
+void WorldScene::SetGroupShown(const std::string& group, bool shown)
+{
+    wantsRebuild = true;
+    if (shown)
+        hiddenGroups.erase(group);
+    else
+        hiddenGroups.insert(group);
+}
+
+void WorldScene::RebuildViews()
+{
+    if (!simulation)
+        return;
+    if (IsActiveScene())
+        SceneDebugUI::Get().ClearSelection();   // the objects it may point to go away
+    if (secondView)
+        secondView->Clear();
+    view.Build(simulation->GetWorld());
+    if (secondView)
+    {
+        secondView->CopyLooks(view);
+        secondView->Build(second->GetWorld());
+    }
 }
 
 void WorldScene::AddVolumeLook(const char* look, ZNVector4 color)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
-    view.SetLook(look, materials.back().get());
+    view.SetLook(look, materials.back().get(), true);
 }
 
 void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
@@ -273,7 +320,9 @@ void WorldScene::Update(float deltaTime)
         LoadWorldFile();
     if (wantsCompare)
         SetComparing(!second);
-    wantsReload = wantsCompare = false;
+    if (wantsRebuild)
+        RebuildViews();
+    wantsReload = wantsCompare = wantsRebuild = false;
 
     if (simulation)
     {

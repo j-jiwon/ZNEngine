@@ -19,8 +19,10 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
+#include <process.h>
 
 using namespace ZNSim;
 
@@ -646,7 +648,7 @@ namespace
 
 		// The mesh is closed and faces outward: its volume adds up.
 		float volume = 0.0f;
-		const std::vector<ZNVector3>& corners = desc.objects[2].shape.triangles;
+		const std::vector<ZNVector3>& corners = *desc.objects[2].shape.triangles;
 		for (size_t i = 0; i + 2 < corners.size(); i += 3)
 			volume += ZNVector3::Dot(corners[i], ZNVector3::Cross(corners[i + 1], corners[i + 2])) / 6.0f;
 		CHECK(volume > 0.3f && volume < 0.7f);
@@ -1569,6 +1571,62 @@ namespace
 		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return Near(point.second, 0.0f, 1e-3f); });
 	}
 
+	// Shapes from a second file, next to the world file.
+	void TestMeshFile(const std::filesystem::path& resources)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ZNSimTests_" + std::to_string(_getpid()));
+		std::filesystem::create_directories(folder);
+		const auto write = [&](uint32_t lastCorner, size_t cut) {
+			const float corners[] = { 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+			const uint32_t counts[] = { 3, 1 }, triangle[] = { 0, 2, lastCorner }, one = 1, length = 5;
+			std::string data = "ZNMESHES";
+			const auto add = [&](const void* from, size_t size) { data.append(static_cast<const char*>(from), size); };
+			add(&one, 4), add(&length, 4), add("plate", 5), add(counts, 8), add(corners, 36), add(triangle, 12);
+			std::ofstream(folder / "a.meshes", std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size() - cut));
+		};
+		const auto world = [](const char* object) {
+			return std::string(R"({"meshes":"a.meshes","objects":[{"name":"a","shape":{"mesh":"plate"},"group":"up"},{"name":"b",)") + object + "}]}";
+		};
+		const std::string good = world(R"("shape":{"mesh":"plate"},"position":[5,0,0])");
+		WorldDesc desc;
+		std::string error;
+		write(1, 0);
+		CHECK(ParseWorld(good, desc, error, folder) && desc.objects.size() == 2);
+		if (desc.objects.size() != 2) return;
+		CHECK(desc.objects[0].shape.type == Shape::Type::Mesh && desc.objects[0].shape.triangles->size() == 3);
+		CHECK((*desc.objects[0].shape.triangles)[1].z == 1.0f && (*desc.objects[0].shape.triangles)[2].x == 1.0f);
+		CHECK(desc.objects[0].shape.triangles == desc.objects[1].shape.triangles);   // not copied
+		CHECK(World(desc).GetObjects()[0].group == "up" && World(desc).GetObjects()[1].group.empty());
+
+		CHECK(!ParseWorld(good, desc, error, folder / "elsewhere"));
+		CHECK(!ParseWorld(world(R"("shape":{"mesh":"plates"})"), desc, error, folder));
+		CHECK(!ParseWorld(world(R"("shape":{"mesh":"plate"},"moves":true)"), desc, error, folder));
+		CHECK(!ParseWorld(world(R"("shape":{"mesh":"plate"},"drive":{"control":"c","press":{"axis":[1,0,0],"degrees":9}})"), desc, error, folder));
+		write(3, 0);
+		CHECK(!ParseWorld(good, desc, error, folder));
+		for (size_t cut = 1; cut < 60; cut += 7)
+		{
+			write(1, cut);
+			CHECK(!ParseWorld(good, desc, error, folder));
+		}
+		CHECK(desc.objects.size() == 2);
+		std::filesystem::remove(folder / "a.meshes");
+		std::filesystem::remove(folder);
+
+		// The house.
+		CHECK(LoadWorld(resources / "Worlds" / "duplex.json", desc, error));
+		std::map<std::string, int> looks;
+		int misplaced = 0;
+		for (const ObjectDesc& d : desc.objects)
+		{
+			++looks[d.look];
+			const ZNVector3 p = d.pose.position;
+			misplaced += std::fabs(p.x) > 6.0f || std::fabs(p.z) > 14.0f || p.y < -2.0f || p.y > 8.0f;
+		}
+		CHECK(misplaced == 0);
+		CHECK(looks["pipe_cold"] > 100 && looks["pipe_hot"] > 100 && looks["pipe_drain"] > 100 && looks["outlet"] == 47 && looks["panel"] == 2);
+	}
+
 	void TestCircuit()
 	{
 		using Type = CircuitPart::Type;
@@ -1831,6 +1889,7 @@ int main(int argc, char** argv)
 		TestElectricRoom(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
+		TestMeshFile(resources);
 		TestQuaternion();
 	}
 	if (part.empty() || part == "waves")

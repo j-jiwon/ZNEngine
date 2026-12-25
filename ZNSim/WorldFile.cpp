@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
@@ -54,11 +55,70 @@ namespace
 		return value;
 	}
 
-	Shape ReadShape(const json& j, const std::string& where)
+	using Meshes = std::unordered_map<std::string, std::shared_ptr<const std::vector<ZNVector3>>>;
+
+	// "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every
+	// corner, three corner numbers of every triangle. Written by Tools/import_duplex.py.
+	Meshes ReadMeshes(const std::filesystem::path& path, const std::string& name)
 	{
-		CheckKeys(j, where, { "sphere", "box", "capsule", "cylinder" });
+		std::ifstream file(path, std::ios::binary);
+		if (!file)
+			Fail("meshes: cannot open '" + name + "'");
+		const std::string data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		size_t at = 0;
+		const auto take = [&](uint64_t size) {
+			if (size > data.size() - at)
+				Fail("meshes: '" + name + "' is cut off");
+			const char* found = data.data() + at;
+			at += static_cast<size_t>(size);
+			return found;
+		};
+		const auto number = [&] {
+			uint32_t value;
+			std::memcpy(&value, take(sizeof(value)), sizeof(value));
+			return value;
+		};
+		if (data.compare(0, 8, "ZNMESHES") != 0)
+			Fail("meshes: '" + name + "' is not a mesh file");
+		at = 8;
+
+		Meshes meshes;
+		for (uint32_t left = number(); left > 0; --left)
+		{
+			const uint32_t length = number();
+			const std::string own(take(length), length);
+			const uint32_t cornerCount = number(), triangleCount = number();
+			std::vector<ZNVector3> corners(cornerCount <= data.size() ? cornerCount : 0);
+			const char* source = take(uint64_t(cornerCount) * 12);
+			for (ZNVector3& corner : corners)
+			{
+				float xyz[3];
+				std::memcpy(xyz, source, sizeof(xyz));
+				source += sizeof(xyz);
+				corner = ZNVector3(xyz[0], xyz[1], xyz[2]);
+			}
+			const char* indices = take(uint64_t(triangleCount) * 12);
+			auto triangles = std::make_shared<std::vector<ZNVector3>>();
+			triangles->reserve(size_t(triangleCount) * 3);
+			for (size_t i = 0; i < size_t(triangleCount) * 3; ++i)
+			{
+				uint32_t index;
+				std::memcpy(&index, indices + i * 4, sizeof(index));
+				if (index >= cornerCount)
+					Fail("meshes: '" + own + "' in '" + name + "' has a corner that does not exist");
+				triangles->push_back(corners[index]);
+			}
+			if (!meshes.emplace(own, std::move(triangles)).second)
+				Fail("meshes: '" + own + "' is in '" + name + "' twice");
+		}
+		return meshes;
+	}
+
+	Shape ReadShape(const json& j, const std::string& where, const Meshes& meshes = {})
+	{
+		CheckKeys(j, where, { "sphere", "box", "capsule", "cylinder", "mesh" });
 		if (j.size() != 1)
-			Fail(where + ": expected exactly one of 'sphere', 'box', 'capsule' or 'cylinder'");
+			Fail(where + ": expected exactly one of 'sphere', 'box', 'capsule', 'cylinder' or 'mesh'");
 
 		Shape shape;
 		if (j.contains("sphere"))
@@ -89,6 +149,14 @@ namespace
 			shape.type = Shape::Type::Cylinder;
 			shape.radius = ReadPositive(c["radius"], where + ".cylinder.radius");
 			shape.halfLength = 0.5f * ReadPositive(c["height"], where + ".cylinder.height");
+		}
+		else if (j.contains("mesh"))
+		{
+			const auto found = j["mesh"].is_string() ? meshes.find(j["mesh"].get<std::string>()) : meshes.end();
+			if (found == meshes.end())
+				Fail(where + ".mesh: expected a name from the file that 'meshes' gives");
+			shape.type = Shape::Type::Mesh;
+			shape.triangles = found->second;
 		}
 		else
 		{
@@ -293,7 +361,9 @@ namespace
 			return Section{ corner(outer, bottom), corner(outer, y + rail), corner(inner, y + rail), corner(inner, y),
 				corner(-inner, y), corner(-inner, y + rail), corner(-outer, y + rail), corner(-outer, bottom) };
 		};
-		std::vector<ZNVector3>& triangles = d.shape.triangles;
+		const auto shared = std::make_shared<std::vector<ZNVector3>>();
+		d.shape.triangles = shared;
+		std::vector<ZNVector3>& triangles = *shared;
 		const auto triangle = [&](const ZNVector3& a, const ZNVector3& b, const ZNVector3& c) {
 			if (ZNVector3::Cross(b - a, c - a).LengthSq() > 1e-14f)
 				triangles.insert(triangles.end(), { a, b, c });
@@ -333,11 +403,11 @@ namespace
 		return d;
 	}
 
-	ObjectDesc ReadObject(const json& j, size_t index)
+	ObjectDesc ReadObject(const json& j, size_t index, const Meshes& meshes)
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look", "kick", "oneWay", "portal", "solid" });
+			"density", "bounce", "friction", "look", "group", "kick", "oneWay", "portal", "solid" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -345,9 +415,12 @@ namespace
 		if (!j.contains("shape"))
 			Fail(where + ": needs a 'shape'");
 
-		d.shape = ReadShape(j["shape"], where + ".shape");
+		d.shape = ReadShape(j["shape"], where + ".shape", meshes);
 		d.moves = j.value("moves", false);
+		if (d.shape.type == Shape::Type::Mesh && (d.moves || j.contains("drive")))
+			Fail(where + ": a mesh cannot move");
 		d.look  = j.value("look", std::string());
+		d.group = j.value("group", std::string());
 		if (j.contains("drive"))
 		{
 			if (d.moves)
@@ -486,14 +559,22 @@ namespace
 	}
 }
 
-bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& error)
+bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& error, const std::filesystem::path& folder)
 {
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps", "volumes", "circuit" });
+		CheckKeys(root, "world", { "gravity", "meshes", "objects", "walls", "ramps", "volumes", "circuit" });
 
 		WorldDesc desc;
+		Meshes meshes;
+		if (root.contains("meshes"))
+		{
+			if (!root["meshes"].is_string())
+				Fail("meshes: expected the name of a file");
+			const std::string name = root["meshes"].get<std::string>();
+			meshes = ReadMeshes(folder / std::filesystem::path(name).filename(), name);   // next to the world file, nowhere else
+		}
 		if (root.contains("gravity"))
 			desc.environment.gravity = ReadVector(root["gravity"], "gravity");
 
@@ -502,7 +583,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 			if (!root["objects"].is_array())
 				Fail("objects: expected a list");
 			for (const json& j : root["objects"])
-				desc.objects.push_back(ReadObject(j, desc.objects.size()));
+				desc.objects.push_back(ReadObject(j, desc.objects.size(), meshes));
 		}
 		if (root.contains("walls"))
 		{
@@ -566,5 +647,5 @@ bool ZNSim::LoadWorld(const std::filesystem::path& path, WorldDesc& out, std::st
 		return false;
 	}
 	const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-	return ParseWorld(text, out, error);
+	return ParseWorld(text, out, error, path.parent_path());
 }

@@ -123,6 +123,7 @@
     <ClCompile Include="Framework\CCTVScene.cpp" />
     <ClCompile Include="Framework\FallingBallScene.cpp" />
     <ClCompile Include="Framework\ElectricRoomScene.cpp" />
+    <ClCompile Include="Framework\HouseScene.cpp" />
     <ClCompile Include="Framework\VolumeScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\PinballScene.cpp" />
@@ -149,6 +150,7 @@
     <ClInclude Include="Framework\CCTVScene.h" />
     <ClInclude Include="Framework\FallingBallScene.h" />
     <ClInclude Include="Framework\ElectricRoomScene.h" />
+    <ClInclude Include="Framework\HouseScene.h" />
     <ClInclude Include="Framework\VolumeScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\PinballScene.h" />

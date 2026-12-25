@@ -70,7 +70,7 @@ namespace
 		if (object.shape.type == Shape::Type::Mesh)
 		{
 			JPH::TriangleList triangles;
-			const std::vector<ZNVector3>& corners = object.shape.triangles;
+			const std::vector<ZNVector3>& corners = *object.shape.triangles;
 			for (size_t i = 0; i + 2 < corners.size(); i += 3)
 				triangles.push_back(JPH::Triangle(ToJolt(corners[i]), ToJolt(corners[i + 1]), ToJolt(corners[i + 2])));
 			const JPH::ShapeSettings::ShapeResult result = JPH::MeshShapeSettings(triangles).Create();

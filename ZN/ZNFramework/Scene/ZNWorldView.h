@@ -1,10 +1,11 @@
 #pragma once
 #include "ZNObjectHandle.h"
 #include "ZNSim/World.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
-#include <utility>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -56,14 +57,18 @@ namespace ZNFramework
 		ZNWorldView& operator=(const ZNWorldView&) = delete;
 
 		// Which material a look name means. The caller keeps ownership. Volumes are drawn in the forward
-		// pass, so theirs needs a blending shader.
-		void SetLook(const std::string& look, ZNMaterial* material);
+		// pass, so theirs needs a blending shader; so do objects with a `seeThrough` look. For what is
+		// already shown it counts from the next Build() on.
+		void SetLook(const std::string& look, ZNMaterial* material, bool seeThrough = false);
+
+		// Only objects that pass are shown. Set it before Build().
+		void SetFilter(std::function<bool(const ZNSim::Object&)> passes) { filter = std::move(passes); }
 
 		// Objects with this look react to touches. With an `led` material, rows of LEDs are set into the
 		// top of each and the object keeps its look; without, the object itself is the LED. Set it before Build().
 		void SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led = nullptr);
 
-		// The looks and glows of another view, to show a second world the same way.
+		// The looks, glows and filter of another view, to show a second world the same way.
 		void CopyLooks(const ZNWorldView& other);
 
 		// Shows the world this far from where it is. Set it before Build().
@@ -119,10 +124,18 @@ namespace ZNFramework
 		ZNScene&  scene;
 		ZNVector3 offset;
 		size_t    spillLights = 8;
-		std::unordered_map<std::string, ZNMaterial*> looks;
+		struct Look
+		{
+			ZNMaterial* material;
+			bool        seeThrough;
+		};
+		std::unordered_map<std::string, Look> looks;
+		std::function<bool(const ZNSim::Object&)> filter;
 		// Shared per (shape, look), so equal-looking objects are drawn instanced. Most shapes are
 		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.
-		std::map<std::pair<std::string, std::vector<float>>, std::unique_ptr<ZNMesh>> meshes;   // by look and measurements
+		// By look, measurements, triangles and material: a look can get another one.
+		using MeshKey = std::tuple<std::string, std::vector<float>, std::shared_ptr<const std::vector<ZNVector3>>, const ZNMaterial*>;
+		std::map<MeshKey, std::unique_ptr<ZNMesh>> meshes;
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
 		std::vector<ZNObjectHandle> volumeHandles;   // same order as World::GetVolumes()
 		std::unordered_map<std::string, GlowLook> glows;

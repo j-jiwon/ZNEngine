@@ -4,7 +4,9 @@
 #include "ZNSim/RecordRule.h"
 #include "ZNSim/Simulation.h"
 #include <memory>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // A scene that shows a simulated world from Resources/Worlds. Derived scenes set up the camera, light
@@ -41,7 +43,7 @@ protected:
 
     void LoadWorldFile();
     void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f);
-    void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha
+    void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha. For glass as well
     void AddWaterLook(const char* look, ZNFramework::ZNVector4 color);    // for volumes with waves
     // What has this look is one LED that goes on when touched. `off` is its color without light.
     void AddLedLook(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
@@ -53,11 +55,18 @@ protected:
     void AddWireLook(const char* look, ZNFramework::ZNVector4 off);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
+    enum class Showing { Solid, SeeThrough, Hidden };
+    // How everything with this look, from AddLook(), is shown; and whether a group is shown at all.
+    // Seen from the next frame on.
+    void SetShowing(const char* look, Showing showing);
+    void SetGroupShown(const std::string& group, bool shown);
+
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
 
 private:
     ZNFramework::ZNMaterial* CreateShiningMaterial(ZNFramework::ZNVector4 off);
     ZNFramework::ZNMaterial* CreateLedMaterial(ZNFramework::ZNVector4 off);
+    void RebuildViews();
     void TogglePlay();
     void Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* second);
     void SetComparing(bool on);
@@ -77,6 +86,13 @@ private:
     std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> materials;
     ZNFramework::ZNMaterial*                              ledTexture = nullptr;   // in materials; the others borrow it
     ZNFramework::ZNWorldView                              view;
+    struct LookMaterials
+    {
+        ZNFramework::ZNMaterial* solid = nullptr;
+        ZNFramework::ZNMaterial* seeThrough = nullptr;   // made when it is needed
+    };
+    std::unordered_map<std::string, LookMaterials> lookMaterials;
+    std::set<std::string> hiddenLooks, hiddenGroups;
 
     // Both kept in step with `simulation`; null unless two worlds are compared.
     std::unique_ptr<ZNSim::Simulation>        second;
@@ -90,5 +106,5 @@ private:
     int  followed = 0;           // index into the tracks
     int  quantity = 0;           // what the graph shows
     // Asked for in the panel, done before the next frame: what it draws must not be deleted meanwhile.
-    bool wantsReload = false, wantsCompare = false;
+    bool wantsReload = false, wantsCompare = false, wantsRebuild = false;
 };

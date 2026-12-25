@@ -1,6 +1,7 @@
 #pragma once
 #include "ZNFramework/Math/ZNVector3.h"
 #include "ZNFramework/Math/ZNQuaternion.h"
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -23,8 +24,9 @@ namespace ZNSim
 		float     halfLength = 0.5f;                                 // Capsule: along x, centre to the middle of an end
 		                                                             // Cylinder: along y, half its height
 		ZNVector3 halfExtents = ZNVector3(0.5f, 0.5f, 0.5f);         // Box
-		std::vector<ZNVector3> triangles;                            // Mesh: three corners each, counterclockwise
-		                                                             // from outside. Cannot be moved by physics
+		std::shared_ptr<const std::vector<ZNVector3>> triangles;     // Mesh: three corners each, counterclockwise
+		                                                             // from outside. Cannot be moved by physics.
+		                                                             // Shared by all objects of the same shape
 	};
 
 	struct Pose
@@ -77,6 +79,7 @@ namespace ZNSim
 		float       bounce   = 0.3f;      // 0 stops dead, 1 loses nothing. The livelier of two objects counts
 		float       friction = 0.5f;      // 0 is ice. Two objects combine as sqrt(a * b)
 		std::string look;
+		std::string group;                // also only a name, to show or hide what belongs together
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
 		std::optional<Portal>    portal;
@@ -173,6 +176,7 @@ namespace ZNSim
 		float       bounce   = 0.3f;
 		float       friction = 0.5f;
 		std::string look;
+		std::string group;
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;
 		std::optional<Portal>    portal;
