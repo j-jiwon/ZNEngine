@@ -30,6 +30,11 @@ protected:
     // Conditions of one world. Writes changes to the world and to its initial placement, and reports them.
     virtual bool RenderPanelControls(ZNSim::Simulation& simulation) { return false; }
 
+    // The electricity: conditions as well, and what flows.
+    virtual bool RenderCircuit(ZNSim::Simulation& simulation);
+    // A small square in the color of a wire that carries this much of what it was made for.
+    static void RenderWireColor(float load);
+
     // This object was clicked, in one of the worlds. Dragging turns the camera and is not a click.
     virtual void OnClick(const ZNSim::World& world, const ZNSim::Object& object) {}
 
@@ -59,7 +64,7 @@ protected:
     // A lamp: shines as brightly as the electricity it gets. `spill` lights up what is within `reach` m.
     void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach);
     // A wire: its color tells how much current it carries, compared to what it was made for.
-    void AddWireLook(const char* look, ZNFramework::ZNVector4 off);
+    void AddWireLook(const char* look, ZNFramework::ZNVector4 off, bool shadow = true);
     // The water in pipes with this look: see ZNWorldView::SetBeads.
     void AddWaterBeads(const char* look, ZNFramework::ZNVector4 color, ZNFramework::ZNVector3 shine);
     // The water at taps, basins, showers and toilets: see ZNWorldView::SetFixtureWater.
@@ -74,6 +79,8 @@ protected:
     // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.
     void SetSeeThroughOpacity(float opacity);
     float GetSeeThroughOpacity() const { return seeThroughOpacity; }
+    // Lights do not reach what is see-through, volumes included: 1 by day, less by night.
+    void SetSeeThroughLight(float light);
 
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
 
@@ -104,10 +111,12 @@ private:
     {
         ZNFramework::ZNMaterial* solid = nullptr;
         ZNFramework::ZNMaterial* seeThrough = nullptr;   // made when it is needed
+        ZNFramework::ZNMaterial* volume = nullptr;       // from AddVolumeLook(): never solid
     };
     std::unordered_map<std::string, LookMaterials> lookMaterials;
     std::set<std::string> hiddenLooks, hiddenGroups;
     float seeThroughOpacity = 0.08f;   // low: several walls are behind each other
+    float seeThroughLight = 1.0f;
 
     // Both kept in step with `simulation`; null unless two worlds are compared.
     std::unique_ptr<ZNSim::Simulation>        second;

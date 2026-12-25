@@ -6,13 +6,17 @@
 // Water runs from the street through the pipes to open taps and down the drains; beads show it.
 // A click on a tap turns it on: cold, both, hot, off. The basin below fills up; a click into it takes
 // the plug out or puts it back. A click on a toilet flushes it.
-// X: walls see-through or solid. The panel hides storeys, furniture and each kind of pipe.
+// Electricity comes from the street to a breaker panel per family. Lights, their switches, outlets and
+// machines go on and off with a click; an outlet then has a heater plugged in. The color of a wire
+// shows its load. A click on a panel puts breakers back that let go, or switches the family off.
+// X: walls see-through or solid. L: night. The panel hides storeys, furniture and each kind of pipe.
 class HouseScene : public WorldScene
 {
 public:
     HouseScene();
 
     void Initialize() override;
+    void Update(float deltaTime) override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
 
 private:
@@ -20,9 +24,14 @@ private:
     void AddRules(ZNSim::Simulation& simulation) override;
     bool OnClickRay(const ZNSim::World& world, const ZNFramework::ZNVector3& eye, const ZNFramework::ZNVector3& way) override;
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
+    bool RenderCircuit(ZNSim::Simulation& simulation) override { return false; }   // see RenderPower()
     void ShowHouse(Showing showing);
     void ShowPart(size_t index, bool shown);
     bool RenderWater(ZNSim::Simulation& simulation);
+    bool RenderPower(ZNSim::Simulation& simulation);
+    void ClickPanel(const ZNSim::World& world, const std::string& family);
+    void FindFamilies(const ZNSim::World& world);
+    void ApplyDaylight();
 
     // Something with taps, or a toilet. Indices into World::GetPlumbing(), -1 where there is none.
     struct Fixture
@@ -34,6 +43,20 @@ private:
     };
     static std::vector<Fixture> FixturesOf(const ZNSim::World& world);
 
+    // What one family's electricity is made of. Indices into World::GetCircuit().
+    struct Family
+    {
+        std::string name;
+        std::vector<int> sources, breakers;
+        std::vector<int> ordinary;   // breakers of outlets and lights
+        std::vector<int> plugged;    // loads that stand for what is put into an outlet
+        std::vector<std::pair<int, int>> switches;   // and the load each one works
+    };
+    // Found when a world is made: too slow for every frame, and the same for both worlds.
+    std::vector<Fixture> fixtures;
+    std::vector<Family>  families;
+
     Showing house = Showing::SeeThrough;
     std::vector<bool> storeysShown, partsShown;
+    bool night = false, wantsDaylight = false;   // the light is changed before the next frame, not while one is drawn
 };

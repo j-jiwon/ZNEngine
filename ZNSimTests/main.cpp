@@ -2108,6 +2108,132 @@ namespace
 		}
 	}
 
+	void TestHouseCircuit(const std::filesystem::path& resources)
+	{
+		using Type = CircuitPart::Type;
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "duplex.json", desc, error));
+		const auto start = [&] {
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<CircuitRule>());
+			return sim;
+		};
+		const auto amps = [](const World& world, const std::string& name) {
+			for (size_t i = 0; i < world.GetCircuit().size(); ++i)
+				if (world.GetCircuit()[i].name == name)
+					return std::fabs(world.GetFlows()[i].amps);
+			CHECK(false);
+			return -1.0f;
+		};
+		const auto powerOf = [](const World& world, const std::string& name) {
+			const Object* object = world.Find(name);
+			CHECK(object != nullptr);
+			return object ? object->power : -1.0f;
+		};
+
+		// Every switch works the one thing its control is named after, and nothing else.
+		auto sim = start();
+		World& world = sim->GetWorld();
+		std::map<std::string, int> uses;
+		int wires = 0, wireObjects = 0;
+		for (const Object& object : world.GetObjects())
+			wireObjects += object.look == "cable";
+		std::vector<std::string> loads, switches;
+		for (const CircuitPart& part : world.GetCircuit())
+		{
+			if (part.type == Type::Load)
+				loads.push_back(part.name);
+			if (part.type == Type::Switch)
+				switches.push_back(part.control);
+			if (part.type == Type::Wire)
+			{
+				++wires;
+				CHECK(world.Find(part.name) && world.Find(part.name)->look == "cable" && part.amps >= 20.0f);
+			}
+		}
+		CHECK(wires == wireObjects && loads.size() == 73 && switches.size() == loads.size());
+		for (const std::string& control : switches)
+		{
+			world.SetControl(control, true);
+			sim->Step();
+			int on = 0;
+			for (const std::string& load : loads)
+				on += powerOf(world, load) > 0.001f;
+			const float power = powerOf(world, control);
+			CHECK(on == 1 && power > 0.88f && power <= 1.0f);
+			uses[world.Find(control)->look] += 1;
+			world.SetControl(control, false);
+		}
+		CHECK(uses["lamp"] == 14 && uses["outlet"] == 47 && uses["appliance"] == 6 && uses["machine"] == 6);
+
+		// All lights, and all machines on 240 V, are nothing to worry about.
+		for (const CircuitPart& part : desc.circuit)
+			if (part.type == Type::Switch && !part.control.starts_with("outlet"))
+				world.SetControl(part.control, true);
+		sim->Step(120 * 240);
+		CHECK(Balanced(world));
+		for (const CircuitPart& part : desc.circuit)
+			CHECK(part.type != Type::Breaker || !world.IsControlOn(part.control));
+		CHECK(powerOf(world, "stove_1") > 0.95f && Near(amps(world, "stove_1_breaker"), amps(world, "stove_1_breaker_b"), 1e-3f));
+
+		// Two heaters on one circuit: only its breaker lets go, after a while.
+		std::vector<std::string> together;
+		for (const std::string& load : loads)
+			if (load.starts_with("outlet"))
+			{
+				world.SetControl(load, true);
+				sim->Step();
+				if (amps(world, "breaker_1_3") > 8.0f && together.size() < 2)
+					together.push_back(load);
+				world.SetControl(load, false);
+				sim->Step();
+			}
+		CHECK(together.size() == 2);
+		if (together.size() != 2) return;
+		auto two = start();
+		World& hot = two->GetWorld();
+		for (const std::string& name : { together[0], together[1], std::string("light_1"), std::string("light_2") })
+			hot.SetControl(name, true);
+		two->Step(5 * 240);
+		CHECK(amps(hot, "breaker_1_3") > 23.0f && !hot.IsControlOn("breaker_1_3_off"));
+		two->Step(60 * 240);
+		CHECK(hot.IsControlOn("breaker_1_3_off") && amps(hot, "breaker_1_3") < 1e-6f && powerOf(hot, together[0]) < 1e-6f);
+		CHECK(powerOf(hot, "light_1") > 0.9f && powerOf(hot, "light_2") > 0.9f);
+		hot.SetControl(together[1], false);
+		hot.SetControl("breaker_1_3_off", false);
+		two->Step(60 * 240);
+		CHECK(!hot.IsControlOn("breaker_1_3_off") && powerOf(hot, together[0]) > 0.9f);
+
+		// The answer is kept while nothing changes; a new voltage counts as well.
+		const float before = amps(hot, "breaker_1_3");
+		for (CircuitPart& part : hot.GetCircuit())
+			if (part.type == Type::Source)
+				part.volts *= 0.5f;
+		two->Step();
+		CHECK(Near(amps(hot, "breaker_1_3"), 0.5f * before, 1e-3f) && Balanced(hot));
+
+		// Breakers that are too large leave it to the main one, which takes both legs. The neighbours do not notice.
+		auto much = start();
+		World& full = much->GetWorld();
+		for (CircuitPart& part : full.GetCircuit())
+			if (part.name.starts_with("breaker_"))
+				part.amps = 1000.0f;
+		for (const std::string& load : loads)
+			full.SetControl(load, load.starts_with("outlet"));
+		full.SetControl("light_1", true);
+		much->Step(20 * 240);
+		CHECK(full.IsControlOn("main_breaker_1_off") && full.IsControlOn("main_breaker_2_off"));
+		full.SetControl("main_breaker_2_off", false);
+		for (const std::string& load : loads)
+			full.SetControl(load, load.starts_with("light"));
+		much->Step();
+		int lit = 0;
+		for (int i = 1; i <= 14; ++i)
+			lit += powerOf(full, "light_" + std::to_string(i)) > 0.9f;
+		CHECK(lit == 7 && Balanced(full));
+	}
+
 	void TestHousePlumbing(const std::filesystem::path& resources)
 	{
 		using Type = PipePart::Type;
@@ -2275,6 +2401,7 @@ int main(int argc, char** argv)
 		TestPlumbing();
 		TestBasins();
 		TestHousePlumbing(resources);
+		TestHouseCircuit(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestMeshFile(resources);

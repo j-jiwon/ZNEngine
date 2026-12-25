@@ -14,6 +14,7 @@ namespace ZNSim
 		void Step(World& world, float dt) override;
 
 	private:
+		bool Changed(const World& world);
 		void Solve(World& world);
 		void WatchBreakers(World& world, float dt);
 
@@ -25,6 +26,16 @@ namespace ZNSim
 		};
 		std::vector<Ends>   ends;
 		int                 pointCount = 0;
+
+		// What the last answer was found for: a house has hundreds of parts, and mostly nothing happens.
+		struct Values
+		{
+			float volts = 0.0f, ohms = 0.0f, watts = 0.0f;
+			bool  connects = false;
+			bool operator==(const Values&) const = default;
+		};
+		std::vector<Values> values;   // one per part
+		unsigned            controlChanges = 0;
 
 		std::vector<int>    island;   // per point: a point it is connected to, itself for the one that counts as 0 V
 		std::vector<double> matrix, volts;

@@ -33,6 +33,7 @@ namespace ZNFramework
 		float     swell = 0.0f;     // the object grows sideways by this part, and shrinks back
 		float     spillReach = 2.2f;   // how far that gets, m
 		bool      byPower = false;     // a lamp: as bright as the electricity it gets (ZNSim::CircuitRule),
+		bool      shadow = true;              // false: objects with this look cast none, for things too thin to miss it
 		                               // whatever touches it
 
 		// With this, more changes the color instead of only the brightness: from the first to the last,

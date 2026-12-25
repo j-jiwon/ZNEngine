@@ -164,6 +164,8 @@ void ZNWorldView::AddLeds(size_t index, const ZNSim::Object& object)
 		return;
 	glowing.push_back({ index, &found->second, object.look });
 	const size_t own = glowing.size() - 1;
+	if (!found->second.glow.shadow)
+		scene.Resolve(handles[index])->SetCastShadow(false);
 	if (!found->second.led)
 	{
 		leds.push_back({ own, object.shape, ZNVector3(), handles[index], -1 });

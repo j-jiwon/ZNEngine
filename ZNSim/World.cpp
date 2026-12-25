@@ -39,8 +39,8 @@ float Surface::At(float x, float z, const ZNVector3& halfExtents) const
 
 void World::SetControl(const std::string& name, bool on)
 {
-	if (on) controls.insert(name);
-	else    controls.erase(name);
+	if (on ? controls.insert(name).second : controls.erase(name) > 0)
+		++controlChanges;
 }
 
 const Object* World::Find(const std::string& name) const

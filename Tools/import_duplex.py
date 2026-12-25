@@ -751,10 +751,176 @@ def plumbing(parts, links):
     return result
 
 
+# ---- Electricity --------------------------------------------------------------------------------
+
+# The file says which breaker (circuit number) every outlet, light and switch is on, but draws no wires.
+# Those are laid here: along the ceilings, and down to each device.
+FAMILIES = {"Unit B": 1, "Unit A": 2}   # numbered like main_1 and main_2 of the water
+VOLTS = 120             # of each of the two legs that come from the street; 240 between them
+STREET_OHMS = 0.02
+MAIN_AMPS = 100         # the file's "Mains"
+CIRCUIT_AMPS = 20
+PLUGGED_IN = 1500       # W, what is put into an outlet: a heater or a kettle
+LAMP_WATTS = {"Pendant": 150, "Sconce": 100}   # from the names of the fittings
+# Machines with a breaker of their own: W and A, for 240 V. Pump and fan as in the file, which means 208 V in three phases.
+# The boilers are 147 kW there, more than the house could get, so they are taken for gas boilers. The file
+# has no circuit for the stoves.
+MACHINES = {"boiler": (100, 30), "pump": (540, 30), "roof_fan": (480, 30), "stove": (5000, 40)}
+PLUGGED = {"fridge": 150, "microwave": 1200}   # W, at the outlet behind them. Not on a circuit in the file
+OHMS = {20: 0.0052, 30: 0.0033, 40: 0.0021, 100: 0.0008}   # per m of copper, by what the wire is made for
+CEILINGS = {"level_1": 2.61, "level_2": 5.74}  # wires lie above these
+WIRE, SERVICE = 0.011, 0.02                    # m, how thick they are shown (radius)
+
+
+def tube(path, radius, sides=8):
+    """Corners and triangles of a pipe along a path, seen from outside."""
+    ways = [scaled(sub(b, a), 1.0 / math.dist(a, b)) for a, b in zip(path, path[1:])]
+    side = cross(ways[0], (0, 1, 0) if abs(ways[0][1]) < 0.9 else (1, 0, 0))
+    side = scaled(side, 1.0 / length(side))
+    up = cross(ways[0], side)
+    ring = [add(scaled(side, radius * math.cos(t)), scaled(up, radius * math.sin(t))) for t in (2 * math.pi * k / sides for k in range(sides))]
+    corners = [add(path[0], r) for r in ring]
+    for i in range(1, len(path)):
+        # Slid along the piece onto the plane that halves the bend.
+        way = ways[i - 1]
+        across = add(way, ways[i]) if i < len(ways) else way
+        ring = [sub(r, scaled(way, dot(r, across) / dot(way, across))) for r in ring]
+        corners += [add(path[i], r) for r in ring]
+        if i < len(ways):   # square to the next piece again
+            ring = [sub(r, scaled(ways[i], dot(r, ways[i]))) for r in ring]
+            ring = [scaled(r, radius / length(r)) for r in ring]
+    triangles = []
+    for i in range(len(path) - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            triangles += [(a, b, b + sides), (a, b + sides, a + sides)]
+    last = (len(path) - 1) * sides
+    for k in range(1, sides - 1):
+        triangles += [(0, k + 1, k), (last, last + k, last + k + 1)]
+    return corners, facing_out(corners, triangles)
+
+
+def electricity(devices):
+    """(circuit, wires) for the world file. `devices`: {name: {kind, at, group, family, circuit, watts}}.
+    Wires are {name, path, radius, group}."""
+    circuit, wires = [], []
+
+    def between(name, kind, values, start, end):
+        circuit.append({"name": name, kind: values, "from": start, "to": end})
+    def wire(name, path, amps, start, end, group):
+        """Both the way there and back: twice the resistance."""
+        points, path = path, []
+        for p in points:
+            if path and math.dist(p, path[-1]) < 0.004:
+                continue
+            if len(path) > 1 and length(cross(sub(path[-1], path[-2]), sub(p, path[-1]))) < 1e-7:   # straight on
+                path.pop()
+            path.append(p)
+        far = sum(math.dist(a, b) for a, b in zip(path, path[1:]))
+        between(name, "wire", {"ohms": round(2 * OHMS[amps] * far, 5), "amps": amps}, start, end)
+        wires.append({"name": name, "path": path, "radius": SERVICE if amps == MAIN_AMPS else WIRE, "group": group})
+
+    # What stands at an outlet uses the one behind it.
+    outlets = [n for n, d in devices.items() if d["kind"] == "outlet"]
+    for name, device in devices.items():
+        if device["kind"] in PLUGGED or "family" not in device:
+            device["outlet"] = min(outlets, key=lambda n: math.dist(devices[n]["at"], device["at"]))
+            device["family"] = devices[device["outlet"]]["family"]
+
+    for family in sorted(FAMILIES.values()):
+        own = {n: d for n, d in devices.items() if d["family"] == family}
+        neutral = "neutral_%d" % family
+        panel = next(d["at"] for d in own.values() if d["kind"] == "breaker_panel")
+        out = math.copysign(1.0, panel[2])
+        for leg, side in (("a", -0.05), ("b", 0.05)):
+            street, meter, bus = ("%s_%d_%s" % (n, family, leg) for n in ("street", "meter", "bus"))
+            ends = (neutral, street) if leg == "a" else (street, neutral)   # the legs push in turn: 240 V between them
+            between("power_%d_%s" % (family, leg), "source", {"volts": VOLTS, "ohms": STREET_OHMS}, *ends)
+            x, y, z = panel[0] + side, panel[1] - 0.6, panel[2]
+            wire("service_%d_%s" % (family, leg), [(x, 0.25, z + out * 3.0), (x, 0.25, z), (x, y, z)], MAIN_AMPS, street, meter, "level_1")
+            between("main_breaker_%d_%s" % (family, leg), "breaker", {"control": "main_breaker_%d_off" % family, "amps": MAIN_AMPS}, meter, bus)
+
+        numbers = sorted({d["circuit"] for d in own.values() if "circuit" in d})
+        machines = [n for kind in MACHINES for n, d in own.items() if d["kind"] == kind]
+        rows = numbers + machines
+        for row, number in enumerate(rows):
+            start = add(panel, ((row - (len(rows) - 1) / 2) * 0.032, 0.6, 0))
+            over = 0.026 * (row % 6)   # above the wires of the others
+            def top(device, shift=0.0):
+                x, _, z = device["at"]
+                return (x + shift, CEILINGS[device["group"]] + over, z + shift)
+            root = (start[0], CEILINGS["level_1"] + over, start[2])
+            def across(a, b):
+                """From one spot above a ceiling to another: up or down first, then along the walls."""
+                level = (a[0], b[1], a[2])
+                return [a, level, (a[0], b[1], b[2]), b]
+
+            if number in machines:
+                watts, amps = MACHINES[own[number]["kind"]]
+                off = number + "_breaker_off"
+                between(number + "_breaker", "breaker", {"control": off, "amps": amps}, "bus_%d_a" % family, number + "_feed")
+                between(number + "_breaker_b", "breaker", {"control": off, "amps": amps}, "bus_%d_b" % family, number + "_back")
+                wire(number + "_wire", [start, *across(root, top(own[number])), own[number]["at"]], amps, number + "_feed", number + "_in", own[number]["group"])
+                between(number + "_switch", "switch", {"control": number}, number + "_in", number + "_on")
+                between(number, "load", {"volts": 2 * VOLTS, "watts": watts}, number + "_on", number + "_back")
+                continue
+
+            label = "%d_%d" % (family, number)
+            leg = "ab"[(number - 1) // 2 % 2]   # as breakers sit in a panel: two on one leg, two on the other
+            between("breaker_" + label, "breaker", {"control": "breaker_%s_off" % label, "amps": CIRCUIT_AMPS}, "bus_%d_%s" % (family, leg), "circuit_" + label)
+            waiting = [n for n, d in own.items() if d.get("circuit") == number and d["kind"] in ("outlet", "light_switch")]
+            light = next((n for n, d in own.items() if d.get("circuit") == number and d["kind"] == "light"), None)   # one, if any
+
+            # From the panel to the nearest one, and always on from the nearest that has it already.
+            tops, comes_from, leads_to = {None: root}, {}, collections.defaultdict(list)
+            while waiting:
+                _, a, b = min((sum(abs(p - q) for p, q in zip(tops[a], top(own[b]))), a or "", b) for a in tops for b in waiting)
+                a = a or None
+                waiting.remove(b)
+                # One above the other in the same wall: next to each other up here.
+                close = sum(1 for t in tops.values() if math.dist(t, top(own[b])) < 0.03)
+                tops[b] = add(top(own[b]), (0.03 * close, 0, 0))
+                comes_from[b] = a
+                leads_to[a].append(b)
+            count = 0
+            def lay(path, start_point, end_point, group):
+                nonlocal count
+                count += 1
+                wire("wire_%s_%d" % (label, count), path, CIRCUIT_AMPS, start_point, end_point, group)
+            for index, (name, before) in enumerate(comes_from.items()):
+                device = own[name]
+                shift = (index % 5 - 2) * 0.024   # not inside the others of this circuit
+                a, b = tops[before], tops[name]
+                path = [a, *(add(p, (shift, 0, shift)) for p in across(a, b)), b]
+                if before is None:
+                    path = [start, *path]
+                from_point = "circuit_" + label if before is None else before + ("_box" if leads_to[before] else "_in")
+                if leads_to[name]:
+                    lay(path, from_point, name + "_box", device["group"])
+                    lay([b, device["at"]], name + "_box", name + "_in", device["group"])
+                else:
+                    lay([*path, device["at"]], from_point, name + "_in", device["group"])
+                if device["kind"] == "outlet":
+                    between(name + "_plug", "switch", {"control": name}, name + "_in", name + "_on")
+                    between(name, "load", {"volts": VOLTS, "watts": PLUGGED_IN}, name + "_on", neutral)
+                    for other, d in own.items():
+                        if d.get("outlet") == name and d["kind"] in PLUGGED:
+                            between(other + "_plug", "switch", {"control": other}, name + "_in", other + "_on")
+                            between(other, "load", {"volts": VOLTS, "watts": PLUGGED[d["kind"]]}, other + "_on", neutral)
+                else:
+                    between(name, "switch", {"control": light}, name + "_in", name + "_out")
+                    aside = add(device["at"], (0.024, 0, 0.024))
+                    above = top(own[light])
+                    lay([aside, *across(top(device, 0.024), above), own[light]["at"]], name + "_out", light + "_in", own[light]["group"])
+                    between(light, "load", {"volts": VOLTS, "watts": own[light]["watts"]}, light + "_in", neutral)
+    return circuit, wires
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     objects, meshes, mesh_names, counts = [], [], {}, collections.Counter()
+    devices = {}   # that use electricity: what is known of them, by name
     water, water_names, links = {}, {}, []   # of the plumbing file: what is known of its parts, by name, and their names by id
     placed = set()   # machines are in more than one file
     for file_name, unit in FILES:
@@ -810,8 +976,10 @@ def main():
             for (own, look), indices in by_look.items():
                 where = (own, tuple(round(v, 1) for v in position), look)
                 if look == "machine" and file_name.startswith("Duplex_E") and any(p[0] == own and length(sub(p[1], position)) < 0.3 for p in placed):
+                    # What the electrical file adds: whose it is.
+                    twin = min((p for p in placed if p[0] == own), key=lambda p: length(sub(p[1], position)))[3]
+                    devices[twin]["family"] = FAMILIES[properties[guid]["Panel"][:6]]
                     continue
-                placed.add(where)
                 corners, triangles = [], []
                 for index in indices:
                     primitive = scene["meshes"][node["mesh"]]["primitives"][index]
@@ -827,6 +995,22 @@ def main():
 
                 counts[own] += 1
                 entry = {"name": "%s_%d" % (own, counts[own])}
+                placed.add((*where, entry["name"]))
+                if own in ("outlet", "light_switch", "light", "breaker_panel") or own in MACHINES or own in PLUGGED:
+                    turned = [add(position, tuple(dot(turn[r], c) for r in range(3))) for c in corners]
+                    device = {"kind": own, "at": tuple((min(c[i] for c in turned) + max(c[i] for c in turned)) / 2 for i in range(3)),
+                              "group": "level_1" if group == "level_1" else "level_2"}
+                    about = properties.get(guid, {})
+                    unit_name = (about.get("Panel Name") or name if own == "breaker_panel" else about.get("Panel", ""))[:6]
+                    if unit_name in FAMILIES:
+                        device["family"] = FAMILIES[unit_name]
+                    if own in ("outlet", "light_switch", "light"):
+                        device["circuit"] = int(about["Circuit Number"])
+                    if own == "light":
+                        device["watts"] = next(watts for text, watts in LAMP_WATTS.items() if text in name)
+                    if own == "breaker_panel":
+                        entry["name"] = "breaker_panel_%d" % device["family"]
+                    devices[entry["name"]] = device
                 pipe = as_pipe(corners, triangles) if own.endswith("_pipe") else None
                 if file_name.startswith("Duplex_Plumbing") and look != "pipe_rain":
                     turned = [add(position, tuple(dot(turn[r], c) for r in range(3))) for c in corners]
@@ -875,12 +1059,21 @@ def main():
                 objects.append(entry)
 
     pipes = plumbing(water, [(water_names[a], water_names[b]) for a, b in links if a in water_names and b in water_names])
+    circuit, wires = electricity(devices)
+    for wire in wires:
+        start = wire["path"][0]
+        corners, triangles = tube([sub(p, start) for p in wire["path"]], wire["radius"])
+        meshes.append((wire["name"], corners, triangles))
+        objects.append({"name": wire["name"], "shape": {"mesh": wire["name"]}, "position": [round(v, 4) + 0.0 for v in start],
+                        "look": "cable", "group": wire["group"]})
     out = os.path.join(ROOT, "Resources", "Worlds", "duplex")
     with open(out + ".json", "w", encoding="utf-8", newline="\n") as file:
         file.write('{\n  "meshes": "duplex.meshes",\n  "objects": [\n')
         file.write(",\n".join("    " + json.dumps(entry) for entry in objects))
         file.write('\n  ],\n  "plumbing": [\n')
         file.write(",\n".join("    " + json.dumps(part) for part in pipes))
+        file.write('\n  ],\n  "circuit": [\n')
+        file.write(",\n".join("    " + json.dumps(part) for part in circuit))
         file.write("\n  ]\n}\n")
     # "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every corner,
     # three corner numbers of every triangle. All numbers have 4 bytes, little-endian.

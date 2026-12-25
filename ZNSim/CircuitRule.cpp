@@ -67,13 +67,34 @@ void CircuitRule::Begin(World& world)
 		ends.push_back(std::move(e));
 	}
 	pointCount = static_cast<int>(points.size());
+	values.clear();
+	Changed(world);
 	Solve(world);
 }
 
 void CircuitRule::Step(World& world, float dt)
 {
-	Solve(world);
+	if (Changed(world))
+		Solve(world);
 	WatchBreakers(world, dt);
+}
+
+// Looks at everything the answer depends on, and remembers it.
+bool CircuitRule::Changed(const World& world)
+{
+	const std::vector<CircuitPart>& parts = world.GetCircuit();
+	const bool first = values.empty();
+	const bool flipped = first || controlChanges != world.GetControlChanges();
+	controlChanges = world.GetControlChanges();
+	values.resize(parts.size());
+	bool changed = first;
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		const Values now{ parts[i].volts, parts[i].ohms, parts[i].watts, flipped ? Connects(world, parts[i]) : values[i].connects };
+		changed |= !(now == values[i]);
+		values[i] = now;
+	}
+	return changed;
 }
 
 // One that lets go stops the current from the next step on.
@@ -88,7 +109,7 @@ void CircuitRule::WatchBreakers(World& world, float dt)
 		const float load = std::fabs(flow.amps) / parts[i].amps;
 		const float warmth = load / kHoldsForEver;
 		flow.heat += (warmth * warmth - flow.heat) * dt / kHeatSeconds;
-		if (parts[i].trips && Connects(world, parts[i]) && (flow.heat >= 1.0f || load >= kAtOnce))
+		if (parts[i].trips && values[i].connects && (flow.heat >= 1.0f || load >= kAtOnce))
 			world.SetControl(parts[i].control, true);
 	}
 }
@@ -110,7 +131,7 @@ void CircuitRule::Solve(World& world)
 		return i;
 	};
 	for (size_t i = 0; i < parts.size(); ++i)
-		if (Connects(world, parts[i]))
+		if (values[i].connects)
 			island[root(ends[i].from)] = root(ends[i].to);
 
 	const size_t n = pointCount;
@@ -118,7 +139,7 @@ void CircuitRule::Solve(World& world)
 	volts.assign(n, 0.0);
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
-		if (!Connects(world, parts[i]))
+		if (!values[i].connects)
 			continue;
 		const size_t a = ends[i].from, b = ends[i].to;
 		const double conductance = 1.0 / OhmsOf(parts[i]);
@@ -164,7 +185,7 @@ void CircuitRule::Solve(World& world)
 		const CircuitPart& part = parts[i];
 		const double across = volts[ends[i].from] - volts[ends[i].to];
 		const double pushed = part.type == CircuitPart::Type::Source ? part.volts : 0.0;
-		const double amps = Connects(world, part) ? (across + pushed) / OhmsOf(part) : 0.0;
+		const double amps = values[i].connects ? (across + pushed) / OhmsOf(part) : 0.0;
 		flows[i].amps = static_cast<float>(amps);
 		flows[i].volts = static_cast<float>(across);
 		double power = 0.0;

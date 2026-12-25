@@ -49,12 +49,18 @@ void WorldScene::SetShowing(const char* look, Showing showing)
     }
     hiddenLooks.erase(look);
     LookMaterials& own = lookMaterials[look];
+    if (own.volume)
+    {
+        view.SetLook(look, own.volume, true);
+        return;
+    }
     if (showing == Showing::SeeThrough && !own.seeThrough)
     {
         ZNVector4 color = own.solid->GetParams().albedoColor;
         color.w = seeThroughOpacity;
         materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
         own.seeThrough = materials.back().get();
+        SetSeeThroughLight(seeThroughLight);
     }
     view.SetLook(look, showing == Showing::Solid ? own.solid : own.seeThrough, showing == Showing::SeeThrough);
 }
@@ -69,6 +75,19 @@ void WorldScene::SetSeeThroughOpacity(float opacity)
             params.albedoColor.w = opacity;
             own.seeThrough->SetParams(params);
         }
+}
+
+void WorldScene::SetSeeThroughLight(float light)
+{
+    seeThroughLight = light;
+    for (auto& [look, own] : lookMaterials)
+        for (ZNMaterial* material : { own.seeThrough, own.volume })
+            if (material)
+            {
+                MaterialParams params = material->GetParams();
+                params.ao = light;
+                material->SetParams(params);
+            }
 }
 
 void WorldScene::SetGroupShown(const std::string& group, bool shown)
@@ -100,6 +119,7 @@ void WorldScene::AddVolumeLook(const char* look, ZNVector4 color)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
     view.SetLook(look, materials.back().get(), true);
+    lookMaterials[look].volume = materials.back().get();
 }
 
 void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
@@ -157,15 +177,19 @@ namespace
     }
 }
 
-void WorldScene::AddWireLook(const char* look, ZNVector4 off)
+void WorldScene::AddWireLook(const char* look, ZNVector4 off, bool shadow)
 {
-    view.SetLook(look, CreateShiningMaterial(off));
-    view.SetGlow(look, WireGlow());
+    lookMaterials[look].solid = CreateShiningMaterial(off);
+    view.SetLook(look, lookMaterials[look].solid);
+    TouchGlow glow = WireGlow();
+    glow.shadow = shadow;
+    view.SetGlow(look, glow);
 }
 
 void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach)
 {
-    view.SetLook(look, CreateShiningMaterial(off));
+    lookMaterials[look].solid = CreateShiningMaterial(off);
+    view.SetLook(look, lookMaterials[look].solid);
 
     TouchGlow glow;
     glow.color = color;
@@ -453,6 +477,13 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ImGui::PopID();
     }
 
+    return RenderCircuit(world) || anyChanged;
+}
+
+// Every part of it, with its values.
+bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
+{
+    bool anyChanged = false;
     std::vector<ZNSim::CircuitPart>& circuit = world.GetWorld().GetCircuit();
     for (size_t i = 0; i < circuit.size(); ++i)
     {
@@ -486,8 +517,6 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ImGui::PopID();
     }
 
-    // What the colors of the wires mean, as well.
-    const TouchGlow wire = WireGlow();
     bool first = true;
     for (size_t i = 0; i < circuit.size(); ++i)
     {
@@ -497,16 +526,21 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
             ImGui::SeparatorText("Wires");
         first = false;
         const float amps = std::fabs(world.GetWorld().GetFlows()[i].amps);
-        const ZNVector3 color = wire.ShadeAt(amps / circuit[i].amps);
-        const float most = (std::max)({ 1.0f, color.x, color.y, color.z });
         ImGui::PushID(circuit[i].name.c_str());
-        ImGui::ColorButton("##color", ImVec4(color.x / most, color.y / most, color.z / most, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
-                           ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()));
+        RenderWireColor(amps / circuit[i].amps);
         ImGui::SameLine();
         ImGui::Text("%5.2f A of %.0f   %s", amps, circuit[i].amps, circuit[i].name.c_str());
         ImGui::PopID();
     }
     return anyChanged;
+}
+
+void WorldScene::RenderWireColor(float load)
+{
+    const ZNVector3 color = WireGlow().ShadeAt(load);
+    const float most = (std::max)({ 1.0f, color.x, color.y, color.z });
+    ImGui::ColorButton("##color", ImVec4(color.x / most, color.y / most, color.z / most, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
+                       ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()));
 }
 
 namespace
@@ -595,8 +629,11 @@ void WorldScene::RenderComparison()
 
     ImGui::SeparatorText("Different");
     const std::vector<std::string> lines = ZNSim::DifferentConditions(simulation->GetInitial(), second->GetInitial());
-    for (const std::string& line : lines)
-        ImGui::TextUnformatted(line.c_str());
+    constexpr size_t kLinesShown = 8;
+    for (size_t i = 0; i < (std::min)(lines.size(), kLinesShown); ++i)
+        ImGui::TextUnformatted(lines[i].c_str());
+    if (lines.size() > kLinesShown)
+        ImGui::Text("and %d more", static_cast<int>(lines.size() - kLinesShown));
     if (lines.empty())
         ImGui::TextUnformatted("nothing: both go the same way");
 

@@ -300,6 +300,8 @@ namespace ZNSim
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
 		const std::unordered_set<std::string>& GetControlsOn() const { return controls; }
+		// Another number whenever one of them was flipped.
+		unsigned GetControlChanges() const { return controlChanges; }
 
 		// Found by PhysicsRule, for the rules after it.
 		void SetContacts(std::vector<Contact> found) { contacts = std::move(found); }
@@ -320,5 +322,6 @@ namespace ZNSim
 		std::vector<PipePart> plumbing;
 		std::vector<PipeFlow> pipeFlows;
 		std::unordered_set<std::string> controls;   // the ones that are on
+		unsigned            controlChanges = 0;
 	};
 }

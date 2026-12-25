@@ -1,5 +1,6 @@
 // A see-through region of a simulated world (ZNSim::Volume): its plain color, a little lighter on
-// top, so that a water surface shows. Drawn in the forward pass with alpha blending.
+// top, so that a water surface shows. Drawn in the forward pass with alpha blending. No light falls on it;
+// `ao` makes it darker for a scene at night.
 
 cbuffer cbTransform : register(b0)
 {
@@ -43,5 +44,5 @@ VS_OUT VS_Main(VS_IN input)
 float4 PS_Main(VS_OUT input) : SV_Target
 {
     float up = saturate(normalize(input.worldNml).y);
-    return float4(lerp(albedoColor.rgb, float3(1.f, 1.f, 1.f), 0.35f * up), albedoColor.a);
+    return float4(lerp(albedoColor.rgb, float3(1.f, 1.f, 1.f), 0.35f * up) * ao, albedoColor.a);
 }

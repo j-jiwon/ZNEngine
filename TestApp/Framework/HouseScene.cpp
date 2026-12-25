@@ -1,9 +1,14 @@
 #include "HouseScene.h"
+#include "ZNSim/CircuitRule.h"
 #include "ZNSim/PlumbingRule.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <map>
+#include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 using namespace ZNFramework;
 
@@ -29,8 +34,49 @@ namespace
         { "Rain",        ZNVector4(0.10f, 0.52f, 0.50f, 1.0f), { "pipe_rain" } },
         { "Baths, taps, boilers", ZNVector4(0, 0, 0, 0), { "ceramic", "chrome", "steel", "machine", "shower" } },
         { "Electric",    ZNVector4(0.95f, 0.72f, 0.05f, 1.0f), { "outlet", "switch", "panel", "lamp", "device", "appliance" } },
+        { "Wires",       ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), { "cable" } },
         { "Furniture",   ZNVector4(0, 0, 0, 0), { "cabinet", "counter", "cloth", "table" } },
     };
+
+    // Of its shape, in the world: meshes have their origin anywhere.
+    ZNVector3 MiddleOf(const ZNSim::Object& object)
+    {
+        if (!object.shape.triangles || object.shape.triangles->empty())
+            return object.pose.position;
+        ZNVector3 low = object.shape.triangles->front(), high = low;
+        for (const ZNVector3& corner : *object.shape.triangles)
+        {
+            low = ZNVector3((std::min)(low.x, corner.x), (std::min)(low.y, corner.y), (std::min)(low.z, corner.z));
+            high = ZNVector3((std::max)(high.x, corner.x), (std::max)(high.y, corner.y), (std::max)(high.z, corner.z));
+        }
+        return object.pose.position + object.pose.rotation.Rotate((low + high) * 0.5f);
+    }
+
+    // {part: family}. Families share no wires, so each is what hangs together with a source "power_1_a".
+    std::unordered_map<std::string, std::string> FamiliesOf(const ZNSim::World& world)
+    {
+        std::unordered_map<std::string, std::string> ofPoint, ofPart;
+        for (const ZNSim::CircuitPart& part : world.GetCircuit())
+            if (part.type == ZNSim::CircuitPart::Type::Source)
+                ofPoint[part.from] = ofPoint[part.to] = part.name.substr(6, part.name.rfind('_') - 6);
+        for (bool more = true; more;)
+        {
+            more = false;
+            for (const ZNSim::CircuitPart& part : world.GetCircuit())
+            {
+                if (ofPart.count(part.name))
+                    continue;
+                const auto from = ofPoint.find(part.from), to = ofPoint.find(part.to);
+                if (from == ofPoint.end() && to == ofPoint.end())
+                    continue;
+                const std::string family = from == ofPoint.end() ? to->second : from->second;
+                ofPoint[part.from] = ofPoint[part.to] = ofPart[part.name] = family;
+                more = true;
+            }
+        }
+        return ofPart;
+    }
+
 }
 
 HouseScene::HouseScene()
@@ -48,15 +94,12 @@ void HouseScene::Initialize()
 
     ZNDirectionalLight* light = Platform::CreateDirectionalLight();
     light->SetDirection(ZNVector3(0.55f, -0.8f, 0.35f));
-    light->SetIntensity(2.2f);
-    light->SetColor(ZNVector3(1.0f, 0.97f, 0.92f));
-    light->SetAmbientIntensity(1.0f);
     SetDirectionalLight(light);
     SetShadowArea(ZNVector3(0.0f, 2.0f, 0.0f), 14.0f, 60.0f);
     SetComparison(ZNVector3(12.0f, 0.0f, 0.0f), ZNVector3(0.5f, 3.5f, -5.5f), "Left", "Right");
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
-    SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
+    ApplyDaylight();
 
     AddLook("brick",    ZNVector4(0.55f, 0.30f, 0.22f, 1.0f), 0.90f);
     AddLook("wall",     ZNVector4(0.78f, 0.75f, 0.69f, 1.0f), 0.90f);
@@ -78,14 +121,18 @@ void HouseScene::Initialize()
     AddVolumeLook("shower",  ZNVector4(0.80f, 0.86f, 0.90f, 0.12f));   // else nobody sees the water in it
     AddLook("chrome",    ZNVector4(0.75f, 0.76f, 0.78f, 1.0f), 0.18f, 1.0f);
     AddLook("steel",     ZNVector4(0.62f, 0.63f, 0.65f, 1.0f), 0.30f, 1.0f);
-    AddLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), 0.45f);
     AddLook("panel",     ZNVector4(0.85f, 0.38f, 0.03f, 1.0f), 0.45f);
-    AddLook("appliance", ZNVector4(0.80f, 0.80f, 0.82f, 1.0f), 0.35f);
     AddLook("device",    ZNVector4(0.70f, 0.69f, 0.66f, 1.0f), 0.50f);
     AddLook("cabinet",   ZNVector4(0.62f, 0.47f, 0.32f, 1.0f), 0.60f);
     AddLook("counter",   ZNVector4(0.30f, 0.29f, 0.28f, 1.0f), 0.35f);
     AddLook("cloth",     ZNVector4(0.28f, 0.36f, 0.48f, 1.0f), 0.95f);
     AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f);
+
+    AddWireLook("cable", ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), false);
+    AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 2.5f, 6.0f);
+    AddLampLook("outlet",    kParts[6].color, ZNVector3(3.0f, 0.9f, 0.15f), 0.0f, 1.0f);
+    AddLampLook("appliance", ZNVector4(0.80f, 0.80f, 0.82f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
+    AddLampLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
 
     HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
     AddWaterBeads("pipe_cold",  ZNVector4(0.10f, 0.50f, 0.90f, 1.0f), ZNVector3(0.05f, 0.75f, 2.4f));
@@ -96,12 +143,78 @@ void HouseScene::Initialize()
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
     LoadWorldFile();
     if (simulation)
-        simulation->Play();   // nothing happens until a tap is opened
+        simulation->Play();   // nothing happens until something is clicked
 }
 
 void HouseScene::AddRules(ZNSim::Simulation& sim)
 {
     sim.AddRule(std::make_unique<ZNSim::PlumbingRule>());
+    sim.AddRule(std::make_unique<ZNSim::CircuitRule>());
+    fixtures = FixturesOf(sim.GetWorld());
+    FindFamilies(sim.GetWorld());
+}
+
+void HouseScene::FindFamilies(const ZNSim::World& world)
+{
+    using Type = ZNSim::CircuitPart::Type;
+    const std::vector<ZNSim::CircuitPart>& parts = world.GetCircuit();
+    const auto familyOf = FamiliesOf(world);
+    std::unordered_map<std::string, int> loads;
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].type == Type::Load)
+            loads[parts[i].name] = static_cast<int>(i);
+
+    std::map<std::string, Family> found;
+    for (size_t n = 0; n < parts.size(); ++n)
+    {
+        const ZNSim::CircuitPart& part = parts[n];
+        const int i = static_cast<int>(n);
+        const auto name = familyOf.find(part.name);
+        if (name == familyOf.end())
+            continue;
+        Family& own = found[name->second];
+        own.name = name->second;
+        if (part.type == Type::Source)
+            own.sources.push_back(i);
+        else if (part.type == Type::Load && part.name.starts_with("outlet_"))
+            own.plugged.push_back(i);
+        else if (part.type == Type::Switch && loads.count(part.control))
+            own.switches.push_back({ i, loads[part.control] });
+        else if (part.type == Type::Breaker)
+        {
+            own.breakers.push_back(i);
+            if (part.name.starts_with("breaker_"))
+                own.ordinary.push_back(i);
+        }
+    }
+    families.clear();
+    for (auto& [name, family] : found)
+        families.push_back(std::move(family));
+}
+
+void HouseScene::Update(float deltaTime)
+{
+    if (wantsDaylight)
+    {
+        ApplyDaylight();
+        ApplySkybox();
+    }
+    wantsDaylight = false;
+    WorldScene::Update(deltaTime);
+}
+
+// By day it shows where everything is, by night which lamps are on.
+void HouseScene::ApplyDaylight()
+{
+    ZNDirectionalLight* light = GetDirectionalLight();
+    light->SetIntensity(night ? 0.12f : 2.2f);
+    light->SetColor(night ? ZNVector3(0.55f, 0.70f, 1.0f) : ZNVector3(1.0f, 0.97f, 0.92f));
+    light->SetAmbientIntensity(night ? 0.12f : 1.0f);
+    SetSeeThroughLight(night ? 0.15f : 1.0f);
+    if (night)
+        SetSkyboxTexture(GetResourcePath() / L"Textures" / L"night_free_Bg.jpg", 2048);   // sizes that other scenes use, to share them
+    else
+        SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
 }
 
 // By family, and from the top down.
@@ -158,49 +271,86 @@ std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& worl
     return fixtures;
 }
 
-// The fixture closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
+// The thing closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
 bool HouseScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, const ZNVector3& way)
 {
     const float reach = house == Showing::Solid ? 4.0f : 100.0f;
-    const Fixture* hit = nullptr;
-    bool  intoBasin = false;
+    std::function<void()> act;   // what a click on the best one so far does
     float best = 0.0f;
-    const std::vector<Fixture> fixtures = FixturesOf(world);
-    const auto offer = [&](const Fixture& fixture, const ZNVector3& place, float wide, bool basin) {
+    const auto offer = [&](const ZNVector3& place, float wide, std::function<void()> does) {
         const ZNVector3 to = place - eye;
         const float along = to.x * way.x + to.y * way.y + to.z * way.z;
         const float beside = (to - way * along).Length();
         const float score = along + 10.0f * beside;
-        if (along > 0.0f && along < reach && beside < wide + 0.01f * along && (!hit || score < best))
+        if (along > 0.0f && along < reach && beside < wide + 0.01f * along && (!act || score < best))
         {
-            hit = &fixture;
-            intoBasin = basin;
+            act = std::move(does);
             best = score;
         }
     };
+    const auto toggle = [this, &world](const std::string& control) { return [this, &world, control] { SetControl(control, !world.IsControlOn(control)); }; };
+
+    const std::vector<ZNSim::PipePart>& pipes = world.GetPlumbing();
     for (const Fixture& fixture : fixtures)
     {
-        offer(fixture, fixture.position, 0.12f, false);
-        if (fixture.basin >= 0)
+        if (fixture.cistern >= 0)
+            offer(fixture.position, 0.12f, [this, control = pipes[fixture.cistern].control] { SetControl(control, true); });
+        else if (fixture.cold >= 0 && fixture.hot >= 0)
+            offer(fixture.position, 0.12f, [this, &world, cold = pipes[fixture.cold].control, hot = pipes[fixture.hot].control] {
+                const bool coldOn = world.IsControlOn(cold), hotOn = world.IsControlOn(hot);
+                SetControl(cold, !hotOn);
+                SetControl(hot, coldOn);
+            });
+        if (fixture.basin < 0)
+            continue;
+        const ZNSim::PipePart& basin = pipes[fixture.basin];
+        const ZNVector3 middle = basin.position + ZNVector3(0.0f, 0.5f * basin.rings.back().height, 0.0f);
+        const float wide = 0.8f * basin.rings.back().RadiusAt(0.0f);
+        if (fixture.cistern >= 0)
+            offer(middle, wide, [this, control = pipes[fixture.cistern].control] { SetControl(control, true); });
+        else
+            offer(middle, wide, toggle(basin.control));
+    }
+
+    // Everything on a switch: its control has the name of what it switches.
+    std::unordered_set<std::string> switches, controls;
+    for (const ZNSim::CircuitPart& part : world.GetCircuit())
+        if (part.type == ZNSim::CircuitPart::Type::Switch)
         {
-            const ZNSim::PipePart& basin = world.GetPlumbing()[fixture.basin];
-            offer(fixture, basin.position + ZNVector3(0.0f, 0.5f * basin.rings.back().height, 0.0f), 0.8f * basin.rings.back().RadiusAt(0.0f), true);
+            switches.insert(part.name);
+            controls.insert(part.control);
         }
-    }
-    if (!hit)
-        return false;
-    const auto control = [&](int part) { return world.GetPlumbing()[part].control; };
-    if (hit->cistern >= 0)
-        SetControl(control(hit->cistern), true);
-    else if (intoBasin)
-        SetControl(control(hit->basin), !world.IsControlOn(control(hit->basin)));
-    else if (hit->cold >= 0 && hit->hot >= 0)
+    for (const ZNSim::Object& object : world.GetObjects())
     {
-        const bool cold = world.IsControlOn(control(hit->cold)), hot = world.IsControlOn(control(hit->hot));
-        SetControl(control(hit->cold), !hot);
-        SetControl(control(hit->hot), cold);
+        if (object.look == "panel")
+            offer(MiddleOf(object), 0.3f, [this, &world, family = object.name.substr(object.name.rfind('_') + 1)] { ClickPanel(world, family); });
+        else if (controls.count(object.name))
+            offer(MiddleOf(object), object.look == "outlet" ? 0.07f : object.look == "lamp" ? 0.22f : 0.35f, toggle(object.name));
+        else if (switches.count(object.name))
+            for (const ZNSim::CircuitPart& part : world.GetCircuit())
+                if (part.name == object.name)
+                    offer(MiddleOf(object), 0.07f, toggle(part.control));
     }
-    return true;
+    if (act)
+        act();
+    return act != nullptr;
+}
+
+// Puts back what let go. When nothing did, the main breaker goes off.
+void HouseScene::ClickPanel(const ZNSim::World& world, const std::string& family)
+{
+    const std::string main = "main_breaker_" + family + "_off";
+    bool any = false;
+    for (const Family& own : families)
+        if (own.name == family)
+            for (const int i : own.breakers)
+                if (const std::string control = world.GetCircuit()[i].control; world.IsControlOn(control))
+                {
+                    SetControl(control, false);
+                    any = true;
+                }
+    if (!any)
+        SetControl(main, true);
 }
 
 void HouseScene::ShowHouse(Showing showing)
@@ -221,6 +371,11 @@ void HouseScene::OnKeyboardEvent(const KeyboardEvent& event)
 {
     if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_X)
         ShowHouse(house == Showing::Solid ? Showing::SeeThrough : Showing::Solid);
+    else if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_L)
+    {
+        night = !night;
+        wantsDaylight = true;
+    }
     else
         WorldScene::OnKeyboardEvent(event);
 }
@@ -251,7 +406,7 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
             ImGui::PopID();
         unfolded = open = false;
     };
-    for (const Fixture& fixture : FixturesOf(world))
+    for (const Fixture& fixture : fixtures)
     {
         if (fixture.main != family)
         {
@@ -320,10 +475,137 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
     return changed;
 }
 
+// What every family uses, its breakers, and everything that can be switched on.
+bool HouseScene::RenderPower(ZNSim::Simulation& sim)
+{
+    using Type = ZNSim::CircuitPart::Type;
+    ZNSim::World& world = sim.GetWorld();
+    std::vector<ZNSim::CircuitPart>& parts = world.GetCircuit();
+    const std::vector<ZNSim::CircuitFlow>& flows = world.GetFlows();
+    bool changed = false;
+    // One slider for the same value of several parts.
+    const auto slider = [&](const char* label, float ZNSim::CircuitPart::* value, float low, float high, const char* format, const std::vector<int>& own) {
+        if (own.empty())
+            return;
+        float now = parts[own.front()].*value;
+        if (!ImGui::SliderFloat(label, &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
+            return;
+        for (const int i : own)
+        {
+            parts[i].*value = now;
+            sim.GetInitial().circuit[i] = parts[i];
+        }
+        changed = true;
+    };
+
+    for (const Family& family : families)
+    {
+        float watts = 0.0f;
+        for (const int i : family.sources)
+            watts += std::fabs(parts[i].volts * flows[i].amps);
+        ImGui::PushID(family.name.c_str());
+        ImGui::Text("power_%s   %.0f W", family.name.c_str(), watts);
+        slider("Volts", &ZNSim::CircuitPart::volts, 60.0f, 150.0f, "%.0f V", family.sources);
+        slider("In outlets", &ZNSim::CircuitPart::watts, 50.0f, 3000.0f, "%.0f W each", family.plugged);
+        slider("Breakers", &ZNSim::CircuitPart::amps, 10.0f, 60.0f, "%.0f A", family.ordinary);
+        bool trips = !family.breakers.empty() && parts[family.breakers.front()].trips;
+        if (ImGui::Checkbox("Breakers let go", &trips))
+        {
+            for (const int i : family.breakers)
+            {
+                parts[i].trips = trips;
+                sim.GetInitial().circuit[i] = parts[i];
+            }
+            changed = true;
+        }
+        if (ImGui::TreeNode("Breakers##list"))
+        {
+            if (ImGui::BeginTable("breakers", 5, ImGuiTableFlags_SizingFixedFit))
+            {
+                std::set<std::string> seen;
+                for (const int i : family.breakers)
+                {
+                    const ZNSim::CircuitPart& part = parts[i];
+                    const bool second = !seen.insert(part.control).second;   // of a pair, for 240 V: they go together
+                    if (second && !part.name.starts_with("main_"))
+                        continue;
+                    ImGui::PushID(part.name.c_str());
+                    ImGui::TableNextColumn();
+                    bool on = !world.IsControlOn(part.control);
+                    if (ImGui::Checkbox("##on", &on))
+                        SetControl(part.control, !on);
+                    ImGui::TableNextColumn();
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(part.name.c_str());
+                    ImGui::TableNextColumn();
+                    RenderWireColor(std::fabs(flows[i].amps) / part.amps);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.1f A of %.0f", std::fabs(flows[i].amps), part.amps);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("heat %.0f %%", 100.0f * flows[i].heat);
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Devices"))
+        {
+            if (ImGui::BeginTable("devices", 3, ImGuiTableFlags_SizingFixedFit))
+            {
+                for (const auto& [i, load] : family.switches)
+                {
+                    ImGui::PushID(i);
+                    ImGui::TableNextColumn();
+                    bool on = world.IsControlOn(parts[i].control);
+                    if (ImGui::Checkbox("##on", &on))
+                        SetControl(parts[i].control, on);
+                    ImGui::TableNextColumn();
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(parts[i].control.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.0f V   %.0f W", std::fabs(flows[load].volts), std::fabs(flows[load].volts * flows[load].amps));
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+
+    if (ImGui::Button("All lights on"))
+        for (const ZNSim::Object& object : world.GetObjects())
+            if (object.look == "lamp")
+                SetControl(object.name, true);
+    ImGui::SameLine();
+    if (ImGui::Button("Everything off"))
+        for (const ZNSim::CircuitPart& part : parts)
+            if (part.type == Type::Switch)
+                SetControl(part.control, false);
+    ImGui::SameLine();
+    bool dark = night;
+    if (ImGui::Checkbox("Night (L)", &dark))
+    {
+        night = dark;
+        wantsDaylight = true;
+    }
+    return changed;
+}
+
 bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
-    ImGui::TextUnformatted("Click a tap, a basin (plug) or a toilet:");
-    const bool changed = RenderWater(sim);
+    bool changed = false;
+    if (ImGui::CollapsingHeader("Water", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::TextUnformatted("Click a tap, a basin (plug) or a toilet:");
+        changed |= RenderWater(sim);
+    }
+    if (ImGui::CollapsingHeader("Electricity", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::TextUnformatted("Click a lamp, switch, outlet or breaker panel:");
+        changed |= RenderPower(sim);
+    }
 
     // What is shown, not a condition: the same for both worlds.
     ImGui::Separator();
