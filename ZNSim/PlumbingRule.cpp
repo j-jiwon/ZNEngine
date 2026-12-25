@@ -22,6 +22,12 @@ namespace
 	constexpr float  kFloat = 0.05f;        // the last part of a cistern, over which its valve closes
 	constexpr float  kDrainSpeed = 0.7f;    // m/s, usual for a drain with a slope of 1 or 2 %. It is never full
 
+	constexpr float  kHole = 0.6f;          // a jet out of a hole is narrower than the hole
+	constexpr float  kSiphonStart = 0.03f;  // m above the trap, from where on a toilet empties itself
+	constexpr float  kSiphonEnd = 0.02f;    // m of water left when air gets in and stops that
+	constexpr float  kSiphon = 2.4f;        // l/s
+	constexpr float  kBowlShare = 0.35f;    // of what fills a cistern, runs into the bowl until that is done
+
 	struct Loss
 	{
 		double pressure;   // Pa, used up on the way
@@ -58,6 +64,24 @@ namespace
 		return { pressure, (std::max)(2.0 * pressure / (std::max)(flow, 1e-12), 0.001 * kRatedAt / full) };
 	}
 
+	// l/s through a round hole with this much water above it (Torricelli).
+	float ThroughHole(float radius, float above, float gravity)
+	{
+		return above > 0.0f && gravity > 0.0f ? 1000.0f * kHole * static_cast<float>(kPi) * radius * radius * std::sqrt(2.0f * gravity * above) : 0.0f;
+	}
+
+	float DepthOf(const PipePart& basin, const std::vector<float>& liters, const std::vector<float>& areas, float held)
+	{
+		size_t ring = 0;
+		while (ring + 1 < liters.size() && liters[ring] < held)
+			++ring;
+		const float below = ring ? basin.rings[ring - 1].height : 0.0f, height = basin.rings[ring].height - below;
+		const float bottom = ring ? areas[ring - 1] : areas[0], more = areas[ring] - bottom;
+		const float rest = (held - (ring ? liters[ring - 1] : 0.0f)) * 0.001f;   // m3 = bottom x + more x^2 / (2 height)
+		const float root = std::sqrt((std::max)(bottom * bottom + 2.0f * more * rest / height, 0.0f));
+		return below + (std::min)(2.0f * rest / (bottom + root), height);
+	}
+
 	bool IsTap(const PipePart& part)
 	{
 		return part.type == PipePart::Type::Tap || part.type == PipePart::Type::Cistern;
@@ -83,6 +107,41 @@ void PlumbingRule::Begin(World& world)
 	}
 
 	const size_t count = points.size();
+	bowls.assign(parts.size(), {});
+	basinAt.assign(count, -1);
+	caught.assign(parts.size(), 0.0f);
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		if (parts[i].type != PipePart::Type::Basin)
+			continue;
+		basinAt[ends[i].from] = static_cast<int>(i);
+		Bowl& bowl = bowls[i];
+		for (const PipePart::Ring& ring : parts[i].rings)
+		{
+			float area = 0.0f;
+			const size_t n = ring.radii.size();
+			if (n < 3)
+				area = static_cast<float>(kPi) * ring.radii[0] * ring.radii[0];
+			else
+				for (size_t k = 0; k < n; ++k)
+					area += 0.5f * ring.radii[k] * ring.radii[(k + 1) % n] * static_cast<float>(std::sin(2.0 * kPi / n));
+			const float below = bowl.areas.empty() ? 0.0f : parts[i].rings[bowl.areas.size() - 1].height;
+			const float before = bowl.areas.empty() ? area : bowl.areas.back();
+			bowl.liters.push_back((bowl.liters.empty() ? 0.0f : bowl.liters.back()) + 500.0f * (area + before) * (ring.height - below));
+			bowl.areas.push_back(area);
+		}
+		// A toilet starts with water in it.
+		if (parts[i].trap > 0.0f)
+		{
+			PipeFlow& flow = world.GetPipeFlows()[i];
+			while (flow.depth < parts[i].trap - 1e-4f && flow.held < bowl.liters.back())
+			{
+				flow.held += 0.001f;
+				flow.depth = DepthOf(parts[i], bowl.liters, bowl.areas, flow.held);
+			}
+		}
+	}
+
 	heights.assign(count, 0.0);
 	supplied.assign(count, 0);
 	ways.assign(count, {});
@@ -132,6 +191,38 @@ void PlumbingRule::Drain(World& world, size_t point, double flow)
 		world.GetPipeFlows()[ways[point].part].liters += static_cast<float>(flow) * ways[point].sign;
 }
 
+// Water falls into a basin, and some of what is in it leaves.
+void PlumbingRule::Fill(World& world, size_t part, float in, float dt)
+{
+	const PipePart& basin = world.GetPlumbing()[part];
+	PipeFlow& flow = world.GetPipeFlows()[part];
+	const float gravity = -world.GetEnvironment().gravity.y;
+	flow.held += in * dt;
+	float out = 0.0f;
+	if (basin.trap > 0.0f)
+	{
+		flow.sucking = gravity > 0.0f && (flow.sucking ? flow.depth > kSiphonEnd : flow.depth > basin.trap + kSiphonStart);
+		if (flow.sucking)
+			out = kSiphon;
+		else if (flow.depth > basin.trap && gravity > 0.0f)
+			out = 0.5f * kSiphon * std::pow((flow.depth - basin.trap) / kSiphonStart, 1.5f);
+	}
+	else
+	{
+		if (world.IsControlOn(basin.control))
+			out = ThroughHole(basin.outlet, flow.depth, gravity);
+		if (basin.overflow > 0.0f)
+			out += ThroughHole(basin.outlet, flow.depth - basin.overflow, gravity);
+	}
+	out = (std::min)(out, flow.held / dt);
+	out = (std::max)(out, (flow.held - bowls[part].liters.back()) / dt);   // the floor stays dry
+	flow.held = (std::max)(flow.held - out * dt, 0.0f);
+	flow.depth = flow.held > 0.0f ? DepthOf(basin, bowls[part].liters, bowls[part].areas, flow.held) : 0.0f;
+	flow.liters = out;
+	if (out > 0.0f)
+		Drain(world, ends[part].to, out);
+}
+
 void PlumbingRule::Step(World& world, float dt)
 {
 	const std::vector<PipePart>& parts = world.GetPlumbing();
@@ -141,26 +232,38 @@ void PlumbingRule::Step(World& world, float dt)
 	for (size_t i = 0; i < parts.size(); ++i)
 		if (parts[i].type == PipePart::Type::Pipe && parts[i].drain)
 			state[i].liters = 0.0f;
+	std::fill(caught.begin(), caught.end(), 0.0f);
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
 		if (!IsTap(parts[i]))
 			continue;
+		const int basin = basinAt[ends[i].to];
 		float used = state[i].liters;
 		if (parts[i].type == PipePart::Type::Cistern)
 		{
-			state[i].level = (std::min)(state[i].level + used * dt / parts[i].liters, 1.0f);
+			const float share = basin >= 0 && parts[basin].trap > 0.0f ? kBowlShare * used : 0.0f;
+			state[i].level = (std::min)(state[i].level + (used - share) * dt / parts[i].liters, 1.0f);
 			used = 0.0f;
+			if (share > 0.0f)
+				caught[basin] += share;
 			if (world.IsControlOn(parts[i].control))
 			{
 				used = (std::min)(kFlush, state[i].level * parts[i].liters / dt);
 				state[i].level -= used * dt / parts[i].liters;
+				if (basin >= 0)
+					caught[basin] += used;
 				if (state[i].level <= 1e-4f)
 					world.SetControl(parts[i].control, false);
 			}
 		}
-		if (used > 0.0f)
+		else if (basin >= 0)
+			caught[basin] += used;
+		if (used > 0.0f && basin < 0)
 			Drain(world, ends[i].to, used);
 	}
+	for (size_t i = 0; i < parts.size(); ++i)
+		if (parts[i].type == PipePart::Type::Basin)
+			Fill(world, i, caught[i], dt);
 
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
@@ -294,7 +397,7 @@ void PlumbingRule::Solve(World& world)
 	{
 		if (parts[i].type == PipePart::Type::Pipe && parts[i].drain)
 			continue;
-		if (parts[i].type == PipePart::Type::Sewer)
+		if (parts[i].type == PipePart::Type::Sewer || parts[i].type == PipePart::Type::Basin)
 			continue;
 		const int point = parts[i].type == PipePart::Type::Main ? ends[i].to : ends[i].from;
 		state[i].bar = static_cast<float>((pressures[point] - weight * heights[point]) / kBar);

@@ -73,6 +73,10 @@ namespace ZNFramework
 		// the pipe. Only while an object of the pipe passes the filter. Set it before Build().
 		void SetBeads(const std::string& look, ZNMaterial* material) { beadLooks[look] = material; }
 
+		// Water out of taps and in basins (ZNSim::PipePart), and the drops of showers. Where the drain
+		// has the name of an object, only while that passes the filter. Set it before Build().
+		void SetFixtureWater(ZNMaterial* water, ZNMaterial* drops) { fixtureWater = water; showerDrops = drops; }
+
 		// The looks, glows and filter of another view, to show a second world the same way.
 		void CopyLooks(const ZNWorldView& other);
 
@@ -120,8 +124,22 @@ namespace ZNFramework
 		{
 			size_t                      pipe;     // index into World::GetPlumbing()
 			std::vector<float>          reached;  // length of the path up to each of its points, m
+			float                       from = 0.0f, to = 0.0f;   // beads are shown between these, m
 			std::vector<ZNObjectHandle> beads;
 			bool                        shown = false;
+		};
+		// What is seen of the water at a washbasin, bathtub, shower or toilet.
+		struct Fixture
+		{
+			int                         basin = -1;     // indices into World::GetPlumbing()
+			std::vector<int>            taps;           // that share a spout
+			int                         cistern = -1;
+			std::unique_ptr<ZNMesh>     surface, jet;
+			ZNObjectHandle              surfaceHandle, jetHandle;
+			std::vector<ZNObjectHandle> drops;
+			float                       ripples = 0.0f, swirl = 0.0f;   // as shown now, they come and go softly
+			double                      time = 0.0;
+			float                       depth = -1.0f;
 		};
 		// The moving top and the sides of a volume with waves.
 		struct Water
@@ -135,6 +153,8 @@ namespace ZNFramework
 		void RemoveLights();
 		void AddBeads(const ZNSim::World& world);
 		void SyncBeads(const ZNSim::Simulation& simulation);
+		void AddFixtures(const ZNSim::World& world);
+		void SyncFixtures(const ZNSim::Simulation& simulation);
 
 		ZNScene&  scene;
 		ZNVector3 offset;
@@ -162,7 +182,10 @@ namespace ZNFramework
 		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill, brightest first
 		std::unordered_map<std::string, ZNMaterial*> beadLooks;
 		std::vector<Stream>  streams;
-		ZNObjectHandle       beadRoot;   // parent of the beads
+		ZNMaterial*          fixtureWater = nullptr;
+		ZNMaterial*          showerDrops = nullptr;
+		std::vector<Fixture> fixtures;
+		ZNObjectHandle       beadRoot;   // parent of the beads and of the water at fixtures
 		std::vector<Water>   waters;
 		std::vector<Vertex>  waterVertices;
 	};

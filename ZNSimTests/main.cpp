@@ -1838,12 +1838,20 @@ namespace
 	bool WaterBalanced(const World& world, bool drains)
 	{
 		std::map<std::string, float> sum;
+		std::vector<std::string> kept;
 		for (size_t i = 0; i < world.GetPlumbing().size(); ++i)
 		{
 			const PipePart& part = world.GetPlumbing()[i];
 			const float liters = world.GetPipeFlows()[i].liters;
 			if (part.type == PipePart::Type::Sewer)
 				continue;
+			if (part.type == PipePart::Type::Basin)   // keeps some of what falls in
+			{
+				if (drains)
+					sum[part.to] += liters;
+				kept.push_back(part.from);
+				continue;
+			}
 			if (part.type != PipePart::Type::Main && !part.drain)
 				sum[part.from] -= liters;
 			if (part.type == PipePart::Type::Pipe && part.drain && drains)
@@ -1856,6 +1864,8 @@ namespace
 		for (const PipePart& part : world.GetPlumbing())
 			if (part.type == PipePart::Type::Sewer)
 				sum.erase(part.from);
+		for (const std::string& point : kept)
+			sum.erase(point);
 		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return Near(point.second, 0.0f, 1e-3f); });
 	}
 
@@ -1981,6 +1991,123 @@ namespace
 		CHECK(desc.plumbing.size() == 9);
 	}
 
+	void TestBasins()
+	{
+		// A round tub of 0.1 m2 with straight walls, a cone-like sink, and a toilet with a trap.
+		const auto world = [](const char* change = "", const char* with = "") {
+			std::string text = R"({"plumbing":[
+				{"name":"street","main":{"bar":3},"to":"in"},
+				{"name":"feed","pipe":{"radius":0.03},"from":"in","to":"split","path":[[0,0,0],[1,0,0]]},
+				{"name":"tap","tap":{"control":"tap","flow":0.5},"from":"split","to":"tub_in","position":[1,0.6,0]},
+				{"name":"tub","basin":{"control":"plug","outlet":0.02,"overflow":0.3,"rings":[{"height":0.4,"radii":[0.178412]}]},"from":"tub_in","to":"out","position":[1,0,0]},
+				{"name":"cistern","cistern":{"control":"flush","fill":0.15,"liters":4.5},"from":"split","to":"bowl_in","position":[1,1,0]},
+				{"name":"bowl","basin":{"trap":0.1,"rings":[{"height":0.01,"radii":[0.05]},{"height":0.2,"radii":[0.15]}]},"from":"bowl_in","to":"out","position":[1,0,1]},
+				{"name":"waste","drain":{"radius":0.05},"from":"out","to":"end","path":[[1,-1,0],[0,-1,0]]},
+				{"name":"canal","sewer":{},"from":"end"}]})";
+			if (*change)
+			{
+				const size_t at = text.find(change);
+				CHECK(at != std::string::npos);
+				if (at != std::string::npos)
+					text.replace(at, std::strlen(change), with);
+			}
+			return text;
+		};
+		WorldDesc desc;
+		std::string error;
+		CHECK(ParseWorld(world(), desc, error));
+		if (desc.plumbing.size() != 8) { std::printf("  %s\n", error.c_str()); return; }
+		const auto start = [&] {
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<PlumbingRule>());
+			return sim;
+		};
+		// Everything that came in either went out or is still there.
+		const auto nothingLost = [](const World& w, float before) {
+			const double in = FlowOf(w, "street").total, out = FlowOf(w, "waste").total;
+			const double there = FlowOf(w, "tub").held + FlowOf(w, "bowl").held + 4.5 * FlowOf(w, "cistern").level;
+			return Near(static_cast<float>(in + before), static_cast<float>(out + there), 0.02f);
+		};
+
+		auto sim = start();
+		World& w = sim->GetWorld();
+		sim->Step();
+		const float before = FlowOf(w, "bowl").held + 4.5f;
+		CHECK(Near(FlowOf(w, "bowl").depth, 0.1f, 1e-3f) && FlowOf(w, "tub").held == 0.0f && FlowOf(w, "waste").liters == 0.0f);
+
+		// With the plug in it fills by a centimetre a litre, up to the overflow, and then as much leaves as comes.
+		w.SetControl("tap", true);
+		sim->Step(20 * 240);
+		const PipeFlow& tub = FlowOf(w, "tub");
+		const float given = static_cast<float>(FlowOf(w, "tap").total);
+		CHECK(given > 8.0f && Near(tub.held, given, 0.01f) && Near(tub.depth, 0.01f * given, 1e-3f) && tub.liters == 0.0f);
+		sim->Step(100 * 240);
+		CHECK(tub.depth > 0.3f && tub.depth < 0.33f && Near(tub.liters, FlowOf(w, "tap").liters, 1e-3f) && nothingLost(w, before));
+
+		// Plug out: v = sqrt(2 g h) makes the time to empty A / (0.6 a) * sqrt(2 h / g).
+		w.SetControl("tap", false);
+		sim->Step(60 * 240);
+		CHECK(Near(tub.depth, 0.3f, 2e-3f));
+		w.SetControl("plug", true);
+		const float expected = 0.1f / (0.6f * 3.14159f * 0.0004f) * std::sqrt(2.0f * 0.3f / 9.81f);
+		int steps = 0;
+		for (; steps < 60 * 240 && tub.held > 0.0f; ++steps)
+			sim->Step();
+		CHECK(Near(steps / 240.0f, expected, 0.03f * expected) && nothingLost(w, before));
+		// An open drain and a running tap: a little stays in.
+		w.SetControl("tap", true);
+		sim->Step(60 * 240);
+		CHECK(tub.depth > 0.01f && tub.depth < 0.05f && Near(tub.liters, FlowOf(w, "tap").liters, 2e-3f));
+
+		// A flush: up, then sucked out all at once, then slowly back to where it was.
+		auto flush = start();
+		World& f = flush->GetWorld();
+		const PipeFlow& bowl = FlowOf(f, "bowl");
+		flush->Step();
+		const float rest = bowl.held;
+		f.SetControl("flush", true);
+		float highest = 0.0f, lowest = 1.0f, fastest = 0.0f;
+		for (int i = 0; i < 10 * 240; ++i)
+		{
+			flush->Step();
+			highest = (std::max)(highest, bowl.depth);
+			lowest = (std::min)(lowest, bowl.depth);
+			fastest = (std::max)(fastest, bowl.liters);
+		}
+		CHECK(highest > 0.125f && highest < 0.17f && lowest < 0.025f && fastest > 2.0f);
+		flush->Step(120 * 240);
+		CHECK(Near(bowl.depth, 0.1f, 5e-3f) && !bowl.sucking && FlowOf(f, "cistern").level == 1.0f && FlowOf(f, "street").liters == 0.0f);
+		CHECK(nothingLost(f, rest + 4.5f));
+
+		// Without weight nothing runs down, and too much of it never goes beyond the rim.
+		auto still = start();
+		still->GetWorld().GetEnvironment().gravity = ZNVector3();
+		still->GetWorld().SetControl("tap", true);
+		still->GetWorld().SetControl("plug", true);
+		still->Step(20 * 240);
+		CHECK(FlowOf(still->GetWorld(), "tub").liters == 0.0f);
+		still->Step(100 * 240);
+		CHECK(Near(FlowOf(still->GetWorld(), "tub").depth, 0.4f, 1e-3f) && FlowOf(still->GetWorld(), "tub").liters > 0.4f);
+
+		PipePart::Ring ring{ 1.0f, { 1.0f, 2.0f, 3.0f, 4.0f } };
+		CHECK(Near(ring.RadiusAt(0.0f), 1.0f, 1e-4f) && Near(ring.RadiusAt(1.5708f), 2.0f, 1e-3f) && Near(ring.RadiusAt(-0.7854f), 2.5f, 1e-3f));
+
+		const char* const mistakes[][2] = {
+			{ R"("outlet":0.02,)", "" }, { R"("overflow":0.3)", R"("overflow":0.4)" }, { R"("control":"plug",)", "" }, { R"("trap":0.1)", R"("trap":0.18)" },
+			{ R"("trap":0.1)", R"("trap":0.1,"outlet":0.02)" }, { R"("height":0.01)", R"("height":0.3)" }, { R"([0.05])", "[]" }, { R"([0.05])", "[0.05,0.05]" },
+			{ R"("rings":[{"height":0.4,"radii":[0.178412]}])", R"("rings":[])" }, { R"("from":"tub_in","to":"out")", R"("from":"tub_in","to":"nowhere")" },
+			{ R"("from":"bowl_in")", R"("from":"tub_in")" }, { R"("flow":0.5)", R"("flow":0.5,"spray":[1,2,0])" }, { R"("to":"split")", R"("to":"tub_in")" },
+			{ R"("from":"out","to":"end")", R"("from":"tub_in","to":"end")" },
+		};
+		for (const auto& mistake : mistakes)
+		{
+			const bool accepted = ParseWorld(world(mistake[0], mistake[1]), desc, error);
+			CHECK(!accepted && !error.empty());
+			if (accepted)
+				std::printf("  accepted: %s\n", mistake[1]);
+		}
+	}
+
 	void TestHousePlumbing(const std::filesystem::path& resources)
 	{
 		using Type = PipePart::Type;
@@ -1992,19 +2119,50 @@ namespace
 		sim.AddRule(std::make_unique<PlumbingRule>());
 		World& world = sim.GetWorld();
 		std::map<std::string, int> uses;
-		int taps = 0, cisterns = 0;
+		int taps = 0, cisterns = 0, basins = 0;
 		for (const PipePart& part : world.GetPlumbing())
 		{
 			taps += part.type == Type::Tap;
 			cisterns += part.type == Type::Cistern;
+			basins += part.type == Type::Basin;
 			for (const std::string& object : part.objects)
 			{
 				++uses[object];
 				CHECK(world.Find(object));
 			}
 		}
-		CHECK(taps == 24 && cisterns == 4 && uses.size() > 300);
+		CHECK(taps == 24 && cisterns == 4 && basins == 14 && uses.size() > 300);
 		CHECK(std::all_of(uses.begin(), uses.end(), [](const auto& use) { return use.second == 1; }));
+
+		// All basins fill up and empty again; the toilets flush and are ready for the next one.
+		const auto basinsAre = [&](const char* what, const auto& right) {
+			for (size_t i = 0; i < world.GetPlumbing().size(); ++i)
+			{
+				const PipePart& part = world.GetPlumbing()[i];
+				const bool good = part.type != Type::Basin || right(part, world.GetPipeFlows()[i]);
+				CHECK(good);
+				if (!good)
+					std::printf("  %s: %s, %.3f m, %.2f l\n", what, part.name.c_str(), world.GetPipeFlows()[i].depth, world.GetPipeFlows()[i].held);
+			}
+		};
+		const auto turn = [&](Type type, bool on) {
+			for (const PipePart& part : desc.plumbing)
+				if (part.type == type && !part.control.empty())
+					world.SetControl(part.control, on);
+		};
+		sim.Step();
+		basinsAre("at first", [](const PipePart& p, const PipeFlow& f) { return p.trap > 0.0f ? Near(f.depth, p.trap, 1e-3f) : f.held == 0.0f; });
+		turn(Type::Tap, true);
+		turn(Type::Cistern, true);
+		sim.Step(12 * 240);
+		basinsAre("filling", [](const PipePart& p, const PipeFlow& f) { return p.trap > 0.0f ? f.depth < 0.9f * p.trap : f.depth > 0.003f && f.depth < p.overflow; });
+		sim.Step(12 * 60 * 240);
+		basinsAre("full", [](const PipePart& p, const PipeFlow& f) { return p.trap > 0.0f ? Near(f.depth, p.trap, 0.01f) : f.depth > p.overflow && f.depth < p.rings.back().height && f.liters > 0.1f; });
+		turn(Type::Tap, false);
+		turn(Type::Basin, true);
+		sim.Step(8 * 60 * 240);
+		basinsAre("empty", [](const PipePart& p, const PipeFlow& f) { return p.trap > 0.0f ? Near(f.depth, p.trap, 0.01f) : f.held == 0.0f; });
+		turn(Type::Basin, false);
 
 		// Every tap alone gives a usable amount, from one main and into one sewer.
 		for (const PipePart& part : desc.plumbing)
@@ -2016,7 +2174,7 @@ namespace
 			const float liters = FlowOf(world, part.name).liters;
 			CHECK(liters > 0.4f * part.flow && liters < part.flow && WaterBalanced(world, true));
 			const float a = FlowOf(world, "main_1").liters, b = FlowOf(world, "main_2").liters;
-			CHECK(Near((std::max)(a, b), liters, 1e-3f) && (std::min)(a, b) == 0.0f);
+			CHECK(Near((std::max)(a, b), liters, 1e-3f) && Near((std::min)(a, b), 0.0f, 1e-3f));
 			world.SetControl(part.control, false);
 		}
 
@@ -2115,6 +2273,7 @@ int main(int argc, char** argv)
 		TestRay();
 		TestElectricRoom(resources);
 		TestPlumbing();
+		TestBasins();
 		TestHousePlumbing(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);

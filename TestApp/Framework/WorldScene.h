@@ -37,6 +37,9 @@ protected:
     // world's own frame. True if it hit something.
     virtual bool OnClickRay(const ZNSim::World& world, const ZNFramework::ZNVector3& eye, const ZNFramework::ZNVector3& way) { return false; }
 
+    // How many times faster than real time it may go.
+    virtual float GetTopSpeed() const { return 2.0f; }
+
     // A switch that rules read, in both worlds.
     void SetControl(const std::string& control, bool on);
     // How the second world is shown: how far from the first, how the camera moves to see both, and
@@ -59,6 +62,8 @@ protected:
     void AddWireLook(const char* look, ZNFramework::ZNVector4 off);
     // The water in pipes with this look: see ZNWorldView::SetBeads.
     void AddWaterBeads(const char* look, ZNFramework::ZNVector4 color, ZNFramework::ZNVector3 shine);
+    // The water at taps, basins, showers and toilets: see ZNWorldView::SetFixtureWater.
+    void AddFixtureWater(ZNFramework::ZNVector4 color);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     enum class Showing { Solid, SeeThrough, Hidden };

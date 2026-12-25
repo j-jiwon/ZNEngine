@@ -562,15 +562,15 @@ namespace
 	{
 		using Type = PipePart::Type;
 		const std::string at = "plumbing[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "from", "to", "main", "pipe", "drain", "tap", "cistern", "sewer", "path", "position", "look", "objects" });
+		CheckKeys(j, at, { "name", "from", "to", "main", "pipe", "drain", "tap", "cistern", "basin", "sewer", "path", "position", "look", "objects" });
 		PipePart part;
 		part.name = ReadName(j, at);
 		const std::string where = "'" + part.name + "'";
-		if (j.contains("main") + j.contains("pipe") + j.contains("drain") + j.contains("tap") + j.contains("cistern") + j.contains("sewer") != 1)
-			Fail(where + ": expected exactly one of 'main', 'pipe', 'drain', 'tap', 'cistern' or 'sewer'");
+		if (j.contains("main") + j.contains("pipe") + j.contains("drain") + j.contains("tap") + j.contains("cistern") + j.contains("basin") + j.contains("sewer") != 1)
+			Fail(where + ": expected exactly one of 'main', 'pipe', 'drain', 'tap', 'cistern', 'basin' or 'sewer'");
 		part.drain = j.contains("drain");
 		part.type = j.contains("main") ? Type::Main : j.contains("tap") ? Type::Tap : j.contains("cistern") ? Type::Cistern
-			: j.contains("sewer") ? Type::Sewer : Type::Pipe;
+			: j.contains("basin") ? Type::Basin : j.contains("sewer") ? Type::Sewer : Type::Pipe;
 
 		// A main only has the point where it comes in, and a sewer the one where it goes out.
 		const auto point = [&](const char* key, bool needed) {
@@ -594,11 +594,11 @@ namespace
 				Fail(where + "." + kind + ": needs a 'control'");
 			return k["control"].get<std::string>();
 		};
-		const bool pipe = part.type == Type::Pipe, outlet = part.type == Type::Tap || part.type == Type::Cistern;
+		const bool pipe = part.type == Type::Pipe, outlet = part.type == Type::Tap || part.type == Type::Cistern || part.type == Type::Basin;
 		if (j.contains("path") != pipe || (!pipe && (j.contains("look") || j.contains("objects"))))
 			Fail(where + ": a pipe or drain needs a 'path', and only those have 'path', 'look' and 'objects'");
 		if (j.contains("position") != outlet)
-			Fail(where + ": a tap or cistern needs a 'position', and only those have one");
+			Fail(where + ": a tap, cistern or basin needs a 'position', and only those have one");
 		if (outlet)
 			part.position = ReadVector(j["position"], where + ".position");
 
@@ -612,7 +612,12 @@ namespace
 			CheckKeys(j["sewer"], where + ".sewer", {});
 			break;
 		case Type::Tap:
-			CheckKeys(j["tap"], where + ".tap", { "control", "flow" });
+			CheckKeys(j["tap"], where + ".tap", { "control", "flow", "spray" });
+			part.sprays = j["tap"].contains("spray");
+			if (part.sprays)
+				part.landing = ReadVector(j["tap"]["spray"], where + ".tap.spray");
+			if (part.sprays && !(part.landing.y < part.position.y))
+				Fail(where + ".tap.spray: has to land below the shower");
 			part.control = control("tap");
 			part.flow = positive("tap", "flow");
 			break;
@@ -622,6 +627,46 @@ namespace
 			part.flow = positive("cistern", "fill");
 			part.liters = positive("cistern", "liters");
 			break;
+		case Type::Basin:
+		{
+			CheckKeys(j["basin"], where + ".basin", { "control", "outlet", "overflow", "trap", "rings" });
+			if (!j["basin"].contains("rings") || !j["basin"]["rings"].is_array() || j["basin"]["rings"].empty())
+				Fail(where + ".basin: needs a list of 'rings'");
+			for (const json& r : j["basin"]["rings"])
+			{
+				CheckKeys(r, where + ".basin.rings", { "height", "radii" });
+				if (!r.contains("height") || !r.contains("radii") || !r["radii"].is_array() || r["radii"].empty())
+					Fail(where + ".basin.rings: each needs a 'height' and a list of 'radii'");
+				PipePart::Ring ring;
+				ring.height = ReadPositive(r["height"], where + ".basin.rings.height");
+				if (!part.rings.empty() && ring.height <= part.rings.back().height)
+					Fail(where + ".basin.rings: have to go from the bottom up");
+				for (const json& radius : r["radii"])
+					ring.radii.push_back(ReadPositive(radius, where + ".basin.rings.radii"));
+				if (ring.radii.size() == 2)
+					Fail(where + ".basin.rings.radii: one for a circle, or at least three");
+				part.rings.push_back(std::move(ring));
+			}
+			if (j["basin"].contains("trap") == j["basin"].contains("outlet"))
+				Fail(where + ".basin: needs either an 'outlet' or, for a toilet, a 'trap'");
+			const float rim = part.rings.back().height;
+			if (j["basin"].contains("trap"))
+			{
+				part.trap = positive("basin", "trap");
+				if (j["basin"].contains("overflow") || j["basin"].contains("control"))
+					Fail(where + ".basin: with a 'trap' there is no plug and no 'overflow'");
+				if (part.trap + 0.03f >= rim)
+					Fail(where + ".basin.trap: has to be more than 3 cm below the rim");
+				break;
+			}
+			part.outlet = positive("basin", "outlet");
+			part.control = control("basin");
+			if (j["basin"].contains("overflow"))
+				part.overflow = positive("basin", "overflow");
+			if (part.overflow >= rim)
+				Fail(where + ".basin.overflow: has to be below the rim");
+			break;
+		}
 		case Type::Pipe:
 		{
 			const char* kind = part.drain ? "drain" : "pipe";
@@ -654,6 +699,7 @@ namespace
 	{
 		using Type = PipePart::Type;
 		std::unordered_set<std::string> names, pressed, drained;   // the points that a main and a sewer reach
+		std::unordered_set<std::string> basins;
 		std::unordered_map<std::string, int> ends;
 		std::unordered_map<std::string, ZNVector3> places;
 		for (const PipePart& part : plumbing)
@@ -666,6 +712,8 @@ namespace
 				Fail("plumbing: '" + part.name + "' is not the only main at '" + part.to + "'");
 			if (part.type == Type::Sewer)
 				drained.insert(part.from);
+			if (part.type == Type::Basin && !basins.insert(part.from).second)
+				Fail("plumbing: '" + part.name + "' is not the only basin at '" + part.from + "'");
 			if (part.type == Type::Pipe)
 				for (const bool last : { false, true })
 				{
@@ -688,15 +736,24 @@ namespace
 		}
 		for (const PipePart& part : plumbing)
 		{
+			if (part.type == Type::Basin && !drained.count(part.to))
+				Fail("plumbing: from '" + part.name + "' no water gets away: no sewer behind '" + part.to + "'");
+			if (part.drain && (basins.count(part.from) || basins.count(part.to)))
+				Fail("plumbing: '" + part.name + "' goes around a basin");
+		}
+		for (const PipePart& part : plumbing)
+		{
 			const bool outlet = part.type == Type::Tap || part.type == Type::Cistern;
-			if (part.type == Type::Pipe || outlet)
+			if (part.type == Type::Pipe || part.type == Type::Basin || outlet)
 				for (const std::string& point : { part.from, part.to })
 					if (ends[point] < 2)
 						Fail("plumbing: '" + part.name + "' is the only one at '" + point + "'");
 			if ((outlet || (part.type == Type::Pipe && !part.drain)) && !pressed.count(part.from))
 				Fail("plumbing: '" + part.name + "' gets no water: no main leads to '" + part.from + "'");
-			if ((outlet || part.drain) && !drained.count(part.to))
+			if ((outlet || part.drain) && !drained.count(part.to) && !basins.count(part.to))
 				Fail("plumbing: from '" + part.name + "' no water gets away: no sewer behind '" + part.to + "'");
+			if (part.type == Type::Pipe && !part.drain && basins.count(part.to))
+				Fail("plumbing: '" + part.name + "' needs a tap in front of the basin");
 			if (part.type != Type::Sewer && !part.to.empty() && !outlet && pressed.count(part.to) && drained.count(part.to))
 				Fail("plumbing: at '" + part.to + "' a pipe meets a drain without a tap between them");
 		}

@@ -1,9 +1,11 @@
 #include "ZNWorldView.h"
+#include "BasinMesh.h"
 #include "WaterMesh.h"
 #include "../../ZNFramework.h"
 #include "ZNSim/Simulation.h"
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 using namespace ZNFramework;
 
@@ -29,6 +31,18 @@ namespace
 
 	constexpr float kBeadPitch = 0.22f;    // m between beads. At 60 images a second they can go 6 m/s before they seem to go backwards
 	constexpr float kBeadLeast = 0.005f, kBeadMost = 0.018f;   // how much wider than the water in the pipe, m
+	constexpr int   kDrops = 240;          // of a shower
+	constexpr float kDropStart = 2.0f;     // m/s down
+	constexpr float kDropWidth = 0.05f, kDropSpread = 0.17f;   // how far from the middle they start and land, m
+
+	// Always the same for the same number, between 0 and 1.
+	float Scatter(int i, int which)
+	{
+		const float v = std::sin(i * 12.9898f + which * 78.233f) * 43758.5453f;
+		return v - std::floor(v);
+	}
+
+	constexpr float kBeadsBelowBasin = 0.09f;   // m
 	constexpr float kBeadFull = 0.3f;      // l/s, from where on they are the largest
 
 	// 1 while on, then down to 0.
@@ -87,6 +101,8 @@ void ZNWorldView::CopyLooks(const ZNWorldView& other)
 	glows = other.glows;
 	filter = other.filter;
 	beadLooks = other.beadLooks;
+	fixtureWater = other.fixtureWater;
+	showerDrops = other.showerDrops;
 }
 
 void ZNWorldView::RemoveLights()
@@ -227,6 +243,7 @@ void ZNWorldView::Clear()
 	scene.Destroy(beadRoot);   // and all beads with it
 	beadRoot = {};
 	streams.clear();
+	fixtures.clear();
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
 	RemoveLights();
@@ -263,7 +280,10 @@ void ZNWorldView::Build(const ZNSim::World& world)
 			scene.AddPointLight(lights.back().get());
 		}
 	}
+	if (!beadLooks.empty() || fixtureWater)
+		beadRoot = scene.AddModelRoot("Water", Transform())->GetHandle();
 	AddBeads(world);
+	AddFixtures(world);
 	for (const ZNSim::Volume& volume : world.GetVolumes())
 	{
 		ZNGameObject* shown = Show(volume.name, volume.look, volume.shape, volume.pose);
@@ -309,6 +329,155 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 
 	SyncLeds(simulation);
 	SyncBeads(simulation);
+	SyncFixtures(simulation);
+}
+
+void ZNWorldView::AddFixtures(const ZNSim::World& world)
+{
+	if (!fixtureWater)
+		return;
+	using Type = ZNSim::PipePart::Type;
+	const std::vector<ZNSim::PipePart>& parts = world.GetPlumbing();
+	const auto passes = [&](const std::string& name) {
+		const ZNSim::Object* object = world.Find(name);
+		return !object || !filter || filter(*object);
+	};
+	std::map<std::string, Fixture> found;   // by the point the water falls to
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		if (parts[i].type == Type::Tap)
+			found[parts[i].to].taps.push_back(static_cast<int>(i));
+		else if (parts[i].type == Type::Cistern)
+			found[parts[i].to].cistern = static_cast<int>(i);
+		else if (parts[i].type == Type::Basin)
+			found[parts[i].from].basin = static_cast<int>(i);
+	}
+
+	const auto show = [&](const std::string& name, ZNMesh* mesh, ZNMaterial* material, bool forward) {
+		ZNGameObject* shown = new ZNGameObject();
+		shown->SetName(name);
+		shown->SetMesh(mesh);
+		shown->SetMaterial(material);
+		shown->SetCastShadow(false);
+		shown->SetVisible(false);
+		scene.Resolve(beadRoot)->AddChild(shown);
+		return forward ? scene.AddForwardGameObject(shown) : scene.AddGameObject(shown);
+	};
+	const auto create = [&](const std::vector<uint32>& indices) {
+		std::unique_ptr<ZNMesh> mesh(Platform::CreateMesh());
+		mesh->Init(waterVertices, indices);
+		mesh->SetMaterial(fixtureWater);
+		return mesh;
+	};
+	for (auto& [point, fixture] : found)
+	{
+		if (!passes(fixture.basin >= 0 ? parts[fixture.basin].to : point))
+			continue;
+		if (fixture.basin >= 0)
+		{
+			const ZNSim::PipePart& basin = parts[fixture.basin];
+			BuildBasinVertices(basin, 0.0f, {}, waterVertices);
+			fixture.surface = create(BuildBasinIndices());
+			fixture.surfaceHandle = show(basin.to + " water", fixture.surface.get(), fixtureWater, true);
+			scene.Resolve(fixture.surfaceHandle)->GetTransform().position = basin.position + offset;
+		}
+		if (!fixture.taps.empty() && !parts[fixture.taps[0]].sprays)
+		{
+			BuildJetVertices(0.1f, 0.1f, 0.0f, waterVertices);
+			fixture.jet = create(BuildJetIndices());
+			fixture.jetHandle = show(point + " jet", fixture.jet.get(), fixtureWater, true);
+			scene.Resolve(fixture.jetHandle)->GetTransform().position = parts[fixture.taps[0]].position + offset;
+		}
+		else if (!fixture.taps.empty() && showerDrops)
+		{
+			ZNSim::Shape sphere;
+			sphere.type = ZNSim::Shape::Type::Sphere;
+			sphere.radius = 0.004f;
+			for (int i = 0; i < kDrops; ++i)
+				fixture.drops.push_back(show(point + " drop", MeshFor(sphere, "drop", showerDrops), showerDrops, false));
+		}
+		fixtures.push_back(std::move(fixture));
+	}
+}
+
+void ZNWorldView::SyncFixtures(const ZNSim::Simulation& simulation)
+{
+	const std::vector<ZNSim::PipePart>& parts = simulation.GetWorld().GetPlumbing();
+	const std::vector<ZNSim::PipeFlow>& flows = simulation.GetWorld().GetPipeFlows();
+	const double now = simulation.GetTime() - (1.0 - simulation.GetBlend()) * ZNSim::Simulation::kStepSeconds;
+	for (Fixture& fixture : fixtures)
+	{
+		float liters = 0.0f;
+		for (const int tap : fixture.taps)
+			liters += flows[tap].liters;
+		const float passed = static_cast<float>(std::clamp(now - fixture.time, 0.0, 0.5));
+		fixture.time = now;
+		// The waves repeat after a while anyway; a small number keeps them smooth.
+		const float time = static_cast<float>(std::fmod(now, 600.0));
+
+		float surface = 0.0f;   // where the falling water ends
+		if (fixture.basin >= 0)
+		{
+			const ZNSim::PipePart& basin = parts[fixture.basin];
+			const ZNSim::PipeFlow& flow = flows[fixture.basin];
+			const bool flushing = fixture.cistern >= 0 && simulation.GetWorld().IsControlOn(parts[fixture.cistern].control);
+			const float ripples = flushing || flow.sucking ? 0.006f : 0.005f * std::sqrt((std::min)(liters / 0.2f, 1.0f));
+			const float swirl = flushing || flow.sucking ? 1.0f : 0.0f;
+			fixture.ripples += (ripples - fixture.ripples) * (std::min)(3.0f * passed, 1.0f);
+			fixture.swirl += (swirl - fixture.swirl) * (std::min)(5.0f * passed, 1.0f);
+			if (fixture.ripples < 5e-5f)
+				fixture.ripples = 0.0f;
+			if (fixture.swirl < 0.01f)
+				fixture.swirl = 0.0f;
+
+			BasinMotion motion{ ZNVector3(), fixture.ripples, fixture.swirl, time };
+			if (!fixture.taps.empty())
+				motion.middle = parts[fixture.taps[0]].position - basin.position;
+			surface = basin.position.y + (std::max)(flow.depth, BasinWallAt(basin, motion.middle.x, motion.middle.z));
+			const bool wet = flow.depth > 0.002f;
+			scene.Resolve(fixture.surfaceHandle)->SetVisible(wet);
+			if (wet && (fixture.ripples > 0.0f || fixture.swirl > 0.0f || flow.depth != fixture.depth))
+			{
+				BuildBasinVertices(basin, flow.depth, motion, waterVertices);
+				fixture.surface->UpdateVertices(waterVertices);
+				// The one just built may still have had the last of the ripples in it.
+				fixture.depth = fixture.ripples > 0.0f || fixture.swirl > 0.0f ? -1.0f : flow.depth;
+			}
+			else if (wet && fixture.depth < 0.0f)
+				fixture.depth = flow.depth;
+		}
+		if (fixture.jet)
+		{
+			const ZNSim::PipePart& tap = parts[fixture.taps[0]];
+			const float length = fixture.basin >= 0 ? tap.position.y - surface : 0.3f;
+			const bool shown = liters > 0.0f && length > 0.005f;
+			scene.Resolve(fixture.jetHandle)->SetVisible(shown);
+			if (shown)
+			{
+				BuildJetVertices(liters, length, time, waterVertices);
+				fixture.jet->UpdateVertices(waterVertices);
+			}
+		}
+		if (!fixture.drops.empty())
+		{
+			const ZNSim::PipePart& tap = parts[fixture.taps[0]];
+			const ZNVector3 way = tap.landing - tap.position;
+			const float gravity = 9.81f, fall = (std::sqrt(kDropStart * kDropStart - 2.0f * gravity * way.y) - kDropStart) / gravity;
+			const int count = static_cast<int>(kDrops * (std::min)(liters / 0.2f, 1.0f));
+			for (int i = 0; i < kDrops; ++i)
+			{
+				ZNGameObject* drop = scene.Resolve(fixture.drops[i]);
+				drop->SetVisible(i < count);
+				if (i >= count)
+					continue;
+				const float at = time / fall + Scatter(i, 0), part = at - std::floor(at), flown = part * fall;
+				const float turn = 6.2832f * Scatter(i, 1), wide = std::sqrt(Scatter(i, 2)) * (kDropWidth + (kDropSpread - kDropWidth) * part);
+				drop->GetTransform().position = tap.position + offset
+					+ ZNVector3(way.x * part + wide * std::cos(turn), -kDropStart * flown - 0.5f * gravity * flown * flown, way.z * part + wide * std::sin(turn));
+				drop->GetTransform().scale = ZNVector3(0.0035f, 0.016f, 0.0035f);
+			}
+		}
+	}
 }
 
 void ZNWorldView::AddBeads(const ZNSim::World& world)
@@ -320,7 +489,10 @@ void ZNWorldView::AddBeads(const ZNSim::World& world)
 		if (!filter || filter(object))
 			passing.emplace(object.name, &object);
 
-	beadRoot = scene.AddModelRoot("Water", Transform())->GetHandle();
+	std::set<std::string> basins;   // the points below them
+	for (const ZNSim::PipePart& part : world.GetPlumbing())
+		if (part.type == ZNSim::PipePart::Type::Basin)
+			basins.insert(part.to);
 	ZNSim::Shape sphere;
 	sphere.type = ZNSim::Shape::Type::Sphere;
 	sphere.radius = 0.02f;
@@ -334,6 +506,12 @@ void ZNWorldView::AddBeads(const ZNSim::World& world)
 		stream.reached.push_back(0.0f);
 		for (size_t k = 1; k < pipe.path.size(); ++k)
 			stream.reached.push_back(stream.reached.back() + (pipe.path[k] - pipe.path[k - 1]).Length());
+		// Not where the pipe ends in a basin: they would stick out of its bottom.
+		stream.to = stream.reached.back();
+		if (basins.count(pipe.from))
+			stream.from = (std::min)(kBeadsBelowBasin, stream.to);
+		if (basins.count(pipe.to))
+			stream.to = (std::max)(stream.to - kBeadsBelowBasin, stream.from);
 		const int count = static_cast<int>(stream.reached.back() / kBeadPitch) + 1;
 		for (int k = 0; k < count; ++k)
 		{
@@ -371,7 +549,7 @@ void ZNWorldView::SyncBeads(const ZNSim::Simulation& simulation)
 		for (const ZNObjectHandle handle : stream.beads)
 		{
 			ZNGameObject* bead = scene.Resolve(handle);
-			bead->SetVisible(flowing && at < stream.reached.back());
+			bead->SetVisible(flowing && at >= stream.from && at < stream.to);
 			if (bead->IsVisible())
 			{
 				while (part + 1 < stream.reached.size() && stream.reached[part] < at)

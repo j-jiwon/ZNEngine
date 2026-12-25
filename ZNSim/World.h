@@ -156,8 +156,9 @@ namespace ZNSim
 		{
 			Main,      // from the street, with a steady pressure of `bar` at `to`
 			Pipe,      // along `path`. As a drain it carries what taps and cisterns let go to a sewer
-			Tap,       // open while its control is on: water from `from` falls into the drain at `to`
+			Tap,       // open while its control is on: water from `from` falls into the basin or drain at `to`
 			Cistern,   // of a toilet: fills by itself, and empties when its control is turned on
+			Basin,     // holds the water that falls in at `from`, and lets it out to the drain at `to`
 			Sewer,     // where the drain at `from` ends
 		};
 
@@ -171,8 +172,23 @@ namespace ZNSim
 		bool        drain = false;
 		float       flow = 0.0f;      // Tap, Cistern: l/s when fully open, with 3 bar in front of it
 		float       liters = 0.0f;    // Cistern: how much it holds
-		ZNVector3   position;         // Tap, Cistern: where the water comes out
-		std::string control;
+		ZNVector3   position;         // Tap, Cistern: where the water comes out. Basin: its deepest point
+		std::string control;          // Basin: takes the plug out. It is in at first
+		bool        sprays = false;   // Tap: a shower, the middle of which lands on `landing`
+		ZNVector3   landing;
+
+		// A cut through a basin: how far its wall is from the deepest point, all around in equal steps,
+		// from +x towards +z.
+		struct Ring
+		{
+			float              height = 0.0f;   // above the deepest point, m
+			std::vector<float> radii;           // m, one is a circle
+			float RadiusAt(float angle) const;
+		};
+		std::vector<Ring> rings;      // Basin: from the bottom up. The last one is the rim
+		float       outlet = 0.0f;    // Basin: radius of the hole at the bottom, m
+		float       overflow = 0.0f;  // Basin: height of the hole that keeps it from running over, m
+		float       trap = 0.0f;      // Basin of a toilet: water stands this high, and more of it is sucked out
 		std::string look;             // Pipe: of the water in it
 		std::vector<std::string> objects;   // Pipe: the ones it is made of
 	};
@@ -186,6 +202,9 @@ namespace ZNSim
 		double run = 0.0;       // Pipe: how far the water has moved since the start, m
 		double total = 0.0;     // litres since the start
 		float  level = 1.0f;    // Cistern: how full, 1 is full
+		float  held = 0.0f;     // Basin: litres in it. `liters` is what leaves
+		float  depth = 0.0f;    // Basin: of the water, m
+		bool   sucking = false; // Basin with a trap: being emptied
 	};
 
 	struct Environment

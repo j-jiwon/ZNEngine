@@ -198,7 +198,7 @@ def describe(kind, name, properties, material):
             ("CentrifugalFan", "roof_fan", "machine"), ("InlinePump", "pump", "machine"), ("Boiler", "boiler", "machine"),
             ("Faucet", "faucet", "chrome"), ("BallValve", "valve", "chrome"), ("Backflow", "valve", "chrome"),
             ("WaterCloset", "toilet", "ceramic"), ("Lavatory", "washbasin", "ceramic"), ("BathTub", "bathtub", "ceramic"),
-            ("ShowerStall", "shower", "ceramic"), ("Sink-Island", "sink", "steel")]:
+            ("ShowerStall", "shower", "shower"), ("Sink-Island", "sink", "steel")]:
         if text in name:
             return own, look
     if material.startswith("Glass"):
@@ -383,7 +383,168 @@ OUTSIDE = -4.4          # pipes that end beyond this x go to the street
 STREET_BAR = 3.0
 # Litres a second at 3 bar, of the cold and of the hot side.
 TAPS = {"washbasin": 0.10, "sink": 0.15, "shower": 0.15, "bathtub": 0.25}
-CISTERN = {"liters": 6.0, "fill": 0.15}
+CISTERN = {"liters": 4.5, "fill": 0.15}
+# Of basins, m: radius of the hole at the bottom, and how far below the rim the one is that keeps them from running over.
+BASINS = {"washbasin": (0.016, 0.03), "sink": (0.02, 0.04), "bathtub": (0.02, 0.06)}
+TRAP = 0.09             # m of water that stands in a toilet
+RING_STEPS = 32         # corners of a cut through a basin
+
+
+# What is below is in the engine's axes: y is up.
+
+def heights_at(x, z, corners, triangles):
+    """Where a vertical line goes through the triangles."""
+    found = []
+    for a, b, c in triangles:
+        a, b, c = corners[a], corners[b], corners[c]
+        size = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+        if abs(size) < 1e-12:
+            continue
+        u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / size
+        v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / size
+        if u >= 0 and v >= 0 and u + v <= 1:
+            found.append(a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]))
+    return found
+
+
+def distance_to(origin, way, corners, triangles):
+    """How far a level ray goes before it hits something."""
+    nearest = None
+    for a, b, c in triangles:
+        a, b, c = corners[a], corners[b], corners[c]
+        if min(a[1], b[1], c[1]) > origin[1] or max(a[1], b[1], c[1]) < origin[1]:
+            continue
+        ab, ac = sub(b, a), sub(c, a)
+        p = cross(way, ac)
+        size = dot(ab, p)
+        if abs(size) < 1e-12:
+            continue
+        s = sub(origin, a)
+        u = dot(s, p) / size
+        q = cross(s, ab)
+        v = dot(way, q) / size
+        far = dot(ac, q) / size
+        if u >= -1e-6 and v >= -1e-6 and u + v <= 1 + 1e-6 and far > 1e-4 and (nearest is None or far < nearest):
+            nearest = far
+    return nearest
+
+
+def basin_of(corners, triangles, rim=None):
+    """(deepest point, rings) of what can hold water, see PipePart::Ring."""
+    low, high = ([f(c[i] for c in corners) for i in range(3)] for f in (min, max))
+    rim = rim or high[1]
+    cells = []
+    for i in range(24):
+        for k in range(24):
+            x, z = low[0] + (i + 0.5) * (high[0] - low[0]) / 24, low[2] + (k + 0.5) * (high[2] - low[2]) / 24
+            found = heights_at(x, z, corners, triangles)
+            if found and 0.03 < rim - max(found) < (0.45 if rim == high[1] else 0.22):
+                cells.append((max(found), x, z))
+    bottom = min(cells)[0]
+    deepest = [c for c in cells if c[0] < bottom + 0.004]
+    x, z = (sum(c[i] for c in deepest) / len(deepest) for i in (1, 2))
+    bottom = max(heights_at(x, z, corners, triangles))
+    rings = []
+    for part in (0.03, 0.08, 0.16, 0.28, 0.42, 0.56, 0.7, 0.84, 0.96):
+        height = part * (rim - bottom)
+        radii = [distance_to((x, bottom + height, z), (math.cos(t), 0.0, math.sin(t)), corners, triangles)
+                 for t in (2 * math.pi * k / RING_STEPS for k in range(RING_STEPS))]
+        if None in radii:
+            sys.exit("a basin is not closed all around, %.3f m above its deepest point" % height)
+        rings.append({"height": round(height, 4), "radii": [round(r, 3) for r in radii]})
+    return (x, bottom, z), rings
+
+
+def bodies_of(corners, triangles):
+    """The triangles of each part that hangs together."""
+    parent = {}
+    def top(p):
+        while parent.setdefault(p, p) != p:
+            p = parent[p]
+        return p
+    at = [tuple(round(v, 4) for v in c) for c in corners]
+    for a, b, c in triangles:
+        parent[top(at[a])] = top(at[b])
+        parent[top(at[b])] = top(at[c])
+    bodies = collections.defaultdict(list)
+    for triangle in triangles:
+        bodies[top(at[triangle[0]])].append(triangle)
+    return list(bodies.values())
+
+
+def opened_toilet(corners, triangles):
+    """The toilets of the file are solid and have their lid down. Without the lid, and with a bowl. Also the height of its rim."""
+    def spread(body, i):
+        values = [corners[c][i] for t in body for c in t]
+        return min(values), max(values)
+    bodies = bodies_of(corners, triangles)
+    lids = [b for b in bodies if spread(b, 1)[1] - spread(b, 1)[0] < 0.04]
+    if len(bodies) != 2 or len(lids) != 1:
+        sys.exit("a toilet is not made of a body and a lid")
+    x, z = (sum(spread(lids[0], i)) / 2 for i in (0, 2))
+    half_x, half_z = (0.36 * (spread(lids[0], i)[1] - spread(lids[0], i)[0]) for i in (0, 2))
+    solid = next(b for b in bodies if b is not lids[0])
+    rim = spread(lids[0], 1)[0]
+    lid_x, lid_z = spread(lids[0], 0), spread(lids[0], 2)
+
+    # The flat top gives way to a rim around the bowl.
+    at = [tuple(round(v, 4) for v in c) for c in corners]
+    top = [t for t in solid if all(abs(corners[c][1] - rim) < 0.002 for c in t)
+           and lid_x[0] - 0.05 < sum(corners[c][0] for c in t) / 3 < lid_x[1] + 0.05 and lid_z[0] - 0.05 < sum(corners[c][2] for c in t) / 3 < lid_z[1] + 0.05]
+    edges = collections.Counter(tuple(sorted((at[t[k]], at[t[(k + 1) % 3]]))) for t in top for k in range(3))
+    outline = {p for edge, count in edges.items() if count == 1 for p in edge}
+    # The sides below have more corners than the flat top had.
+    reach = [max(abs(p[i]) for p in [(q[0] - x, q[2] - z) for q in outline]) + 0.001 for i in (0, 1)]
+    edges = collections.Counter(tuple(sorted((at[t[k]], at[t[(k + 1) % 3]]))) for t in solid if t not in top for k in range(3))
+    outline |= {p for edge, count in edges.items() if count == 1 and all(abs(q[1] - rim) < 0.002 for q in edge)
+                for p in edge if abs(p[0] - x) < reach[0] and abs(p[2] - z) < reach[1]}
+    outline = sorted(outline, key=lambda p: math.atan2(p[2] - z, p[0] - x))
+    if len(outline) < 8:
+        sys.exit("a toilet has no flat top under its lid")
+    corners = list(corners)
+    flat = set(top)
+    kept = [t for t in solid if t not in flat]
+    def ring(points):
+        first = len(corners)
+        corners.extend(points)
+        return [(math.atan2(p[2] - z, p[0] - x), first + i) for i, p in enumerate(points)]
+    rings = [ring(outline)]
+    for size, depth in ((1.0, 0.0), (0.97, 0.02), (0.9, 0.06), (0.76, 0.11), (0.55, 0.16), (0.3, 0.19), (0.12, 0.2)):
+        turns = [2 * math.pi * k / 40 - math.pi + 0.01 for k in range(40)]
+        rings.append(ring([(x + size * half_x * math.cos(t), rim - depth, z + size * half_z * math.sin(t)) for t in turns]))
+    faces = []
+    for outer, inner in zip(rings, rings[1:]):
+        outer, inner = sorted(outer), sorted(inner)
+        i = k = 0
+        while i < len(outer) or k < len(inner):   # around both at once
+            a, b = outer[i % len(outer)], inner[k % len(inner)]
+            c, d = outer[(i + 1) % len(outer)], inner[(k + 1) % len(inner)]
+            ahead = c[0] + (2 * math.pi if i + 1 >= len(outer) else 0), d[0] + (2 * math.pi if k + 1 >= len(inner) else 0)
+            if k >= len(inner) or (i < len(outer) and ahead[0] < ahead[1]):
+                faces.append((a[1], b[1], c[1]))
+                i += 1
+            else:
+                faces.append((a[1], b[1], d[1]))
+                k += 1
+    last = [i for _, i in sorted(rings[-1])]
+    faces += [(last[0], last[k], last[k + 1]) for k in range(1, len(last) - 1)]
+    for a, b, c in faces:   # all of it is seen from above
+        up = cross(sub(corners[b], corners[a]), sub(corners[c], corners[a]))[1]
+        kept.append((a, b, c) if up >= 0 else (a, c, b))
+    return corners, kept, rim
+
+
+def spout_of(corners, over, shower):
+    """Where water leaves a faucet: its end that is nearest to the middle of the basin."""
+    low, high = ([f(c[i] for c in corners) for i in range(3)] for f in (min, max))
+    base = ((low[0] + high[0]) / 2, (low[2] + high[2]) / 2)
+    way = (over[0] - base[0], over[1] - base[1])
+    way = (math.copysign(1.0, way[0]), 0.0) if abs(way[0]) > abs(way[1]) else (0.0, math.copysign(1.0, way[1]))
+    reach = [c[0] * way[0] + c[2] * way[1] for c in corners]
+    farthest = max(reach) - (0.11 if shower else 0.02)
+    tip = [c for c, r in zip(corners, reach) if r > farthest]
+    x, z = ((min(c[i] for c in tip) + max(c[i] for c in tip)) / 2 for i in (0, 2))
+    return x, (sum(c[1] for c in tip) / len(tip) - 0.02 if shower else min(c[1] for c in tip)), z
 
 
 def read_links(lines):
@@ -433,7 +594,7 @@ def plumbing(parts, links):
         return math.dist(point, [min(max(v, low), high) for v, low, high in zip(point, parts[name]["low"], parts[name]["high"])])
     def fits(a, b):
         water = [{"pipe_heating": "pipe_hot"}.get(parts[n]["look"], parts[n]["look"]) for n in (a, b)]
-        return water[0] == water[1] or parts[b]["look"] == "chrome" or (parts[a]["look"] == "pipe_drain" and parts[b]["look"] == "ceramic")
+        return water[0] == water[1] or parts[b]["look"] == "chrome" or (parts[a]["look"] == "pipe_drain" and parts[b]["look"] in ("ceramic", "shower"))
     for a in parts:
         if "ends" in parts[a] and len(near[a]) < 2:
             free = list(parts[a]["ends"])
@@ -470,16 +631,33 @@ def plumbing(parts, links):
         return min(fixtures, key=lambda n: (kind[n] == "toilet", gap(spot, n)))
 
     # Where pipes end: at taps, fixtures and the street.
-    result, ends = [], {}
+    result, ends, basins = [], {}, {}
+    for fixture in fixtures:
+        if kind[fixture] == "shower":
+            continue
+        toilet = kind[fixture] == "toilet"
+        corners, triangles = parts[fixture]["corners"], parts[fixture]["triangles"]
+        basins[fixture] = deepest, rings = basin_of(corners, triangles, parts[fixture].get("rim"))
+        about = {"trap": TRAP} if toilet else {"control": fixture + "_plug", "outlet": BASINS[kind[fixture]][0],
+                                               "overflow": round((rings[-1]["height"] / 0.96) - BASINS[kind[fixture]][1], 4)}
+        result.append({"name": fixture + "_basin", "basin": dict(about, rings=rings), "from": fixture + "_basin", "to": fixture,
+                       "position": [round(v, 4) for v in deepest]})
     for faucet in faucets:
         fixture = under(faucet)
-        low, high = parts[faucet]["low"], parts[faucet]["high"]
         for pipe in near[faucet]:
             water = parts[pipe]["look"][5:]
             name = fixture + "_" + water
             ends[pipe, faucet] = name
-            result.append({"name": name, "tap": {"control": name, "flow": TAPS[kind[fixture]]}, "from": name + "_tap", "to": fixture,
-                           "position": [round((low[0] + high[0]) / 2, 4), round(high[1], 4), round((low[2] + high[2]) / 2, 4)]})
+            tap = {"control": name, "flow": TAPS[kind[fixture]]}
+            middle = middle_of(fixture)
+            if kind[fixture] == "shower":   # onto the middle of its floor
+                floor = [h for h in heights_at(middle[0], middle[2], parts[fixture]["corners"], parts[fixture]["triangles"]) if h < 0.5 * middle[1]]
+                tap["spray"] = [round(middle[0], 4), round(max(floor), 4), round(middle[2], 4)]
+            else:
+                middle = basins[fixture][0]
+            spout = spout_of(parts[faucet]["corners"], (middle[0], middle[2]), kind[fixture] == "shower")
+            result.append({"name": name, "tap": tap, "from": name + "_tap", "to": fixture + "_basin" if fixture in basins else fixture,
+                           "position": [round(v, 4) for v in spout]})
             ends[pipe, faucet] = name + "_tap"
     for fixture in fixtures:
         for pipe in near[fixture]:
@@ -487,7 +665,7 @@ def plumbing(parts, links):
             ends[pipe, fixture] = fixture if drain else fixture + "_cistern"
             if not drain:
                 x, y, z = middle_of(fixture)
-                result.append({"name": fixture, "cistern": dict(CISTERN, control=fixture), "from": fixture + "_cistern", "to": fixture,
+                result.append({"name": fixture, "cistern": dict(CISTERN, control=fixture), "from": fixture + "_cistern", "to": fixture + "_basin",
                                "position": [round(x, 4), round(parts[fixture]["high"][1], 4), round(z, 4)]})
     street = {}
     for name, part in parts.items():
@@ -643,16 +821,23 @@ def main():
                     flat = [v[0] + first for v in numbers(primitive["indices"], {5121: "B", 5123: "H", 5125: "I"}[component], 1)]
                     triangles += [(flat[k], flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]   # and so do the triangles
 
+                if own == "toilet":
+                    corners, triangles, rim = opened_toilet([tuple(dot(turn[r], c) for r in range(3)) for c in corners], triangles)
+                    corners = [tuple(sum(turn[r][k] * c[r] for r in range(3)) for k in range(3)) for c in corners]   # back again
+
                 counts[own] += 1
                 entry = {"name": "%s_%d" % (own, counts[own])}
                 pipe = as_pipe(corners, triangles) if own.endswith("_pipe") else None
                 if file_name.startswith("Duplex_Plumbing") and look != "pipe_rain":
                     turned = [add(position, tuple(dot(turn[r], c) for r in range(3))) for c in corners]
-                    about = {"look": look, "low": [min(c[i] for c in turned) for i in range(3)], "high": [max(c[i] for c in turned) for i in range(3)]}
+                    about = {"look": look, "low": [min(c[i] for c in turned) for i in range(3)], "high": [max(c[i] for c in turned) for i in range(3)],
+                             "corners": turned, "triangles": triangles}
                     if pipe:
                         about["radius"] = round(pipe[2], 4)
                         about["ends"] = [add(position, tuple(dot(turn[r], add(pipe[0], scaled(pipe[1], half))) for r in range(3)))
                                          for half in (-pipe[3] / 2, pipe[3] / 2)]
+                    if own == "toilet":
+                        about["rim"] = position[1] + rim
                     water[entry["name"]] = about
                     water_names[guid] = entry["name"]
                 rotation = axis_and_degrees(turn)

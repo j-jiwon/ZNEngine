@@ -3,6 +3,14 @@
 
 using namespace ZNSim;
 
+float PipePart::Ring::RadiusAt(float angle) const
+{
+	const float turn = angle / (2.0f * 3.14159265f);
+	const float at = (turn - std::floor(turn)) * radii.size();
+	const size_t first = static_cast<size_t>(at) % radii.size();
+	return radii[first] + (radii[(first + 1) % radii.size()] - radii[first]) * (at - std::floor(at));
+}
+
 World::World(const WorldDesc& desc)
 	: environment(desc.environment), volumes(desc.volumes), surfaces(desc.volumes.size()),
 	  circuit(desc.circuit), flows(desc.circuit.size()),

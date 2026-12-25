@@ -184,6 +184,17 @@ void WorldScene::AddWaterBeads(const char* look, ZNVector4 color, ZNVector3 shin
     view.SetBeads(look, material);
 }
 
+void WorldScene::AddFixtureWater(ZNVector4 color)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color));
+    ZNMaterial* water = materials.back().get();
+    ZNMaterial* drops = CreateShiningMaterial(ZNVector4(color.x, color.y, color.z, 1.0f));
+    MaterialParams params = drops->GetParams();
+    params.emissiveColor = ZNVector4(0.5f * color.x, 0.5f * color.y, 0.7f * color.z, 1.0f);   // else too dark to see
+    drops->SetParams(params);
+    view.SetFixtureWater(water, drops);
+}
+
 void WorldScene::AddBallLook(const char* look)
 {
     MaterialData ball;
@@ -630,7 +641,7 @@ void WorldScene::RenderSimulationPanel()
             ResetAll();
 
         float speed = static_cast<float>(simulation->GetSpeed());
-        if (ImGui::SliderFloat("Speed", &speed, 0.01f, 2.0f, "x%.2f", ImGuiSliderFlags_Logarithmic))
+        if (ImGui::SliderFloat("Speed", &speed, 0.01f, GetTopSpeed(), "x%.2f", ImGuiSliderFlags_Logarithmic))
         {
             simulation->SetSpeed(speed);
             if (second)

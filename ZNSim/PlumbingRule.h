@@ -16,6 +16,7 @@ namespace ZNSim
 	private:
 		void Solve(World& world);
 		void Drain(World& world, size_t point, double flow);
+		void Fill(World& world, size_t part, float in, float dt);
 
 		// What does not change while the world runs, one per part.
 		struct Ends
@@ -30,7 +31,15 @@ namespace ZNSim
 			int   next = -1;     // the point behind it
 			float sign = 1.0f;   // against the pipe's own direction: -1
 		};
+		struct Bowl
+		{
+			std::vector<float> liters;   // up to each ring
+			std::vector<float> areas;    // of each ring, m2
+		};
 		std::vector<Ends>   ends;
+		std::vector<Bowl>   bowls;       // one per part, empty for all but basins
+		std::vector<int>    basinAt;     // the basin that catches what falls at a point, or -1
+		std::vector<float>  caught;      // l/s into each part
 		std::vector<Way>    ways;
 		std::vector<double> heights;     // of the points, m
 		std::vector<char>   supplied;    // points with pressure: not the drains
