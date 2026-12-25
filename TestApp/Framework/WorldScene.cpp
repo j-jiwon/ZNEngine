@@ -1,11 +1,14 @@
 #include "WorldScene.h"
 #include "SceneDebugUI.h"
 #include "UILayout.h"
+#include "ZNSim/ShapeMath.h"
 #include "ZNSim/WorldFile.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include <cstdlib>
 
 using namespace ZNFramework;
 
@@ -69,6 +72,22 @@ void WorldScene::AddLedLook(const char* look, ZNVector4 off, const TouchGlow& gl
 void WorldScene::AddLeds(const char* look, ZNVector4 off, const TouchGlow& glow)
 {
     view.SetGlow(look, glow, CreateLedMaterial(off));
+}
+
+void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), off, 0.0f, 0.5f));
+    ZNTexture* everywhere = Platform::CreateTexture();
+    everywhere->InitSolidColor(255, 255, 255, 255);
+    materials.back()->SetTexture(TextureType::Emissive, everywhere);
+    view.SetLook(look, materials.back().get());
+
+    TouchGlow glow;
+    glow.color = color;
+    glow.spill = spill;
+    glow.spillReach = reach;
+    glow.byPower = true;
+    view.SetGlow(look, glow);
 }
 
 void WorldScene::AddBallLook(const char* look)
@@ -141,7 +160,10 @@ void WorldScene::SetComparing(bool on)
     if (!simulation || on == (second != nullptr))
         return;
     const ZNSim::WorldDesc desc = simulation->GetInitial();
+    const auto controls = simulation->GetWorld().GetControlsOn();
     Start(desc, on ? &desc : nullptr);
+    for (const std::string& control : controls)
+        SetControl(control, true);
     if (ZNCamera* cam = GetCamera())
         cam->SetPosition(cam->GetPosition() + cameraMove * (on ? 1.0f : -1.0f));
     SetShadowArea(shadowMiddle, shadowSize, shadowFar);
@@ -167,7 +189,7 @@ void WorldScene::SetShadowArea(ZNVector3 middle, float size, float farPlane)
     }
 }
 
-void WorldScene::SetControl(const char* control, bool on)
+void WorldScene::SetControl(const std::string& control, bool on)
 {
     for (ZNSim::Simulation* world : { simulation.get(), second.get() })
         if (world)
@@ -179,6 +201,15 @@ void WorldScene::ResetAll()
     simulation->Reset();
     if (second)
         second->Reset();
+}
+
+// After a condition changed: from the beginning, but what was switched on stays on.
+void WorldScene::RestartKeepingControls()
+{
+    const auto controls = simulation->GetWorld().GetControlsOn();
+    ResetAll();
+    for (const std::string& control : controls)
+        SetControl(control, true);
 }
 
 void WorldScene::StepAll()
@@ -235,6 +266,37 @@ void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
     }
 }
 
+void WorldScene::OnMouseEvent(const MouseEvent& event)
+{
+    if (event.type != MOUSE_TYPE::LBUTTON)
+        return;
+    if (event.state == MOUSE_STATE::DOWN)
+    {
+        pressedX = event.x;
+        pressedY = event.y;
+        return;
+    }
+    constexpr int kSteady = 4;   // pixels a hand may move during a click
+    const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
+    const ZNCamera* cam = GetCamera();
+    const bool click = pressedX >= 0 && std::abs(event.x - pressedX) <= kSteady && std::abs(event.y - pressedY) <= kSteady;
+    pressedX = -1;
+    if (event.state != MOUSE_STATE::UP || !click || !simulation || !window || !cam)
+        return;
+
+    const ZNVector3 way = cam->GetRayThrough((event.x + 0.5f) / window->Width(), (event.y + 0.5f) / window->Height());
+    auto hit = ZNSim::CastRay(simulation->GetWorld(), cam->GetPosition(), way, 100.0f);
+    const ZNSim::World* world = &simulation->GetWorld();
+    if (second)
+        if (const auto other = ZNSim::CastRay(second->GetWorld(), cam->GetPosition() - offset, way, 100.0f); other && (!hit || other->distance < hit->distance))
+        {
+            hit = other;
+            world = &second->GetWorld();
+        }
+    if (hit)
+        OnClick(world->GetObjects()[hit->object]);
+}
+
 void WorldScene::RenderForward()
 {
     ZNScene::RenderForward();
@@ -264,6 +326,29 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ImGui::EndDisabled();
         if (changed)
             world.GetInitial().volumes[i] = volume;   // so that Reset() keeps it
+        anyChanged |= changed;
+        ImGui::PopID();
+    }
+
+    std::vector<ZNSim::CircuitPart>& circuit = world.GetWorld().GetCircuit();
+    for (size_t i = 0; i < circuit.size(); ++i)
+    {
+        using Type = ZNSim::CircuitPart::Type;
+        ZNSim::CircuitPart& part = circuit[i];
+        const ZNSim::CircuitFlow& flow = world.GetWorld().GetFlows()[i];
+        ImGui::PushID(part.name.c_str());
+        bool changed = false;
+        if (part.type == Type::Source || part.type == Type::Load)
+        {
+            ImGui::Separator();
+            ImGui::Text("%s   %.1f V   %.2f A   %.1f W", part.name.c_str(), std::fabs(flow.volts), std::fabs(flow.amps), std::fabs(flow.volts * flow.amps));
+        }
+        if (part.type == Type::Source)
+            changed = ImGui::SliderFloat("Volts", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
+        else if (part.type == Type::Load)
+            changed = ImGui::SliderFloat("Made for", &part.watts, 1.0f, 3000.0f, "%.0f W", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+        if (changed)
+            world.GetInitial().circuit[i] = part;
         anyChanged |= changed;
         ImGui::PopID();
     }
@@ -352,7 +437,7 @@ void WorldScene::RenderComparison()
         ImGui::EndTabBar();
     }
     if (changed)
-        ResetAll();
+        RestartKeepingControls();
 
     ImGui::SeparatorText("Different");
     const std::vector<std::string> lines = ZNSim::DifferentConditions(simulation->GetInitial(), second->GetInitial());

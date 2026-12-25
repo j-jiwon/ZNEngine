@@ -111,6 +111,34 @@ namespace ZNSim
 		float At(float x, float z, const ZNVector3& halfExtents) const;
 	};
 
+	// One part of the electricity, between two points. Points are only names: parts that name the same one
+	// are joined there. A part with the name of an object is that object. See CircuitRule.
+	struct CircuitPart
+	{
+		enum class Type
+		{
+			Source,   // mains, a battery: pushes `volts` from `from` to `to`, through `ohms` of its own
+			Switch,   // connects while its control is on
+			Load,     // a lamp, a heater: made to use `watts` at `volts`
+			Wire,     // `ohms` from end to end
+		};
+
+		std::string name;
+		Type        type = Type::Wire;
+		std::string from, to;
+		float       volts = 0.0f;
+		float       ohms = 0.0f;
+		float       watts = 0.0f;
+		std::string control;
+	};
+
+	// What goes on in a part right now.
+	struct CircuitFlow
+	{
+		float amps = 0.0f;    // through it, from `from` to `to`
+		float volts = 0.0f;   // of `from`, compared to `to`
+	};
+
 	struct Environment
 	{
 		ZNVector3 gravity = ZNVector3(0.0f, -9.81f, 0.0f);
@@ -122,6 +150,7 @@ namespace ZNSim
 		Environment             environment;
 		std::vector<ObjectDesc> objects;
 		std::vector<Volume>     volumes;
+		std::vector<CircuitPart> circuit;
 	};
 
 	struct Object
@@ -145,6 +174,7 @@ namespace ZNSim
 		bool                     solid = true;
 		float                    sinceTouch = 1e6f;   // seconds since a moving object touched it, see TouchRule
 		ZNVector3                touchPoint;          // and where
+		float                    power = 0.0f;        // electricity it gets, 1 is what it was made for: see CircuitRule
 
 		// For one step: rules before PhysicsRule add to these, PhysicsRule applies and clears them.
 		ZNVector3   force;             // N, at the centre
@@ -182,9 +212,17 @@ namespace ZNSim
 		std::vector<Surface>&       GetSurfaces()       { return surfaces; }
 		const std::vector<Surface>& GetSurfaces() const { return surfaces; }
 
+		std::vector<CircuitPart>&       GetCircuit()       { return circuit; }
+		const std::vector<CircuitPart>& GetCircuit() const { return circuit; }
+
+		// Same order as the circuit.
+		std::vector<CircuitFlow>&       GetFlows()       { return flows; }
+		const std::vector<CircuitFlow>& GetFlows() const { return flows; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
+		const std::unordered_set<std::string>& GetControlsOn() const { return controls; }
 
 		// Found by PhysicsRule, for the rules after it.
 		void SetContacts(std::vector<Contact> found) { contacts = std::move(found); }
@@ -200,6 +238,8 @@ namespace ZNSim
 		std::vector<Volume> volumes;
 		std::vector<Surface> surfaces;
 		std::vector<Contact> contacts;
+		std::vector<CircuitPart> circuit;
+		std::vector<CircuitFlow> flows;
 		std::unordered_set<std::string> controls;   // the ones that are on
 	};
 }

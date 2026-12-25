@@ -258,6 +258,8 @@ void ApplicationContext::OnMouseEvent(struct MouseEvent event)
     {
         currentScene->GetCamera()->ProcessMouse(event);
     }
+    if (currentScene)
+        currentScene->OnMouseEvent(event);
 }
 
 void ApplicationContext::OnKeyboardEvent(struct KeyboardEvent event)

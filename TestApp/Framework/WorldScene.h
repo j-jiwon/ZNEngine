@@ -21,14 +21,18 @@ public:
     void Update(float deltaTime) override;
     void RenderForward() override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
+    void OnMouseEvent(const ZNFramework::MouseEvent& event) override;
 
 protected:
     virtual void AddRules(ZNSim::Simulation& simulation) = 0;
     // Conditions of one world. Writes changes to the world and to its initial placement, and reports them.
     virtual bool RenderPanelControls(ZNSim::Simulation& simulation) { return false; }
 
+    // This object was clicked, in either world. Dragging turns the camera and is not a click.
+    virtual void OnClick(const ZNSim::Object& object) {}
+
     // A switch that rules read, in both worlds.
-    void SetControl(const char* control, bool on);
+    void SetControl(const std::string& control, bool on);
     // How the second world is shown: how far from the first, how the camera moves to see both, and
     // what to call the two.
     void SetComparison(ZNFramework::ZNVector3 offset, ZNFramework::ZNVector3 cameraMove, const char* first, const char* second);
@@ -43,6 +47,8 @@ protected:
     void AddLedLook(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
     // Sets rows of LEDs into the top of what has this look, which AddLook() gave it.
     void AddLeds(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
+    // A lamp: shines as brightly as the electricity it gets. `spill` lights up what is within `reach` m.
+    void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
@@ -53,6 +59,7 @@ private:
     void Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* second);
     void SetComparing(bool on);
     void ResetAll();
+    void RestartKeepingControls();
     void StepAll();
     void RenderSimulationPanel();
     bool RenderConditions(ZNSim::Simulation& world);
@@ -75,6 +82,7 @@ private:
     ZNFramework::ZNVector3 shadowMiddle;
     float                  shadowSize = 10.0f, shadowFar = 60.0f;
     const char*            names[2] = { "First", "Second" };
+    int  pressedX = -1, pressedY = -1;   // where the left button went down
     int  followed = 0;           // index into the tracks
     int  quantity = 0;           // what the graph shows
     // Asked for in the panel, done before the next frame: what it draws must not be deleted meanwhile.

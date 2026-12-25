@@ -94,5 +94,13 @@ std::vector<std::string> ZNSim::DifferentConditions(const WorldDesc& a, const Wo
 		Compare(lines, one.name + " bounce", one.bounce, other.bounce);
 		Compare(lines, one.name + " friction", one.friction, other.friction);
 	}
+	for (size_t i = 0; i < (std::min)(a.circuit.size(), b.circuit.size()); ++i)
+	{
+		const CircuitPart& one = a.circuit[i];
+		const CircuitPart& other = b.circuit[i];
+		Compare(lines, one.name + " volts", one.volts, other.volts);
+		Compare(lines, one.name + " ohms", one.ohms, other.ohms);
+		Compare(lines, one.name + " watts", one.watts, other.watts);
+	}
 	return lines;
 }

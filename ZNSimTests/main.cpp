@@ -1,10 +1,12 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   ZNSimTests.exe [Resources folder]
+#include "ZNSim/CircuitRule.h"
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
 #include "ZNSim/PortalRule.h"
 #include "ZNSim/ReturnFallenRule.h"
+#include "ZNSim/ShapeMath.h"
 #include "ZNSim/Simulation.h"
 #include "ZNSim/RecordRule.h"
 #include "ZNSim/TouchRule.h"
@@ -1512,6 +1514,16 @@ namespace
 			R"({"volumes":[{"name":"v","shape":{"box":[1,1,1]},"density":1000,"waves":0.001}]})",
 			R"({"objects":[{"name":"o","shape":{"sphere":1},"moves":true,"solid":false}]})",
 			R"({"objects":[{"name":"v","shape":{"sphere":1}}],"volumes":[{"name":"v","shape":{"sphere":1}}]})",
+			R"({"circuit":{}})",
+			R"({"circuit":[{"name":"w","wire":{"ohms":1},"from":"a"}]})",
+			R"({"circuit":[{"name":"w","wire":{"ohms":1},"from":"a","to":"a"}]})",
+			R"({"circuit":[{"name":"w","from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"w","wire":{"ohms":1},"load":{"volts":1,"watts":1},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":0},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"l","load":{"volts":9},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"s","switch":{},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"b","wire":{"ohms":1},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1},"from":"a","to":"B"}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[0,0]],"height":1,"thickness":1}]})",
 			R"({"walls":[{"name":"w","points":[[0,0],[1,0]],"thickness":1}]})",
@@ -1525,6 +1537,132 @@ namespace
 			CHECK(desc.objects.size() == 1 && desc.objects[0].name == "b");
 		}
 		CHECK(!LoadWorld(resources / "Worlds" / "missing.json", desc, error));
+	}
+
+	CircuitPart Part(const char* name, CircuitPart::Type type, const char* from, const char* to, float ohms = 0, float volts = 0, float watts = 0)
+	{
+		CircuitPart part;
+		part.name = name;
+		part.type = type;
+		part.from = from;
+		part.to = to;
+		part.ohms = ohms;
+		part.volts = volts;
+		part.watts = watts;
+		part.control = name;
+		return part;
+	}
+
+	// As much current leaves every point as flows into it.
+	bool Balanced(const World& world)
+	{
+		std::map<std::string, float> sum;
+		for (size_t i = 0; i < world.GetCircuit().size(); ++i)
+		{
+			sum[world.GetCircuit()[i].from] -= world.GetFlows()[i].amps;
+			sum[world.GetCircuit()[i].to] += world.GetFlows()[i].amps;
+		}
+		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return Near(point.second, 0.0f, 1e-3f); });
+	}
+
+	void TestCircuit()
+	{
+		using Type = CircuitPart::Type;
+		const auto run = [](std::vector<CircuitPart> parts, std::initializer_list<const char*> on = {}) {
+			WorldDesc desc;
+			desc.circuit = std::move(parts);
+			for (const char* name : { "lamp", "lamp_2" })
+				desc.objects.push_back(Box(name, ZNVector3(), ZNVector3(1, 1, 1)));
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<CircuitRule>());
+			for (const char* control : on)
+				sim->GetWorld().SetControl(control, true);
+			sim->Step();
+			CHECK(Balanced(sim->GetWorld()));
+			return sim;
+		};
+		const CircuitPart mains = Part("mains", Type::Source, "n", "l", 0.4f, 220.0f);
+		const CircuitPart lamp = Part("lamp", Type::Load, "s", "n", 0, 220.0f, 60.0f);
+
+		// One lamp and its switch.
+		{
+			const auto sim = run({ mains, Part("sw", Type::Switch, "l", "s"), lamp });
+			World& world = sim->GetWorld();
+			CHECK(Near(world.GetFlows()[0].amps, 0.0f, 1e-6f) && Near(world.GetFlows()[2].amps, 0.0f, 1e-6f) && Near(world.Find("lamp")->power, 0.0f, 1e-6f));
+			CHECK(Near(world.GetFlows()[1].volts, 220.0f, 1e-3f));   // all of it waits at the open switch
+			world.SetControl("sw", true);
+			sim->Step();
+			const float ohms = 220.0f * 220.0f / 60.0f, amps = 220.0f / (ohms + 0.41f);
+			CHECK(Near(world.GetFlows()[2].amps, amps, 1e-5f) && Near(world.GetFlows()[2].volts, amps * ohms, 1e-3f));
+			CHECK(Near(world.Find("lamp")->power, amps * amps * ohms / 60.0f, 1e-5f) && world.Find("lamp_2")->power == 0.0f);
+			world.GetCircuit()[0].volts = 110.0f;   // half the volts: half the current, a quarter of the light
+			sim->Step();
+			CHECK(Near(world.GetFlows()[2].amps, 0.5f * amps, 1e-5f) && Near(world.Find("lamp")->power, 0.25f, 1e-3f));
+			sim->Reset();
+			CHECK(Near(world.Find("lamp")->power, 0.0f, 1e-6f) && Near(world.GetFlows()[2].amps, 0.0f, 1e-6f));
+		}
+		// A second user takes some of the volts from the first.
+		{
+			const CircuitPart heater = Part("lamp_2", Type::Load, "h", "n", 0, 220.0f, 2000.0f);
+			const auto sim = run({ mains, Part("sw", Type::Switch, "l", "s"), lamp, Part("sw_2", Type::Switch, "l", "h"), heater }, { "sw" });
+			World& world = sim->GetWorld();
+			const float alone = world.Find("lamp")->power;
+			world.SetControl("sw_2", true);
+			sim->Step();
+			CHECK(world.Find("lamp")->power < alone - 0.02f && world.Find("lamp_2")->power > 0.9f);
+			CHECK(Near(world.GetFlows()[0].amps, world.GetFlows()[2].amps + world.GetFlows()[4].amps, 1e-4f));
+		}
+		// Not only side by side or one after another: a bridge. By hand: 40/7 V and 30/7 V.
+		{
+			const auto sim = run({ Part("b", Type::Source, "g", "t", 1e-6f, 10.0f), Part("r1", Type::Wire, "t", "x", 1), Part("r2", Type::Wire, "t", "y", 2),
+				Part("r3", Type::Wire, "x", "g", 2), Part("r4", Type::Wire, "y", "g", 1), Part("r5", Type::Wire, "x", "y", 1) });
+			const auto& flows = sim->GetWorld().GetFlows();
+			CHECK(Near(flows[3].volts, 40.0f / 7.0f, 1e-3f) && Near(flows[4].volts, 30.0f / 7.0f, 1e-3f) && Near(flows[5].amps, 10.0f / 7.0f, 1e-3f));
+		}
+		// A short circuit is only held back by the source itself, and two circuits do not mind each other.
+		{
+			const auto sim = run({ mains, Part("short", Type::Wire, "l", "n", 0.01f),
+				Part("b", Type::Source, "p", "q", 1.0f, 12.0f), Part("r", Type::Wire, "q", "p", 5.0f) });
+			CHECK(Near(sim->GetWorld().GetFlows()[1].amps, 220.0f / 0.41f, 1e-2f) && Near(sim->GetWorld().GetFlows()[3].amps, 2.0f, 1e-4f));
+		}
+		run({});
+	}
+
+	void TestRay()
+	{
+		WorldDesc desc;
+		desc.objects = { Box("far", ZNVector3(0, 0, 10), ZNVector3(4, 4, 1)), Box("near", ZNVector3(0, 0, 5), ZNVector3(1, 1, 1)),
+			Box("glass", ZNVector3(0, 0, 2), ZNVector3(9, 9, 0.1f)) };
+		desc.objects[0].look = desc.objects[1].look = "seen";
+		desc.objects[1].pose.rotation = ZNQuaternion::FromAxisAngle({ 0, 1, 0 }, ConvertDegreesToRadians(45.0f));
+		const World world(desc);
+		const auto at = [&](float x) { return CastRay(world, ZNVector3(x, 0, 0), ZNVector3(0, 0, 3), 100.0f); };
+		CHECK(at(0.0f) && at(0.0f)->object == 1 && Near(at(0.0f)->distance, 5.0f - std::sqrt(0.5f), 1e-3f));
+		CHECK(at(0.6f) && at(0.6f)->object == 1);   // only because it is turned
+		CHECK(at(1.0f) && at(1.0f)->object == 0 && Near(at(1.0f)->distance, 9.5f, 1e-3f));
+		CHECK(!at(3.0f) && !CastRay(world, ZNVector3(), ZNVector3(0, 0, 1), 3.0f));
+	}
+
+	void TestElectricRoom(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "electric_room.json", desc, error));
+		Simulation sim(desc);
+		sim.AddRule(std::make_unique<DriveRule>());
+		sim.AddRule(std::make_unique<CircuitRule>());
+		sim.Step(60);
+		CHECK(sim.GetWorld().Find("lamp") && Near(sim.GetWorld().Find("lamp")->power, 0.0f, 1e-6f));
+		sim.GetWorld().SetControl("light", true);
+		sim.Step(60);
+		CHECK(sim.GetWorld().Find("lamp") && Near(sim.GetWorld().Find("lamp")->power, 1.0f, 0.01f));
+		sim.GetWorld().SetControl("light", false);
+		sim.Step();
+		CHECK(sim.GetWorld().Find("lamp") && Near(sim.GetWorld().Find("lamp")->power, 0.0f, 1e-6f));
+
+		WorldDesc other = desc;
+		other.circuit[0].volts = 110.0f;
+		CHECK(DifferentConditions(desc, desc).empty() && DifferentConditions(desc, other).size() == 1);
 	}
 
 	// What the renderer shows (Transform's Euler angles) must match the simulated rotation.
@@ -1591,6 +1729,9 @@ int main(int argc, char** argv)
 		TestDrag();
 		TestTouch();
 		TestComparison();
+		TestCircuit();
+		TestRay();
+		TestElectricRoom(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestQuaternion();

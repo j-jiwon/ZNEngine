@@ -42,6 +42,8 @@ namespace ZNFramework
 		ZNVector3 GetForward() const { return forward; }
 		ZNVector3 GetRight() const { return right; }
 		ZNVector3 GetUp() const { return up; }
+		// Towards what is shown at this place on the screen: 0..1 from the left and from the top.
+		ZNVector3 GetRayThrough(float x, float y) const;
 		float GetPitch() const { return pitch; }
 		float GetYaw() const { return yaw; }
 

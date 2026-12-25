@@ -208,6 +208,11 @@ void ZNCamera::ProcessMouse(const MouseEvent& event)
 	}
 }
 
+ZNVector3 ZNCamera::GetRayThrough(float x, float y) const
+{
+	return (forward + right * ((2.0f * x - 1.0f) / projectionMatrix._11) + up * ((1.0f - 2.0f * y) / projectionMatrix._22)).Normalize();
+}
+
 // Matrix helpers
 ZNMatrix4 ZNCamera::ViewProjectionMatrix() const
 {

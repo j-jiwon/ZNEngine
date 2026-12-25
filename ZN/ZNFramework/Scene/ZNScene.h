@@ -38,6 +38,7 @@ namespace ZNFramework
 		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader);  // Shadow pass
 		virtual void RenderForward();  // Forward pass for non-deferred objects (e.g., grid)
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
+		virtual void OnMouseEvent(const MouseEvent& event) {}   // not over panels; the camera gets them too
 
 		// Debug camera registration — call from scene's Initialize() to get free indicators
 		struct DebugCameraEntry { ZNCamera* cam; std::string name; };

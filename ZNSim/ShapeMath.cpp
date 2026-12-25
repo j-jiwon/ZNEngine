@@ -60,3 +60,33 @@ ZNVector3 ZNSim::ToLocal(const Pose& pose, const ZNVector3& direction)
 	const ZNQuaternion& q = pose.rotation;
 	return ZNQuaternion(-q.x, -q.y, -q.z, q.w).Rotate(direction);
 }
+
+std::optional<RayHit> ZNSim::CastRay(const World& world, const ZNVector3& from, const ZNVector3& direction, float maxDistance)
+{
+	constexpr float kTouching = 1e-4f;
+	const ZNVector3 way = ZNVector3(direction).Normalize();
+	std::optional<RayHit> hit;
+	for (size_t i = 0; i < world.GetObjects().size(); ++i)
+	{
+		const Object& object = world.GetObjects()[i];
+		if (object.look.empty() || object.hidden || object.shape.type == Shape::Type::Mesh)
+			continue;
+		const ZNVector3 start = ToLocal(object.pose, from - object.pose.position), along = ToLocal(object.pose, way);
+		if (Distance(object.shape, start) <= 0.0f)
+			continue;   // looking out from inside
+		// Nothing is nearer than the distance to the surface, so it is safe to go that far, again and again.
+		float gone = 0.0f;
+		const float limit = hit ? hit->distance : maxDistance;
+		for (int step = 0; step < 256 && gone < limit; ++step)
+		{
+			const float left = Distance(object.shape, start + along * gone);
+			if (left < kTouching)
+			{
+				hit = RayHit{ i, gone };
+				break;
+			}
+			gone += left;
+		}
+	}
+	return hit;
+}

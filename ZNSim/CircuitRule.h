@@ -1,0 +1,31 @@
+#pragma once
+#include "Rule.h"
+#include <vector>
+
+namespace ZNSim
+{
+	// Finds the voltages and currents in the world's circuit, and tells the objects that use electricity
+	// how much of it they get (Object::power). Sources are steady: what mains does 60 times a second
+	// evens out in a lamp anyway.
+	class CircuitRule : public Rule
+	{
+	public:
+		void Begin(World& world) override;
+		void Step(World& world, float dt) override;
+
+	private:
+		void Solve(World& world);
+
+		// What does not change while the world runs, one per part.
+		struct Ends
+		{
+			int from = 0, to = 0;   // points, numbered
+			int object = -1;        // index into World::GetObjects()
+		};
+		std::vector<Ends>   ends;
+		int                 pointCount = 0;
+
+		std::vector<int>    island;   // per point: a point it is connected to, itself for the one that counts as 0 V
+		std::vector<double> matrix, volts;
+	};
+}

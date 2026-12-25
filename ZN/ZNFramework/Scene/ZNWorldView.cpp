@@ -27,9 +27,11 @@ namespace
 	constexpr float kLedPitch = 0.2f;      // along a wall
 
 	// 1 while on, then down to 0.
-	float Brightness(const TouchGlow& glow, float sinceTouch)
+	float Brightness(const TouchGlow& glow, const ZNSim::Object& object)
 	{
-		return std::clamp(1.0f - (sinceTouch - glow.seconds) / kLedOff, 0.0f, 1.0f);
+		if (glow.byPower)
+			return std::clamp(object.power, 0.0f, 1.0f);
+		return std::clamp(1.0f - (object.sinceTouch - glow.seconds) / kLedOff, 0.0f, 1.0f);
 	}
 
 	// For the unit-sized meshes above.
@@ -226,8 +228,6 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		{
 			lights.emplace_back(Platform::CreatePointLight());
 			lights.back()->SetIntensity(0.0f);
-			lights.back()->SetRadius(2.2f);
-			lights.back()->SetAttenuation(1.0f, 0.0f, 10.0f);
 			scene.AddPointLight(lights.back().get());
 		}
 	}
@@ -287,7 +287,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 		const ZNSim::Object& object = objects[own.object];
 		const ZNSim::Pose pose = simulation.GetBlendedPose(object);
 		const ZNVector3 position = pose.position + pose.rotation.Rotate(led.offset);
-		float brightness = Brightness(glow, object.sinceTouch);
+		float brightness = Brightness(glow, object);
 		if (glow.reach > 0.0f && brightness > 0.0f)
 		{
 			const ZNVector3 apart = position - object.touchPoint;
@@ -308,7 +308,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 	{
 		const TouchGlow& glow = own.look->glow;
 		const ZNSim::Object& object = objects[own.object];
-		const float brightness = Brightness(glow, object.sinceTouch);
+		const float brightness = Brightness(glow, object);
 		if (glow.swell > 0.0f)
 		{
 			const float left = std::clamp(1.0f - object.sinceTouch / (glow.seconds + kLedOff), 0.0f, 1.0f);
@@ -326,7 +326,11 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 		lights[i]->SetIntensity(i < shown ? spills[i].strength : 0.0f);
 		if (i >= shown)
 			continue;
-		lights[i]->SetColor(spills[i].glow->color);
-		lights[i]->SetPosition(spills[i].position + offset + ZNVector3(0.0f, 0.3f, 0.0f));
+		const TouchGlow& glow = *spills[i].glow;
+		lights[i]->SetColor(glow.color);
+		lights[i]->SetRadius(glow.spillReach);
+		lights[i]->SetAttenuation(1.0f, 0.0f, 48.0f / (glow.spillReach * glow.spillReach));
+		// LEDs are set into something: their light starts above it.
+		lights[i]->SetPosition(spills[i].position + offset + ZNVector3(0.0f, glow.byPower ? 0.0f : 0.3f, 0.0f));
 	}
 }

@@ -98,6 +98,7 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
+    <ClCompile Include="CircuitRule.cpp" />
     <ClCompile Include="RecordRule.cpp" />
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
@@ -136,6 +137,7 @@
     <ClInclude Include="TouchRule.h" />
     <ClInclude Include="VolumeRule.h" />
     <ClInclude Include="WaveRule.h" />
+    <ClInclude Include="CircuitRule.h" />
     <ClInclude Include="RecordRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />

@@ -21,7 +21,7 @@ namespace ZNFramework
 
 	class ZNPointLight;
 
-	// LEDs that go on when something touches the object they belong to (ZNSim::TouchRule).
+	// LEDs that go on when something touches the object they belong to (ZNSim::TouchRule), and lamps.
 	struct TouchGlow
 	{
 		ZNVector3 color;            // of the light when on; above 1 blooms
@@ -30,6 +30,9 @@ namespace ZNFramework
 		float     reach = 0.0f;     // only LEDs this close to the touch go on, m. 0: all of them
 		float     spill = 0.0f;     // how strongly it lights up what is around
 		float     swell = 0.0f;     // the object grows sideways by this part, and shrinks back
+		float     spillReach = 2.2f;   // how far that gets, m
+		bool      byPower = false;     // a lamp: as bright as the electricity it gets (ZNSim::CircuitRule),
+		                               // whatever touches it
 	};
 
 	// Shows a simulated world in a scene: one game object per world object and volume. Copies one way only,

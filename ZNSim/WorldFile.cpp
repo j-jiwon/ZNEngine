@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 using nlohmann::json;
@@ -400,6 +401,80 @@ namespace
 		if (v.viscosity && !(*v.viscosity >= 0.0f)) Fail(where + ".viscosity: must not be negative");
 		return v;
 	}
+
+	CircuitPart ReadCircuitPart(const json& j, size_t index)
+	{
+		const std::string at = "circuit[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "from", "to", "source", "switch", "load", "wire" });
+		CircuitPart part;
+		part.name = ReadName(j, at);
+		const std::string where = "'" + part.name + "'";
+		const auto point = [&](const char* key) {
+			if (!j.contains(key) || !j[key].is_string() || j[key].get<std::string>().empty())
+				Fail(where + ": needs the points it is connected to, 'from' and 'to'");
+			return j[key].get<std::string>();
+		};
+		part.from = point("from");
+		part.to = point("to");
+		if (part.from == part.to)
+			Fail(where + ": both ends are at '" + part.from + "'");
+		if (j.contains("source") + j.contains("switch") + j.contains("load") + j.contains("wire") != 1)
+			Fail(where + ": expected exactly one of 'source', 'switch', 'load' or 'wire'");
+
+		const auto positive = [&](const char* kind, const char* key) {
+			if (!j[kind].contains(key))
+				Fail(where + "." + kind + ": needs '" + key + "'");
+			return ReadPositive(j[kind][key], where + "." + kind + "." + key);
+		};
+		if (j.contains("source"))
+		{
+			CheckKeys(j["source"], where + ".source", { "volts", "ohms" });
+			part.type = CircuitPart::Type::Source;
+			part.volts = positive("source", "volts");
+			part.ohms = positive("source", "ohms");
+		}
+		else if (j.contains("load"))
+		{
+			CheckKeys(j["load"], where + ".load", { "volts", "watts" });
+			part.type = CircuitPart::Type::Load;
+			part.volts = positive("load", "volts");
+			part.watts = positive("load", "watts");
+		}
+		else if (j.contains("wire"))
+		{
+			CheckKeys(j["wire"], where + ".wire", { "ohms" });
+			part.type = CircuitPart::Type::Wire;
+			part.ohms = positive("wire", "ohms");
+		}
+		else
+		{
+			const json& s = j["switch"];
+			CheckKeys(s, where + ".switch", { "control" });
+			if (!s.contains("control") || !s["control"].is_string() || s["control"].get<std::string>().empty())
+				Fail(where + ".switch: needs a 'control'");
+			part.type = CircuitPart::Type::Switch;
+			part.control = s["control"].get<std::string>();
+		}
+		return part;
+	}
+
+	void CheckCircuit(const std::vector<CircuitPart>& circuit)
+	{
+		std::unordered_set<std::string> names;
+		std::unordered_map<std::string, int> ends;
+		for (const CircuitPart& part : circuit)
+		{
+			if (!names.insert(part.name).second)
+				Fail("circuit: '" + part.name + "' is used twice");
+			++ends[part.from];
+			++ends[part.to];
+		}
+		// Nothing can flow through a loose end, so it is a typing mistake.
+		for (const CircuitPart& part : circuit)
+			for (const std::string& point : { part.from, part.to })
+				if (ends[point] < 2)
+					Fail("circuit: '" + part.name + "' is the only one at '" + point + "'");
+	}
 }
 
 bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& error)
@@ -407,7 +482,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps", "volumes" });
+		CheckKeys(root, "world", { "gravity", "objects", "walls", "ramps", "volumes", "circuit" });
 
 		WorldDesc desc;
 		if (root.contains("gravity"))
@@ -443,6 +518,15 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 				Fail("volumes: expected a list");
 			for (const json& j : root["volumes"])
 				desc.volumes.push_back(ReadVolume(j, desc.volumes.size()));
+		}
+
+		if (root.contains("circuit"))
+		{
+			if (!root["circuit"].is_array())
+				Fail("circuit: expected a list");
+			for (const json& j : root["circuit"])
+				desc.circuit.push_back(ReadCircuitPart(j, desc.circuit.size()));
+			CheckCircuit(desc.circuit);
 		}
 
 		std::unordered_set<std::string> names;
