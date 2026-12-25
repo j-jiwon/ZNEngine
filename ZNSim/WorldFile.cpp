@@ -557,6 +557,150 @@ namespace
 				if (ends[point] < 2)
 					Fail("circuit: '" + part.name + "' is the only one at '" + point + "'");
 	}
+
+	PipePart ReadPipePart(const json& j, size_t index)
+	{
+		using Type = PipePart::Type;
+		const std::string at = "plumbing[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "from", "to", "main", "pipe", "drain", "tap", "cistern", "sewer", "path", "position", "look", "objects" });
+		PipePart part;
+		part.name = ReadName(j, at);
+		const std::string where = "'" + part.name + "'";
+		if (j.contains("main") + j.contains("pipe") + j.contains("drain") + j.contains("tap") + j.contains("cistern") + j.contains("sewer") != 1)
+			Fail(where + ": expected exactly one of 'main', 'pipe', 'drain', 'tap', 'cistern' or 'sewer'");
+		part.drain = j.contains("drain");
+		part.type = j.contains("main") ? Type::Main : j.contains("tap") ? Type::Tap : j.contains("cistern") ? Type::Cistern
+			: j.contains("sewer") ? Type::Sewer : Type::Pipe;
+
+		// A main only has the point where it comes in, and a sewer the one where it goes out.
+		const auto point = [&](const char* key, bool needed) {
+			if (j.contains(key) != needed || (needed && (!j[key].is_string() || j[key].get<std::string>().empty())))
+				Fail(where + ": " + (needed ? "needs the point it is connected to, '" : "must not have '") + key + "'");
+			return needed ? j[key].get<std::string>() : std::string();
+		};
+		part.from = point("from", part.type != Type::Main);
+		part.to = point("to", part.type != Type::Sewer);
+		if (part.from == part.to)
+			Fail(where + ": both ends are at '" + part.from + "'");
+
+		const auto positive = [&](const char* kind, const char* key) {
+			if (!j[kind].contains(key))
+				Fail(where + "." + kind + ": needs '" + key + "'");
+			return ReadPositive(j[kind][key], where + "." + kind + "." + key);
+		};
+		const auto control = [&](const char* kind) {
+			const json& k = j[kind];
+			if (!k.contains("control") || !k["control"].is_string() || k["control"].get<std::string>().empty())
+				Fail(where + "." + kind + ": needs a 'control'");
+			return k["control"].get<std::string>();
+		};
+		const bool pipe = part.type == Type::Pipe, outlet = part.type == Type::Tap || part.type == Type::Cistern;
+		if (j.contains("path") != pipe || (!pipe && (j.contains("look") || j.contains("objects"))))
+			Fail(where + ": a pipe or drain needs a 'path', and only those have 'path', 'look' and 'objects'");
+		if (j.contains("position") != outlet)
+			Fail(where + ": a tap or cistern needs a 'position', and only those have one");
+		if (outlet)
+			part.position = ReadVector(j["position"], where + ".position");
+
+		switch (part.type)
+		{
+		case Type::Main:
+			CheckKeys(j["main"], where + ".main", { "bar" });
+			part.bar = positive("main", "bar");
+			break;
+		case Type::Sewer:
+			CheckKeys(j["sewer"], where + ".sewer", {});
+			break;
+		case Type::Tap:
+			CheckKeys(j["tap"], where + ".tap", { "control", "flow" });
+			part.control = control("tap");
+			part.flow = positive("tap", "flow");
+			break;
+		case Type::Cistern:
+			CheckKeys(j["cistern"], where + ".cistern", { "control", "fill", "liters" });
+			part.control = control("cistern");
+			part.flow = positive("cistern", "fill");
+			part.liters = positive("cistern", "liters");
+			break;
+		case Type::Pipe:
+		{
+			const char* kind = part.drain ? "drain" : "pipe";
+			CheckKeys(j[kind], where + "." + kind, { "radius", "bends" });
+			part.radius = positive(kind, "radius");
+			if (j[kind].contains("bends"))
+			{
+				if (!j[kind]["bends"].is_number_unsigned() || j[kind]["bends"].get<uint64_t>() > 1000)
+					Fail(where + "." + kind + ".bends: expected how many there are");
+				part.bends = j[kind]["bends"].get<int>();
+			}
+			if (!j["path"].is_array() || j["path"].size() < 2)
+				Fail(where + ".path: expected a list of two or more points");
+			for (const json& p : j["path"])
+				part.path.push_back(ReadVector(p, where + ".path"));
+			for (size_t i = 1; i < part.path.size(); ++i)
+				if (!((part.path[i] - part.path[i - 1]).Length() > 1e-5f))
+					Fail(where + ".path: the same point twice in a row");
+			part.look = j.value("look", std::string());
+			if (j.contains("objects"))
+				part.objects = j["objects"].get<std::vector<std::string>>();
+			break;
+		}
+		}
+		return part;
+	}
+
+	// Water has to come from a main and end in a sewer.
+	void CheckPlumbing(const std::vector<PipePart>& plumbing)
+	{
+		using Type = PipePart::Type;
+		std::unordered_set<std::string> names, pressed, drained;   // the points that a main and a sewer reach
+		std::unordered_map<std::string, int> ends;
+		std::unordered_map<std::string, ZNVector3> places;
+		for (const PipePart& part : plumbing)
+		{
+			if (!names.insert(part.name).second)
+				Fail("plumbing: '" + part.name + "' is used twice");
+			for (const std::string& point : { part.from, part.to })
+				++ends[point];
+			if (part.type == Type::Main && !pressed.insert(part.to).second)
+				Fail("plumbing: '" + part.name + "' is not the only main at '" + part.to + "'");
+			if (part.type == Type::Sewer)
+				drained.insert(part.from);
+			if (part.type == Type::Pipe)
+				for (const bool last : { false, true })
+				{
+					const ZNVector3 place = last ? part.path.back() : part.path.front();
+					const auto [known, added] = places.emplace(last ? part.to : part.from, place);
+					if (!added && (known->second - place).Length() > 0.05f)
+						Fail("plumbing: '" + part.name + "' does not end where the others at '" + known->first + "' do");
+				}
+		}
+		for (bool more = true; more;)
+		{
+			more = false;
+			for (const PipePart& part : plumbing)
+				if (part.type == Type::Pipe)
+				{
+					std::unordered_set<std::string>& reached = part.drain ? drained : pressed;
+					if (reached.count(part.from) != reached.count(part.to))
+						more = reached.insert(part.from).second | reached.insert(part.to).second;
+				}
+		}
+		for (const PipePart& part : plumbing)
+		{
+			const bool outlet = part.type == Type::Tap || part.type == Type::Cistern;
+			if (part.type == Type::Pipe || outlet)
+				for (const std::string& point : { part.from, part.to })
+					if (ends[point] < 2)
+						Fail("plumbing: '" + part.name + "' is the only one at '" + point + "'");
+			if ((outlet || (part.type == Type::Pipe && !part.drain)) && !pressed.count(part.from))
+				Fail("plumbing: '" + part.name + "' gets no water: no main leads to '" + part.from + "'");
+			if ((outlet || part.drain) && !drained.count(part.to))
+				Fail("plumbing: from '" + part.name + "' no water gets away: no sewer behind '" + part.to + "'");
+			if (part.type != Type::Sewer && !part.to.empty() && !outlet && pressed.count(part.to) && drained.count(part.to))
+				Fail("plumbing: at '" + part.to + "' a pipe meets a drain without a tap between them");
+		}
+	}
 }
 
 bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& error, const std::filesystem::path& folder)
@@ -564,7 +708,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "meshes", "objects", "walls", "ramps", "volumes", "circuit" });
+		CheckKeys(root, "world", { "gravity", "meshes", "objects", "walls", "ramps", "volumes", "circuit", "plumbing" });
 
 		WorldDesc desc;
 		Meshes meshes;
@@ -617,6 +761,14 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 			for (const json& j : root["circuit"])
 				desc.circuit.push_back(ReadCircuitPart(j, desc.circuit.size()));
 			CheckCircuit(desc.circuit);
+		}
+		if (root.contains("plumbing"))
+		{
+			if (!root["plumbing"].is_array())
+				Fail("plumbing: expected a list");
+			for (const json& j : root["plumbing"])
+				desc.plumbing.push_back(ReadPipePart(j, desc.plumbing.size()));
+			CheckPlumbing(desc.plumbing);
 		}
 
 		std::unordered_set<std::string> names;

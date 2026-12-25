@@ -175,6 +175,15 @@ void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, f
     view.SetGlow(look, glow);
 }
 
+void WorldScene::AddWaterBeads(const char* look, ZNVector4 color, ZNVector3 shine)
+{
+    ZNMaterial* material = CreateShiningMaterial(color);
+    MaterialParams params = material->GetParams();
+    params.emissiveColor = ZNVector4(shine.x, shine.y, shine.z, 1.0f);
+    material->SetParams(params);
+    view.SetBeads(look, material);
+}
+
 void WorldScene::AddBallLook(const char* look)
 {
     MaterialData ball;
@@ -288,13 +297,16 @@ void WorldScene::ResetAll()
         second->Reset();
 }
 
-// What people switched on. A breaker that let go is a result, so it starts closed again.
+// What people switched on. A breaker that let go is a result, so it starts closed again. A flush is over soon.
 std::vector<std::string> WorldScene::SwitchesOn() const
 {
     const ZNSim::World& world = simulation->GetWorld();
     std::vector<std::string> on(world.GetControlsOn().begin(), world.GetControlsOn().end());
     for (const ZNSim::CircuitPart& part : world.GetCircuit())
         if (part.type == ZNSim::CircuitPart::Type::Breaker)
+            std::erase(on, part.control);
+    for (const ZNSim::PipePart& part : world.GetPlumbing())
+        if (part.type == ZNSim::PipePart::Type::Cistern)
             std::erase(on, part.control);
     return on;
 }
@@ -383,6 +395,8 @@ void WorldScene::OnMouseEvent(const MouseEvent& event)
         return;
 
     const ZNVector3 way = cam->GetRayThrough((event.x + 0.5f) / window->Width(), (event.y + 0.5f) / window->Height());
+    if (OnClickRay(simulation->GetWorld(), cam->GetPosition(), way) || (second && OnClickRay(second->GetWorld(), cam->GetPosition() - offset, way)))
+        return;
     auto hit = ZNSim::CastRay(simulation->GetWorld(), cam->GetPosition(), way, 100.0f);
     const ZNSim::World* world = &simulation->GetWorld();
     if (second)

@@ -148,6 +148,46 @@ namespace ZNSim
 		float heat = 0.0f;    // Breaker: how close it is to letting go, which it does at 1
 	};
 
+	// One part of the plumbing, between two points like the electricity: parts that name the same point
+	// are joined there. See PlumbingRule.
+	struct PipePart
+	{
+		enum class Type
+		{
+			Main,      // from the street, with a steady pressure of `bar` at `to`
+			Pipe,      // along `path`. As a drain it carries what taps and cisterns let go to a sewer
+			Tap,       // open while its control is on: water from `from` falls into the drain at `to`
+			Cistern,   // of a toilet: fills by itself, and empties when its control is turned on
+			Sewer,     // where the drain at `from` ends
+		};
+
+		std::string name;
+		Type        type = Type::Pipe;
+		std::string from, to;
+		float       bar = 0.0f;       // more than the air outside
+		std::vector<ZNVector3> path;  // middle of the pipe, from `from` to `to`
+		float       radius = 0.0f;    // inside, m
+		int         bends = 0;        // elbows and such, each costs some pressure
+		bool        drain = false;
+		float       flow = 0.0f;      // Tap, Cistern: l/s when fully open, with 3 bar in front of it
+		float       liters = 0.0f;    // Cistern: how much it holds
+		ZNVector3   position;         // Tap, Cistern: where the water comes out
+		std::string control;
+		std::string look;             // Pipe: of the water in it
+		std::vector<std::string> objects;   // Pipe: the ones it is made of
+	};
+
+	// What goes on in a part right now.
+	struct PipeFlow
+	{
+		float  liters = 0.0f;   // l/s through it, from `from` to `to`
+		float  bar = 0.0f;      // at `from`; of a main at `to`. Nothing in drains
+		float  speed = 0.0f;    // Pipe: of the water, m/s
+		double run = 0.0;       // Pipe: how far the water has moved since the start, m
+		double total = 0.0;     // litres since the start
+		float  level = 1.0f;    // Cistern: how full, 1 is full
+	};
+
 	struct Environment
 	{
 		ZNVector3 gravity = ZNVector3(0.0f, -9.81f, 0.0f);
@@ -160,6 +200,7 @@ namespace ZNSim
 		std::vector<ObjectDesc> objects;
 		std::vector<Volume>     volumes;
 		std::vector<CircuitPart> circuit;
+		std::vector<PipePart>   plumbing;
 	};
 
 	struct Object
@@ -229,6 +270,13 @@ namespace ZNSim
 		std::vector<CircuitFlow>&       GetFlows()       { return flows; }
 		const std::vector<CircuitFlow>& GetFlows() const { return flows; }
 
+		std::vector<PipePart>&       GetPlumbing()       { return plumbing; }
+		const std::vector<PipePart>& GetPlumbing() const { return plumbing; }
+
+		// Same order as the plumbing.
+		std::vector<PipeFlow>&       GetPipeFlows()       { return pipeFlows; }
+		const std::vector<PipeFlow>& GetPipeFlows() const { return pipeFlows; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
@@ -250,6 +298,8 @@ namespace ZNSim
 		std::vector<Contact> contacts;
 		std::vector<CircuitPart> circuit;
 		std::vector<CircuitFlow> flows;
+		std::vector<PipePart> plumbing;
+		std::vector<PipeFlow> pipeFlows;
 		std::unordered_set<std::string> controls;   // the ones that are on
 	};
 }

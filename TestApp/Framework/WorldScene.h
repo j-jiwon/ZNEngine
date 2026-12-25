@@ -33,6 +33,10 @@ protected:
     // This object was clicked, in one of the worlds. Dragging turns the camera and is not a click.
     virtual void OnClick(const ZNSim::World& world, const ZNSim::Object& object) {}
 
+    // Asked first, for things OnClick() cannot find: the click went from `eye` along `way`, in the
+    // world's own frame. True if it hit something.
+    virtual bool OnClickRay(const ZNSim::World& world, const ZNFramework::ZNVector3& eye, const ZNFramework::ZNVector3& way) { return false; }
+
     // A switch that rules read, in both worlds.
     void SetControl(const std::string& control, bool on);
     // How the second world is shown: how far from the first, how the camera moves to see both, and
@@ -53,6 +57,8 @@ protected:
     void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach);
     // A wire: its color tells how much current it carries, compared to what it was made for.
     void AddWireLook(const char* look, ZNFramework::ZNVector4 off);
+    // The water in pipes with this look: see ZNWorldView::SetBeads.
+    void AddWaterBeads(const char* look, ZNFramework::ZNVector4 color, ZNFramework::ZNVector3 shine);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     enum class Showing { Solid, SeeThrough, Hidden };

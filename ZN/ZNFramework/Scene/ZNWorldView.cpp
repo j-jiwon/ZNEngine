@@ -27,6 +27,10 @@ namespace
 	constexpr float kLedHalfHeight = 0.012f;
 	constexpr float kLedPitch = 0.2f;      // along a wall
 
+	constexpr float kBeadPitch = 0.22f;    // m between beads. At 60 images a second they can go 6 m/s before they seem to go backwards
+	constexpr float kBeadLeast = 0.005f, kBeadMost = 0.018f;   // how much wider than the water in the pipe, m
+	constexpr float kBeadFull = 0.3f;      // l/s, from where on they are the largest
+
 	// 1 while on, then down to 0.
 	float Brightness(const TouchGlow& glow, const ZNSim::Object& object)
 	{
@@ -82,6 +86,7 @@ void ZNWorldView::CopyLooks(const ZNWorldView& other)
 	looks = other.looks;
 	glows = other.glows;
 	filter = other.filter;
+	beadLooks = other.beadLooks;
 }
 
 void ZNWorldView::RemoveLights()
@@ -219,6 +224,9 @@ void ZNWorldView::Clear()
 			scene.Destroy(leds[i].handle);
 	scene.Destroy(ledRoot);
 	ledRoot = {};
+	scene.Destroy(beadRoot);   // and all beads with it
+	beadRoot = {};
+	streams.clear();
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
 	RemoveLights();
@@ -255,6 +263,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 			scene.AddPointLight(lights.back().get());
 		}
 	}
+	AddBeads(world);
 	for (const ZNSim::Volume& volume : world.GetVolumes())
 	{
 		ZNGameObject* shown = Show(volume.name, volume.look, volume.shape, volume.pose);
@@ -299,6 +308,81 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 	}
 
 	SyncLeds(simulation);
+	SyncBeads(simulation);
+}
+
+void ZNWorldView::AddBeads(const ZNSim::World& world)
+{
+	if (beadLooks.empty())
+		return;
+	std::unordered_map<std::string, const ZNSim::Object*> passing;
+	for (const ZNSim::Object& object : world.GetObjects())
+		if (!filter || filter(object))
+			passing.emplace(object.name, &object);
+
+	beadRoot = scene.AddModelRoot("Water", Transform())->GetHandle();
+	ZNSim::Shape sphere;
+	sphere.type = ZNSim::Shape::Type::Sphere;
+	sphere.radius = 0.02f;
+	for (size_t i = 0; i < world.GetPlumbing().size(); ++i)
+	{
+		const ZNSim::PipePart& pipe = world.GetPlumbing()[i];
+		const auto look = beadLooks.find(pipe.look);
+		if (look == beadLooks.end() || std::none_of(pipe.objects.begin(), pipe.objects.end(), [&](const std::string& name) { return passing.count(name) != 0; }))
+			continue;
+		Stream stream{ i };
+		stream.reached.push_back(0.0f);
+		for (size_t k = 1; k < pipe.path.size(); ++k)
+			stream.reached.push_back(stream.reached.back() + (pipe.path[k] - pipe.path[k - 1]).Length());
+		const int count = static_cast<int>(stream.reached.back() / kBeadPitch) + 1;
+		for (int k = 0; k < count; ++k)
+		{
+			ZNGameObject* bead = new ZNGameObject();
+			bead->SetName(pipe.name + " water");
+			bead->SetMesh(MeshFor(sphere, pipe.look + "/water", look->second));
+			bead->SetMaterial(look->second);
+			bead->SetCastShadow(false);
+			bead->SetVisible(false);
+			scene.Resolve(beadRoot)->AddChild(bead);
+			stream.beads.push_back(scene.AddGameObject(bead));
+		}
+		streams.push_back(std::move(stream));
+	}
+}
+
+void ZNWorldView::SyncBeads(const ZNSim::Simulation& simulation)
+{
+	const ZNSim::World& world = simulation.GetWorld();
+	for (Stream& stream : streams)
+	{
+		const ZNSim::PipePart& pipe = world.GetPlumbing()[stream.pipe];
+		const ZNSim::PipeFlow& flow = world.GetPipeFlows()[stream.pipe];
+		const bool flowing = flow.speed != 0.0f;
+		if (!flowing && !stream.shown)
+			continue;
+		stream.shown = flowing;
+
+		const float amount = std::sqrt((std::min)(std::fabs(flow.liters) / kBeadFull, 1.0f));
+		const float radius = pipe.radius + kBeadLeast + (kBeadMost - kBeadLeast) * amount;
+		// Between two steps, like everything else.
+		const double run = flow.run - flow.speed * (1.0 - simulation.GetBlend()) * ZNSim::Simulation::kStepSeconds;
+		float at = static_cast<float>(run - std::floor(run / kBeadPitch) * kBeadPitch);
+		size_t part = 1;
+		for (const ZNObjectHandle handle : stream.beads)
+		{
+			ZNGameObject* bead = scene.Resolve(handle);
+			bead->SetVisible(flowing && at < stream.reached.back());
+			if (bead->IsVisible())
+			{
+				while (part + 1 < stream.reached.size() && stream.reached[part] < at)
+					++part;
+				const float along = (at - stream.reached[part - 1]) / (stream.reached[part] - stream.reached[part - 1]);
+				bead->GetTransform().position = pipe.path[part - 1] + (pipe.path[part] - pipe.path[part - 1]) * along + offset;
+				bead->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * radius;
+			}
+			at += kBeadPitch;
+		}
+	}
 }
 
 void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)

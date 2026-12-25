@@ -5,7 +5,8 @@ using namespace ZNSim;
 
 World::World(const WorldDesc& desc)
 	: environment(desc.environment), volumes(desc.volumes), surfaces(desc.volumes.size()),
-	  circuit(desc.circuit), flows(desc.circuit.size())
+	  circuit(desc.circuit), flows(desc.circuit.size()),
+	  plumbing(desc.plumbing), pipeFlows(desc.plumbing.size())
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)

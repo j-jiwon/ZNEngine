@@ -374,16 +374,218 @@ def as_pipe(corners, triangles):
     return scaled(add(middles[0], middles[1]), 0.5), way, max(radii), high - low
 
 
+# ---- Water --------------------------------------------------------------------------------------
+
+# The file leaves the boilers unconnected. The pipes that end beside each: where cold water goes in, and hot out.
+BOILERS = {"boiler_1": ("heating_pipe_2", "heating_pipe_3"), "boiler_2": ("valve_5", "heating_pipe_1")}
+GAP = 0.025             # m. Pipes that end this close to something are connected to it: some elbows are missing
+OUTSIDE = -4.4          # pipes that end beyond this x go to the street
+STREET_BAR = 3.0
+# Litres a second at 3 bar, of the cold and of the hot side.
+TAPS = {"washbasin": 0.10, "sink": 0.15, "shower": 0.15, "bathtub": 0.25}
+CISTERN = {"liters": 6.0, "fill": 0.15}
+
+
+def read_links(lines):
+    """Pairs of parts that are connected, by their ids."""
+    owner = {}
+    for text in lines.values():
+        if text.startswith("IFCRELCONNECTSPORTTOELEMENT("):
+            port, part = re.findall(r"#(\d+)", text)[-2:]
+            owner[port] = lines[part].split("'")[1]
+    return [tuple(owner[port] for port in re.findall(r"#(\d+)", text)[-2:])
+            for text in lines.values() if text.startswith("IFCRELCONNECTSPORTS(")]
+
+
+def crossing(lines):
+    """The point closest to all of these lines (a point and a direction each). None if they are parallel."""
+    m = [[0.0] * 4 for _ in range(3)]
+    for point, way in lines:
+        for r in range(3):
+            row = [(r == c) - way[r] * way[c] for c in range(3)]
+            for c in range(3):
+                m[r][c] += row[c]
+            m[r][3] += dot(row, point)
+    for i in range(3):
+        best = max(range(i, 3), key=lambda r: abs(m[r][i]))
+        m[i], m[best] = m[best], m[i]
+        if abs(m[i][i]) < 0.01:
+            return None
+        for r in range(3):
+            if r != i:
+                k = m[r][i] / m[i][i]
+                m[r] = [a - k * b for a, b in zip(m[r], m[i])]
+    return tuple(m[i][3] / m[i][i] for i in range(3))
+
+
+def plumbing(parts, links):
+    """The water pipes for the world file. `parts`: {name: {look, low, high, and of pipes ends, radius}}.
+    Everything between two branches, or two changes of width, becomes one pipe."""
+    near = {name: [] for name in parts}
+    def join(a, b):
+        if b not in near[a]:
+            near[a].append(b)
+            near[b].append(a)
+    for a, b in links:
+        join(a, b)
+
+    def gap(point, name):
+        return math.dist(point, [min(max(v, low), high) for v, low, high in zip(point, parts[name]["low"], parts[name]["high"])])
+    def fits(a, b):
+        water = [{"pipe_heating": "pipe_hot"}.get(parts[n]["look"], parts[n]["look"]) for n in (a, b)]
+        return water[0] == water[1] or parts[b]["look"] == "chrome" or (parts[a]["look"] == "pipe_drain" and parts[b]["look"] == "ceramic")
+    for a in parts:
+        if "ends" in parts[a] and len(near[a]) < 2:
+            free = list(parts[a]["ends"])
+            for b in near[a]:
+                free.remove(min(free, key=lambda end: gap(end, b)))
+            for end in free:
+                distance, b = min((gap(end, b), b) for b in parts if b != a and b not in near[a] and fits(a, b))
+                if distance < GAP:
+                    join(a, b)
+    for boiler, (cold, hot) in BOILERS.items():
+        join(cold, boiler)
+        join(boiler, hot)
+
+    def middle_of(name):
+        return tuple((low + high) / 2 for low, high in zip(parts[name]["low"], parts[name]["high"]))
+    def corner(name):
+        """Where the pipes that meet in a joint would meet."""
+        lines = [(parts[n]["ends"][0], scaled(sub(parts[n]["ends"][1], parts[n]["ends"][0]), 1.0 / math.dist(*parts[n]["ends"])))
+                 for n in near[name] if "ends" in parts[n]]
+        found = crossing(lines) if len(lines) > 1 else None
+        middle = middle_of(name)
+        if found and math.dist(found, middle) < 0.08:
+            return found
+        if not lines:
+            return middle
+        point, way = lines[0]
+        return add(point, scaled(way, dot(sub(middle, point), way)))
+
+    kind = {name: name.rsplit("_", 1)[0] for name in parts}
+    fixtures = [n for n in parts if kind[n] in TAPS or kind[n] == "toilet"]
+    faucets = [n for n in parts if kind[n] == "faucet"]
+    def under(faucet):
+        spot = middle_of(faucet)
+        return min(fixtures, key=lambda n: (kind[n] == "toilet", gap(spot, n)))
+
+    # Where pipes end: at taps, fixtures and the street.
+    result, ends = [], {}
+    for faucet in faucets:
+        fixture = under(faucet)
+        low, high = parts[faucet]["low"], parts[faucet]["high"]
+        for pipe in near[faucet]:
+            water = parts[pipe]["look"][5:]
+            name = fixture + "_" + water
+            ends[pipe, faucet] = name
+            result.append({"name": name, "tap": {"control": name, "flow": TAPS[kind[fixture]]}, "from": name + "_tap", "to": fixture,
+                           "position": [round((low[0] + high[0]) / 2, 4), round(high[1], 4), round((low[2] + high[2]) / 2, 4)]})
+            ends[pipe, faucet] = name + "_tap"
+    for fixture in fixtures:
+        for pipe in near[fixture]:
+            drain = parts[pipe]["look"] == "pipe_drain"
+            ends[pipe, fixture] = fixture if drain else fixture + "_cistern"
+            if not drain:
+                x, y, z = middle_of(fixture)
+                result.append({"name": fixture, "cistern": dict(CISTERN, control=fixture), "from": fixture + "_cistern", "to": fixture,
+                               "position": [round(x, 4), round(parts[fixture]["high"][1], 4), round(z, 4)]})
+    street = {}
+    for name, part in parts.items():
+        if "ends" in part and part["look"] in ("pipe_cold", "pipe_drain") and min(e[0] for e in part["ends"]) < OUTSIDE:
+            number = sum(1 for n in street if parts[n]["look"] == part["look"]) + 1
+            street[name] = ("main_%d" if part["look"] == "pipe_cold" else "sewer_%d") % number
+            if part["look"] == "pipe_cold":
+                result.append({"name": street[name], "main": {"bar": STREET_BAR}, "to": street[name] + "_street"})
+            else:
+                result.append({"name": street[name], "sewer": {}, "from": street[name] + "_street"})
+
+    # What leads nowhere carries no water: the vents of the drains, for one.
+    stops = set(faucets) | set(fixtures)
+    alive = {n: set(near[n]) for n in parts if n not in stops}
+    while True:
+        dead = [n for n in alive if len(alive[n]) + (n in street) < 2]
+        if not dead:
+            break
+        for n in dead:
+            for other in alive.pop(n):
+                if other in alive:
+                    alive[other].discard(n)
+
+    def width(n):
+        return parts[n].get("radius")
+    def branches(n):
+        if n in street or "ends" in parts[n]:
+            return False
+        widths = {width(o) for o in alive[n] if width(o)}
+        return len(alive[n]) > 2 or len(widths) > 1 or n in BOILERS
+
+    def follow(start, first):
+        """The parts from a stop up to the next one."""
+        way, last = [first], start
+        while way[-1] not in stops and not branches(way[-1]):
+            onward = [n for n in alive[way[-1]] if n != last]
+            if not onward:
+                return way, None   # the street
+            last = way[-1]
+            if onward[0] in way or len(onward) > 1:
+                sys.exit("%s: cannot follow the water from here: %s" % (last, onward))
+            way.append(onward[0])
+        return way[:-1], way[-1]
+
+    done, counts = set(), collections.Counter()
+    starts = [(None, n) for n in street] + [(s, n) for s in [*faucets, *fixtures, *filter(branches, alive)] for n in sorted(near[s]) if n in alive]
+    for start, first in starts:
+        if first in done and not (branches(first) and start is not None):
+            continue
+        way, end = follow(start, first)
+        if way and way[0] in done or not way and tuple(sorted((start, end))) in done:
+            continue
+        done.update(way or [tuple(sorted((start, end)))])
+        def point_name(stop, beside):
+            if stop is None:
+                return street[beside] + "_street"
+            return ends[beside, stop] if stop in stops else stop
+        points = [corner(start)] if start and start not in stops else []
+        for n in way:
+            if "ends" in parts[n]:
+                pair = list(parts[n]["ends"])
+                if points:
+                    pair.sort(key=lambda e: math.dist(e, points[-1]))
+                elif start is None:
+                    pair.sort(key=lambda e: e[0])
+                else:
+                    pair.sort(key=lambda e: gap(e, start))
+                points += pair
+            elif "joint" in n:
+                points.append(corner(n))
+        if end and end not in stops:
+            points.append(corner(end))
+        points = [p for i, p in enumerate(points) if i == 0 or math.dist(p, points[i - 1]) > 0.0005]
+        looks = [parts[n]["look"] for n in way or [end]]
+        look = next((look for look in ("pipe_drain", "pipe_cold", "pipe_hot") if look in looks), "pipe_hot")
+        radius = next((width(n) for n in way if width(n)), None) or next(width(o) for n in (start, end) if n in alive for o in alive[n] if width(o))
+        number = {"pipe_drain": "waste", "pipe_hot": "hot", "pipe_cold": "cold"}[look]
+        counts[number] += 1
+        a, b = point_name(start, first), point_name(end, way[-1] if way else start)
+        result.append({"name": "%s_%d" % (number, counts[number]),
+                       "drain" if look == "pipe_drain" else "pipe": {"radius": round(radius, 4), "bends": sum(1 for n in way if "joint" in n)},
+                       "from": a, "to": b, "path": [[round(v, 4) for v in p] for p in points], "look": look, "objects": way})
+    return result
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     objects, meshes, mesh_names, counts = [], [], {}, collections.Counter()
+    water, water_names, links = {}, {}, []   # of the plumbing file: what is known of its parts, by name, and their names by id
     placed = set()   # machines are in more than one file
     for file_name, unit in FILES:
         path = os.path.join(sys.argv[1], file_name)
         scene, data = read_shapes(path)
         lines = read_lines(path)
         properties, frames = read_properties(lines), read_frames(lines)
+        if file_name.startswith("Duplex_Plumbing"):
+            links = read_links(lines)
         nodes = scene["nodes"]
         parents = {child: i for i, node in enumerate(nodes) for child in node.get("children", [])}
 
@@ -444,6 +646,15 @@ def main():
                 counts[own] += 1
                 entry = {"name": "%s_%d" % (own, counts[own])}
                 pipe = as_pipe(corners, triangles) if own.endswith("_pipe") else None
+                if file_name.startswith("Duplex_Plumbing") and look != "pipe_rain":
+                    turned = [add(position, tuple(dot(turn[r], c) for r in range(3))) for c in corners]
+                    about = {"look": look, "low": [min(c[i] for c in turned) for i in range(3)], "high": [max(c[i] for c in turned) for i in range(3)]}
+                    if pipe:
+                        about["radius"] = round(pipe[2], 4)
+                        about["ends"] = [add(position, tuple(dot(turn[r], add(pipe[0], scaled(pipe[1], half))) for r in range(3)))
+                                         for half in (-pipe[3] / 2, pipe[3] / 2)]
+                    water[entry["name"]] = about
+                    water_names[guid] = entry["name"]
                 rotation = axis_and_degrees(turn)
                 if pipe:
                     middle, way, radius, long = pipe
@@ -478,10 +689,13 @@ def main():
                     entry["group"] = "level_2" if position[1] > UPPER_PIPES else "level_1"
                 objects.append(entry)
 
+    pipes = plumbing(water, [(water_names[a], water_names[b]) for a, b in links if a in water_names and b in water_names])
     out = os.path.join(ROOT, "Resources", "Worlds", "duplex")
     with open(out + ".json", "w", encoding="utf-8", newline="\n") as file:
         file.write('{\n  "meshes": "duplex.meshes",\n  "objects": [\n')
         file.write(",\n".join("    " + json.dumps(entry) for entry in objects))
+        file.write('\n  ],\n  "plumbing": [\n')
+        file.write(",\n".join("    " + json.dumps(part) for part in pipes))
         file.write("\n  ]\n}\n")
     # "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every corner,
     # three corner numbers of every triangle. All numbers have 4 bytes, little-endian.

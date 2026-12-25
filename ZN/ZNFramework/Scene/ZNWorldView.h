@@ -68,6 +68,11 @@ namespace ZNFramework
 		// top of each and the object keeps its look; without, the object itself is the LED. Set it before Build().
 		void SetGlow(const std::string& look, const TouchGlow& glow, ZNMaterial* led = nullptr);
 
+		// Pipes with this look (ZNSim::PipePart) show the water in them: beads that move as fast as it
+		// does, larger where there is more of it. Pipes are not transparent, so the beads are thicker than
+		// the pipe. Only while an object of the pipe passes the filter. Set it before Build().
+		void SetBeads(const std::string& look, ZNMaterial* material) { beadLooks[look] = material; }
+
 		// The looks, glows and filter of another view, to show a second world the same way.
 		void CopyLooks(const ZNWorldView& other);
 
@@ -110,6 +115,14 @@ namespace ZNFramework
 			ZNObjectHandle handle;
 			int            level;     // of brightness, as shown now
 		};
+		// The beads in one pipe.
+		struct Stream
+		{
+			size_t                      pipe;     // index into World::GetPlumbing()
+			std::vector<float>          reached;  // length of the path up to each of its points, m
+			std::vector<ZNObjectHandle> beads;
+			bool                        shown = false;
+		};
 		// The moving top and the sides of a volume with waves.
 		struct Water
 		{
@@ -120,6 +133,8 @@ namespace ZNFramework
 		void ShowLevel(Led& led, int level);
 		void SyncLeds(const ZNSim::Simulation& simulation);
 		void RemoveLights();
+		void AddBeads(const ZNSim::World& world);
+		void SyncBeads(const ZNSim::Simulation& simulation);
 
 		ZNScene&  scene;
 		ZNVector3 offset;
@@ -145,6 +160,9 @@ namespace ZNFramework
 		// One material per brightness, shared by all LEDs of a look, so that they are drawn instanced.
 		std::map<std::pair<std::string, int>, std::unique_ptr<ZNMaterial>> ledMaterials;
 		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill, brightest first
+		std::unordered_map<std::string, ZNMaterial*> beadLooks;
+		std::vector<Stream>  streams;
+		ZNObjectHandle       beadRoot;   // parent of the beads
 		std::vector<Water>   waters;
 		std::vector<Vertex>  waterVertices;
 	};

@@ -99,6 +99,13 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="CircuitRule.cpp" />
+    <ClCompile Include="PlumbingRule.cpp">
+      <!-- Solves many equations: slow without optimization while a cistern fills up -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="RecordRule.cpp" />
     <ClCompile Include="ReturnFallenRule.cpp" />
     <ClCompile Include="Simulation.cpp" />
@@ -138,6 +145,7 @@
     <ClInclude Include="VolumeRule.h" />
     <ClInclude Include="WaveRule.h" />
     <ClInclude Include="CircuitRule.h" />
+    <ClInclude Include="PlumbingRule.h" />
     <ClInclude Include="RecordRule.h" />
     <ClInclude Include="ReturnFallenRule.h" />
     <ClInclude Include="Rule.h" />

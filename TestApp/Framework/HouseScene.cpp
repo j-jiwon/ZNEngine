@@ -1,5 +1,9 @@
 #include "HouseScene.h"
+#include "ZNSim/PlumbingRule.h"
 #include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
 
 using namespace ZNFramework;
 
@@ -83,9 +87,99 @@ void HouseScene::Initialize()
     AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f);
 
     HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
+    AddWaterBeads("pipe_cold",  ZNVector4(0.10f, 0.50f, 0.90f, 1.0f), ZNVector3(0.05f, 0.75f, 2.4f));
+    AddWaterBeads("pipe_hot",   ZNVector4(0.90f, 0.30f, 0.10f, 1.0f), ZNVector3(2.4f, 0.45f, 0.05f));
+    AddWaterBeads("pipe_drain", ZNVector4(0.45f, 0.60f, 0.30f, 1.0f), ZNVector3(0.45f, 0.75f, 0.10f));
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
     LoadWorldFile();
+    if (simulation)
+        simulation->Play();   // nothing happens until a tap is opened
+}
+
+void HouseScene::AddRules(ZNSim::Simulation& sim)
+{
+    sim.AddRule(std::make_unique<ZNSim::PlumbingRule>());
+}
+
+// By family, and from the top down.
+std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& world)
+{
+    using Type = ZNSim::PipePart::Type;
+    const std::vector<ZNSim::PipePart>& parts = world.GetPlumbing();
+    std::unordered_map<std::string, int> mainOf;   // by point
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].type == Type::Main)
+            mainOf[parts[i].to] = static_cast<int>(i);
+    for (bool more = true; more;)
+    {
+        more = false;
+        for (const ZNSim::PipePart& part : parts)
+        {
+            if (part.type != Type::Pipe || part.drain)
+                continue;
+            const auto from = mainOf.find(part.from), to = mainOf.find(part.to);
+            if ((from == mainOf.end()) == (to == mainOf.end()))
+                continue;
+            const int own = from == mainOf.end() ? to->second : from->second;
+            mainOf[part.from] = mainOf[part.to] = own;
+            more = true;
+        }
+    }
+
+    std::vector<Fixture> fixtures;
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        const ZNSim::PipePart& part = parts[i];
+        if (part.type != Type::Tap && part.type != Type::Cistern)
+            continue;
+        auto own = std::find_if(fixtures.begin(), fixtures.end(), [&](const Fixture& f) { return f.name == part.to; });
+        if (own == fixtures.end())
+        {
+            fixtures.push_back({ part.to, mainOf[part.from] });
+            own = fixtures.end() - 1;
+        }
+        own->position = part.position;
+        (part.type == Type::Cistern ? own->cistern : part.name.ends_with("_hot") ? own->hot : own->cold) = static_cast<int>(i);
+    }
+    const auto storey = [](const Fixture& f) { return f.position.y > 2.8f ? 0 : 1; };
+    std::sort(fixtures.begin(), fixtures.end(), [&](const Fixture& a, const Fixture& b) {
+        return std::make_tuple(a.main, storey(a), a.name) < std::make_tuple(b.main, storey(b), b.name);
+    });
+    return fixtures;
+}
+
+// The fixture closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
+bool HouseScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, const ZNVector3& way)
+{
+    const float reach = house == Showing::Solid ? 4.0f : 100.0f;
+    const Fixture* hit = nullptr;
+    float best = 0.0f;
+    const std::vector<Fixture> fixtures = FixturesOf(world);
+    for (const Fixture& fixture : fixtures)
+    {
+        const ZNVector3 to = fixture.position - eye;
+        const float along = to.x * way.x + to.y * way.y + to.z * way.z;
+        const float beside = (to - way * along).Length();
+        const float score = along + 10.0f * beside;
+        if (along > 0.0f && along < reach && beside < 0.2f + 0.01f * along && (!hit || score < best))
+        {
+            hit = &fixture;
+            best = score;
+        }
+    }
+    if (!hit)
+        return false;
+    const auto control = [&](int part) { return world.GetPlumbing()[part].control; };
+    if (hit->cistern >= 0)
+        SetControl(control(hit->cistern), true);
+    if (hit->cold >= 0 && hit->hot >= 0)
+    {
+        const bool cold = world.IsControlOn(control(hit->cold)), hot = world.IsControlOn(control(hit->hot));
+        SetControl(control(hit->cold), !hot);
+        SetControl(control(hit->hot), cold);
+    }
+    return true;
 }
 
 void HouseScene::ShowHouse(Showing showing)
@@ -110,17 +204,112 @@ void HouseScene::OnKeyboardEvent(const KeyboardEvent& event)
         WorldScene::OnKeyboardEvent(event);
 }
 
-// What is shown, not a condition: the same for both worlds.
-bool HouseScene::RenderPanelControls(ZNSim::Simulation&)
+// How much every family gets, and what is open. Taps are the same in both worlds, the pressure is not.
+bool HouseScene::RenderWater(ZNSim::Simulation& sim)
 {
+    ZNSim::World& world = sim.GetWorld();
+    std::vector<ZNSim::PipePart>& parts = world.GetPlumbing();
+    const std::vector<ZNSim::PipeFlow>& flows = world.GetPipeFlows();
+    bool changed = false;
+    int  family = -1;
+    bool unfolded = false, open = false;   // the list of taps, and the table in it
+    const auto tap = [&](const char* id, int part) {
+        ImGui::TableNextColumn();
+        if (part < 0)
+            return;
+        bool on = world.IsControlOn(parts[part].control);
+        if (ImGui::Checkbox(id, &on))
+            SetControl(parts[part].control, on);
+    };
+    const auto close = [&] {
+        if (open)
+            ImGui::EndTable();
+        if (unfolded)
+            ImGui::TreePop();
+        if (family >= 0)
+            ImGui::PopID();
+        unfolded = open = false;
+    };
+    for (const Fixture& fixture : FixturesOf(world))
+    {
+        if (fixture.main != family)
+        {
+            close();
+            family = fixture.main;
+            ImGui::PushID(family);
+            ZNSim::PipePart& main = parts[family];
+            ImGui::Text("%s   %.2f l/s   %.1f l so far", main.name.c_str(), flows[family].liters, flows[family].total);
+            if (ImGui::SliderFloat("Pressure", &main.bar, 0.1f, 6.0f, "%.1f bar", ImGuiSliderFlags_AlwaysClamp))
+            {
+                sim.GetInitial().plumbing[family] = main;
+                changed = true;
+            }
+            unfolded = ImGui::TreeNode("Taps");
+            if (unfolded)
+            {
+                open = ImGui::BeginTable("taps", 5, ImGuiTableFlags_SizingFixedFit);
+                for (const char* title : { "", "Cold", "Hot", "l/s", "bar" })
+                    if (open)
+                        ImGui::TableSetupColumn(title);
+                if (open)
+                    ImGui::TableHeadersRow();
+            }
+        }
+        if (!open)
+            continue;
+        ImGui::PushID(fixture.name.c_str());
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(fixture.name.c_str());
+        if (fixture.cistern >= 0)
+        {
+            ImGui::TableNextColumn();
+            if (ImGui::SmallButton("Flush"))
+                SetControl(parts[fixture.cistern].control, true);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.0f %%", 100.0f * flows[fixture.cistern].level);
+        }
+        else
+        {
+            tap("##cold", fixture.cold);
+            tap("##hot", fixture.hot);
+        }
+        float liters = 0.0f, bar = 0.0f;
+        for (const int part : { fixture.cold, fixture.hot, fixture.cistern })
+            if (part >= 0)
+            {
+                liters += flows[part].liters;
+                bar = flows[part].bar;
+            }
+        ImGui::TableNextColumn();
+        ImGui::Text("%.3f", liters);
+        ImGui::TableNextColumn();
+        ImGui::Text("%.2f", bar);
+        ImGui::PopID();
+    }
+    close();
+    if (ImGui::Button("Close all taps"))
+        for (const ZNSim::PipePart& part : parts)
+            if (part.type == ZNSim::PipePart::Type::Tap)
+                SetControl(part.control, false);
+    return changed;
+}
+
+bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
+{
+    ImGui::TextUnformatted("Click a tap or a toilet, or here:");
+    const bool changed = RenderWater(sim);
+
+    // What is shown, not a condition: the same for both worlds.
+    ImGui::Separator();
     ImGui::TextUnformatted("Walls and floors (X)");
     int showing = static_cast<int>(house);
-    bool changed = ImGui::RadioButton("Solid", &showing, static_cast<int>(Showing::Solid));
+    bool other = ImGui::RadioButton("Solid", &showing, static_cast<int>(Showing::Solid));
     ImGui::SameLine();
-    changed |= ImGui::RadioButton("See-through", &showing, static_cast<int>(Showing::SeeThrough));
+    other |= ImGui::RadioButton("See-through", &showing, static_cast<int>(Showing::SeeThrough));
     ImGui::SameLine();
-    changed |= ImGui::RadioButton("Hidden", &showing, static_cast<int>(Showing::Hidden));
-    if (changed)
+    other |= ImGui::RadioButton("Hidden", &showing, static_cast<int>(Showing::Hidden));
+    if (other)
         ShowHouse(static_cast<Showing>(showing));
     if (house == Showing::SeeThrough)
     {
@@ -155,5 +344,5 @@ bool HouseScene::RenderPanelControls(ZNSim::Simulation&)
             ShowPart(i, shown);
         ImGui::PopID();
     }
-    return false;
+    return changed;
 }

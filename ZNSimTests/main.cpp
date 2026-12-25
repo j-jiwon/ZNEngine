@@ -1,6 +1,7 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   ZNSimTests.exe [Resources folder]
 #include "ZNSim/CircuitRule.h"
+#include "ZNSim/PlumbingRule.h"
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
@@ -1819,6 +1820,232 @@ namespace
 		CHECK(DifferentConditions(desc, desc).empty() && DifferentConditions(desc, other).size() == 1);
 	}
 
+	size_t PipeIndex(const World& world, const std::string& name)
+	{
+		for (size_t i = 0; i < world.GetPlumbing().size(); ++i)
+			if (world.GetPlumbing()[i].name == name)
+				return i;
+		CHECK(!"no such pipe");
+		return 0;
+	}
+
+	const PipeFlow& FlowOf(const World& world, const std::string& name)
+	{
+		return world.GetPipeFlows()[PipeIndex(world, name)];
+	}
+
+	// As much water leaves every point as flows into it. A cistern keeps some for a while.
+	bool WaterBalanced(const World& world, bool drains)
+	{
+		std::map<std::string, float> sum;
+		for (size_t i = 0; i < world.GetPlumbing().size(); ++i)
+		{
+			const PipePart& part = world.GetPlumbing()[i];
+			const float liters = world.GetPipeFlows()[i].liters;
+			if (part.type == PipePart::Type::Sewer)
+				continue;
+			if (part.type != PipePart::Type::Main && !part.drain)
+				sum[part.from] -= liters;
+			if (part.type == PipePart::Type::Pipe && part.drain && drains)
+				sum[part.from] -= liters;
+			if (!part.drain && part.type != PipePart::Type::Tap && part.type != PipePart::Type::Cistern)
+				sum[part.to] += liters;
+			else if (drains)
+				sum[part.to] += liters;
+		}
+		for (const PipePart& part : world.GetPlumbing())
+			if (part.type == PipePart::Type::Sewer)
+				sum.erase(part.from);
+		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return Near(point.second, 0.0f, 1e-3f); });
+	}
+
+	void TestPlumbing()
+	{
+		// A main at the bottom, a tap low and one 10 m up, a toilet, and drains drawn against the flow.
+		const auto world = [](const char* change = "", const char* with = "") {
+			std::string text = R"({"plumbing":[
+				{"name":"street","main":{"bar":3},"to":"in"},
+				{"name":"feed","pipe":{"radius":0.01,"bends":2},"from":"in","to":"split","path":[[0,0,0],[10,0,0]],"look":"cold","objects":["a","b"]},
+				{"name":"up","pipe":{"radius":0.01},"from":"high","to":"split","path":[[10,10,0],[10,0,0]]},
+				{"name":"low_tap","tap":{"control":"low","flow":0.2},"from":"split","to":"basin","position":[10,0,0]},
+				{"name":"high_tap","tap":{"control":"high","flow":0.2},"from":"high","to":"basin","position":[10,10,0]},
+				{"name":"toilet","cistern":{"control":"flush","fill":0.15,"liters":6},"from":"split","to":"bowl","position":[10,0,0]},
+				{"name":"waste","drain":{"radius":0.05},"from":"out","to":"basin","path":[[0,-2,0],[10,-1,0]]},
+				{"name":"soil","drain":{"radius":0.05},"from":"bowl","to":"basin","path":[[10,-1,1],[10,-1,0]]},
+				{"name":"canal","sewer":{},"from":"out"}]})";
+			if (*change)
+			{
+				const size_t at = text.find(change);
+				CHECK(at != std::string::npos);
+				if (at != std::string::npos)
+					text.replace(at, std::strlen(change), with);
+			}
+			return text;
+		};
+		WorldDesc desc;
+		std::string error;
+		CHECK(ParseWorld(world(), desc, error));
+		if (desc.plumbing.size() != 9) return;
+		CHECK(desc.plumbing[1].bends == 2 && desc.plumbing[1].objects.size() == 2 && desc.plumbing[1].look == "cold" && desc.plumbing[6].drain);
+
+		const auto start = [&](float bar = 3.0f) {
+			WorldDesc changed = desc;
+			changed.plumbing[0].bar = bar;
+			auto sim = std::make_unique<Simulation>(changed);
+			sim->AddRule(std::make_unique<PlumbingRule>());
+			return sim;
+		};
+		const auto flow = [](const Simulation& sim, const char* name) { return FlowOf(sim.GetWorld(), name).liters; };
+
+		// Nothing open: nothing flows, and ten metres of water weigh about a bar.
+		auto sim = start();
+		sim->Step(10);
+		for (const PipeFlow& f : sim->GetWorld().GetPipeFlows())
+			CHECK(f.liters == 0.0f && f.speed == 0.0f && f.total == 0.0);
+		CHECK(Near(FlowOf(sim->GetWorld(), "low_tap").bar, 3.0f, 1e-3f) && Near(FlowOf(sim->GetWorld(), "high_tap").bar, 3.0f - 0.981f, 1e-3f));
+
+		// One tap. What the pipe uses up and what the tap uses up together are what the street gives.
+		sim->GetWorld().SetControl("low", true);
+		sim->Step(240);
+		const float alone = flow(*sim, "low_tap"), left = FlowOf(sim->GetWorld(), "low_tap").bar;
+		CHECK(alone > 0.15f && alone < 0.2f && Near(left, 3.0f * (alone / 0.2f) * (alone / 0.2f), 0.01f));
+		const double speed = alone * 1e-3 / (3.14159265 * 1e-4), worth = 0.5 * 1000.0 * speed * speed;
+		const double friction = worth * (10.0 / 0.02 * 0.316 / std::pow(speed * 0.02 / 1e-6, 0.25) + 2 * 0.9);
+		CHECK(Near(left, static_cast<float>(3.0 - friction / 1e5), 0.005f));
+		CHECK(Near(FlowOf(sim->GetWorld(), "feed").speed, static_cast<float>(speed), 1e-3f));
+		CHECK(Near(static_cast<float>(FlowOf(sim->GetWorld(), "feed").run), static_cast<float>(speed), 0.02f));
+		CHECK(Near(static_cast<float>(FlowOf(sim->GetWorld(), "street").total), alone, 1e-3f));
+		CHECK(Near(flow(*sim, "waste"), -alone, 1e-5f) && flow(*sim, "soil") == 0.0f && FlowOf(sim->GetWorld(), "waste").run < 0.0);
+		CHECK(WaterBalanced(sim->GetWorld(), true));
+
+		// The one upstairs gets less, and both get less when both are open.
+		sim->GetWorld().SetControl("low", false);
+		sim->GetWorld().SetControl("high", true);
+		sim->Step();
+		const float upstairs = flow(*sim, "high_tap");
+		CHECK(upstairs > 0.05f && upstairs < 0.9f * alone && Near(flow(*sim, "up"), -upstairs, 1e-4f) && flow(*sim, "low_tap") == 0.0f);
+		sim->GetWorld().SetControl("low", true);
+		sim->Step();
+		CHECK(flow(*sim, "low_tap") < alone - 0.001f && flow(*sim, "high_tap") < upstairs - 0.001f);
+		CHECK(Near(flow(*sim, "feed"), flow(*sim, "low_tap") + flow(*sim, "high_tap"), 1e-4f) && WaterBalanced(sim->GetWorld(), true));
+
+		// Too little pressure for ten metres: nothing upstairs, and no air sucked in either.
+		auto weak = start(0.8f);
+		weak->GetWorld().SetControl("high", true);
+		weak->GetWorld().SetControl("low", true);
+		weak->Step(10);
+		CHECK(flow(*weak, "high_tap") == 0.0f && flow(*weak, "low_tap") > 0.05f && FlowOf(weak->GetWorld(), "high_tap").bar < 0.0f);
+		// Turning the pressure up while it runs works at once. Without weight, height does not matter.
+		weak->GetWorld().GetPlumbing()[0].bar = 3.0f;
+		weak->Step();
+		CHECK(Near(flow(*weak, "low_tap"), flow(*sim, "low_tap"), 1e-4f) && Near(flow(*weak, "high_tap"), flow(*sim, "high_tap"), 1e-4f));
+		weak->GetWorld().SetControl("low", false);
+		weak->GetWorld().SetControl("high", false);
+		weak->GetWorld().GetEnvironment().gravity = ZNVector3();
+		weak->Step();
+		CHECK(Near(FlowOf(weak->GetWorld(), "high_tap").bar, 3.0f, 1e-3f));
+
+		// A flush: 6 l out within seconds, then back in, closing by itself.
+		auto flush = start();
+		flush->GetWorld().SetControl("flush", true);
+		flush->Step(240);
+		CHECK(flow(*flush, "soil") > 1.0f && flow(*flush, "waste") < -1.0f && FlowOf(flush->GetWorld(), "toilet").level < 0.9f);
+		flush->Step(5 * 240);
+		CHECK(!flush->GetWorld().IsControlOn("flush") && flow(*flush, "soil") == 0.0f && flow(*flush, "toilet") > 0.1f);
+		CHECK(FlowOf(flush->GetWorld(), "toilet").level < 0.3f && WaterBalanced(flush->GetWorld(), false));
+		flush->Step(120 * 240);
+		CHECK(FlowOf(flush->GetWorld(), "toilet").level == 1.0f && flow(*flush, "toilet") == 0.0f && flow(*flush, "street") == 0.0f);
+		const double in = FlowOf(flush->GetWorld(), "street").total, out = FlowOf(flush->GetWorld(), "waste").total;
+		CHECK(in > 5.9 && in < 7.5 && Near(static_cast<float>(in), static_cast<float>(out), 0.02f));
+		flush->Reset();
+		CHECK(FlowOf(flush->GetWorld(), "street").total == 0.0 && FlowOf(flush->GetWorld(), "toilet").level == 1.0f);
+
+		// Mistakes in the file.
+		const char* const mistakes[][2] = {
+			{ R"("main":{"bar":3},)", "" }, { R"("bar":3)", R"("bar":0)" }, { R"({"bar":3})", R"({"bar":3,"volts":1})" },
+			{ R"("radius":0.01,"bends":2)", R"("bends":2)" }, { R"("bends":2)", R"("bends":-1)" }, { R"("bends":2)", R"("bends":1.5)" },
+			{ R"([[0,0,0],[10,0,0]])", R"([[0,0,0]])" }, { R"([[0,0,0],[10,0,0]])", R"([[0,0,0],[0,0,0],[10,0,0]])" },
+			{ R"([[0,0,0],[10,0,0]])", R"([[0,0,0],[11,0,0]])" }, { R"("to":"in"})", R"("to":"inn"})" }, { R"("to":"in"})", R"("from":"x","to":"in"})" },
+			{ R"("from":"high","to":"split")", R"("from":"split","to":"split")" }, { R"("control":"low",)", "" }, { R"("flow":0.2)", R"("flow":-1)" },
+			{ R"(,"position":[10,0,0])", "" }, { R"("from":"out"})", R"("from":"outt"})" }, { R"("name":"soil")", R"("name":"waste")" },
+			{ R"("from":"bowl")", R"("from":"bowll")" }, { R"("sewer":{})", R"("sewer":{},"tap":{})" }, { R"("liters":6)", R"("liters":0)" },
+			{ R"("name":"canal")", R"("name":"canal","look":"x")" }, { R"("from":"bowl","to":"basin","path":[[10,-1,1],[10,-1,0]])", R"("from":"bowl","to":"split","path":[[10,-1,1],[10,0,0]])" },
+		};
+		for (const auto& mistake : mistakes)
+		{
+			const bool accepted = ParseWorld(world(mistake[0], mistake[1]), desc, error);
+			CHECK(!accepted && !error.empty());
+			if (accepted)
+				std::printf("  accepted: %s\n", mistake[1]);
+		}
+		CHECK(desc.plumbing.size() == 9);
+	}
+
+	void TestHousePlumbing(const std::filesystem::path& resources)
+	{
+		using Type = PipePart::Type;
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "duplex.json", desc, error));
+		if (!error.empty()) std::printf("  %s\n", error.c_str());
+		Simulation sim(desc);
+		sim.AddRule(std::make_unique<PlumbingRule>());
+		World& world = sim.GetWorld();
+		std::map<std::string, int> uses;
+		int taps = 0, cisterns = 0;
+		for (const PipePart& part : world.GetPlumbing())
+		{
+			taps += part.type == Type::Tap;
+			cisterns += part.type == Type::Cistern;
+			for (const std::string& object : part.objects)
+			{
+				++uses[object];
+				CHECK(world.Find(object));
+			}
+		}
+		CHECK(taps == 24 && cisterns == 4 && uses.size() > 300);
+		CHECK(std::all_of(uses.begin(), uses.end(), [](const auto& use) { return use.second == 1; }));
+
+		// Every tap alone gives a usable amount, from one main and into one sewer.
+		for (const PipePart& part : desc.plumbing)
+		{
+			if (part.type != Type::Tap)
+				continue;
+			world.SetControl(part.control, true);
+			sim.Step();
+			const float liters = FlowOf(world, part.name).liters;
+			CHECK(liters > 0.4f * part.flow && liters < part.flow && WaterBalanced(world, true));
+			const float a = FlowOf(world, "main_1").liters, b = FlowOf(world, "main_2").liters;
+			CHECK(Near((std::max)(a, b), liters, 1e-3f) && (std::min)(a, b) == 0.0f);
+			world.SetControl(part.control, false);
+		}
+
+		// Somebody showers downstairs and the bath is turned on: the shower gets a little weaker, as the
+		// pipes are wide. The neighbours do not notice.
+		world.SetControl("shower_2_cold", true);
+		world.SetControl("shower_1_cold", true);
+		sim.Step();
+		const float shower = FlowOf(world, "shower_2_cold").liters, neighbour = FlowOf(world, "shower_1_cold").liters;
+		world.SetControl("bathtub_2_cold", true);
+		world.SetControl("bathtub_2_hot", true);
+		sim.Step();
+		CHECK(FlowOf(world, "shower_2_cold").liters < shower - 0.0003f && FlowOf(world, "shower_1_cold").liters == neighbour);
+
+		// Everything open at once.
+		for (const PipePart& part : desc.plumbing)
+			if (!part.control.empty())
+				world.SetControl(part.control, true);
+		sim.Step(240);
+		CHECK(WaterBalanced(world, false));
+		CHECK(FlowOf(world, "main_1").liters > 0.5f && FlowOf(world, "main_2").liters > 0.5f);
+
+		WorldDesc other = desc;
+		for (PipePart& part : other.plumbing)
+			if (part.name == "main_1")
+				part.bar = 1.0f;
+		CHECK(DifferentConditions(desc, desc).empty() && DifferentConditions(desc, other).size() == 1);
+	}
+
 	// What the renderer shows (Transform's Euler angles) must match the simulated rotation.
 	void TestQuaternion()
 	{
@@ -1887,6 +2114,8 @@ int main(int argc, char** argv)
 		TestBreaker();
 		TestRay();
 		TestElectricRoom(resources);
+		TestPlumbing();
+		TestHousePlumbing(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestMeshFile(resources);
