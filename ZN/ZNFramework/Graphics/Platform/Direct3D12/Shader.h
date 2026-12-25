@@ -15,6 +15,7 @@ namespace ZNFramework
 		void SetRenderTargetFormats(uint32 numRenderTargets, const DXGI_FORMAT* formats);
 		void DisableDepthTest() override;
 		void DisableDepthWrite() override;
+		void HideBackFaces() override;
 		void TargetSceneColor() override;
 		void EnableAlphaBlend() override;
 		// Pure additive (src + dst), ignoring alpha — used to combine bloom mip levels.

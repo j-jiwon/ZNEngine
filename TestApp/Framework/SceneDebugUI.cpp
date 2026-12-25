@@ -245,6 +245,12 @@ void SceneDebugUI::RenderDebugPanel(ZNScene* scene)
     if (ImGui::Checkbox("Wireframe", &wireframe))
         cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
 
+    // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
+    ImGui::SameLine();
+    bool tearing = ZNGraphicsContext::GetInstance().IsTearingAllowed();
+    if (ImGui::Checkbox("Allow Tearing", &tearing))
+        ZNGraphicsContext::GetInstance().SetTearingAllowed(tearing);
+
     // Instanced draws (common to all scenes). Off = every object issues its own draw, i.e. the
     // pre-instancing behaviour, so the Stats panel's Draw Calls / frame time can be read before and
     // after on an otherwise identical frame. Forced off in wireframe, which needs per-object

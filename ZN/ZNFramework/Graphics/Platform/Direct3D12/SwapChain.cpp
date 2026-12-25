@@ -63,8 +63,11 @@ void SwapChain::Resize(uint32 inWidth, uint32 inHeight)
 
 void SwapChain::Present()
 {
-    // Sync interval 0 + ALLOW_TEARING (when supported) = uncapped present, no DWM vsync cap.
-    HRESULT hr = swapChain->Present(0, presentFlags);
+    // Without the tearing flag the monitor shows the newest finished frame, whole; measured, that holds the
+    // app to about two frames per refresh. With it nothing waits, but a frame replaces the last one halfway
+    // down the screen, and turning the camera quickly breaks upright edges into steps.
+    const bool tearing = ZNGraphicsContext::GetInstance().IsTearingAllowed();
+    HRESULT hr = swapChain->Present(0, tearing ? presentFlags : 0);
 
     // Window fully occluded (covered/minimized): DXGI didn't present. Not an error — just skip
     // and retry next frame.
@@ -86,8 +89,7 @@ void SwapChain::CreateSwapChainInternal()
 {
     swapChain.Reset();
 
-    // Detect tearing support (uncapped windowed present). Falls back to plain vsync present when
-    // the adapter/OS doesn't support it, so both flags stay 0.
+    // Detect tearing support. Both flags stay 0 when the adapter/OS doesn't support it.
     {
         BOOL allowTearing = FALSE;
         ComPtr<IDXGIFactory5> factory5;

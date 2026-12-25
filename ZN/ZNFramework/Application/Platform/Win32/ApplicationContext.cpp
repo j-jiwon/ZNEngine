@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include <Windows.h>
+#include <objbase.h>
 #include <iostream>
 #include "ApplicationContext.h"
 #include "ZNFramework.h"
@@ -20,6 +21,14 @@
 using namespace ZNFramework;
 using namespace ZNFramework::Platform::Direct3D;
 using namespace std;
+
+ApplicationContext::ApplicationContext()
+{
+	// Images are read with WIC, which is COM. Without this it only works for as long as a thread of
+	// somebody else (a driver, for instance) happens to keep COM alive, and loading then fails now and
+	// then. Never undone: DirectXTex keeps its WIC factory until the process ends.
+	ThrowIfFailed(::CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+}
 
 ApplicationContext::~ApplicationContext()
 {

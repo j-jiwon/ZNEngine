@@ -54,7 +54,7 @@ enum class SRV_REGISTER : uint8
 
 enum
 {
-	SWAP_CHAIN_BUFFER_COUNT = 2,
+	SWAP_CHAIN_BUFFER_COUNT = 3,   // more than 2: without tearing, one is on screen and one waits for it
 	CBV_REGISTER_COUNT = CBV_REGISTER::END,
 	SRV_REGISTER_COUNT = static_cast<uint8>(SRV_REGISTER::END) - CBV_REGISTER_COUNT,
 	REGISTER_COUNT = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT,

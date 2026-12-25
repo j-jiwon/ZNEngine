@@ -259,6 +259,17 @@ def crossings(origin, way, corners, triangles):
     return count
 
 
+def along(a, b, c, d):
+    """Whether the lines a-b and c-d lie on each other for some length."""
+    way = sub(b, a)
+    size = length(way)
+    way = scaled(way, 1.0 / size)
+    if any(length(cross(sub(p, a), way)) > 0.0005 for p in (c, d)):
+        return False
+    ends = sorted((dot(sub(c, a), way), dot(sub(d, a), way)))
+    return min(size, ends[1]) - max(0.0, ends[0]) > 0.001
+
+
 def facing_out(corners, triangles):
     """Counterclockwise seen from outside, which not all of the file is."""
     triangles = list(triangles)
@@ -287,10 +298,23 @@ def facing_out(corners, triangles):
                                 triangles[other] = (x, z, y)
             yield group
 
-    bodies = {}
-    for body in grown(False):
-        for t in body:
-            bodies[t] = body
+    # The sides of a hole in a wall may share no edge with the wall: one of them has it in pieces.
+    bodies = {t: body for body in grown(False) for t in body}
+    open_edges = []
+    for edge, own in edges.items():
+        if len(own) == 1:
+            a, b = (corners[c] for c in edge)
+            open_edges.append((edge, own[0], [min(p) - 0.0005 for p in zip(a, b)], [max(p) + 0.0005 for p in zip(a, b)]))
+    open_edges.sort(key=lambda e: e[2][0])
+    for i, (one, t, low, high) in enumerate(open_edges):
+        for other, u, low2, high2 in open_edges[i + 1:]:
+            if low2[0] > high[0]:
+                break
+            if bodies[t] is not bodies[u] and low2[1] <= high[1] and low[1] <= high2[1] and low2[2] <= high[2] and low[2] <= high2[2] \
+                    and along(*(corners[c] for c in one + other)):
+                joined = bodies[t] + bodies[u]
+                for x in joined:
+                    bodies[x] = joined
     for patch in list(grown(True)):
         whole = [triangles[t] for t in bodies[patch[0]]]
         closed = all(len(edges[tuple(sorted((triangles[t][k], triangles[t][(k + 1) % 3])))]) == 2 for t in patch for k in range(3))

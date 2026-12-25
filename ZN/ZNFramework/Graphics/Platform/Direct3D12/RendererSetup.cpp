@@ -56,6 +56,12 @@ ZNShader* RendererSetup::LoadShaders()
     context.SetGBufferShader(LoadShader(L"gbuffer.hlsli", _countof(kGBufferFormats), kGBufferFormats));
     context.SetGBufferInstancedShader(LoadShader(L"gbuffer_instanced.hlsli", _countof(kGBufferFormats), kGBufferFormats));
 
+    ZNShader* front = LoadShader(L"gbuffer.hlsli", _countof(kGBufferFormats), kGBufferFormats);
+    ZNShader* frontInstanced = LoadShader(L"gbuffer_instanced.hlsli", _countof(kGBufferFormats), kGBufferFormats);
+    front->HideBackFaces();
+    frontInstanced->HideBackFaces();
+    context.SetGBufferFrontShaders(front, frontInstanced);
+
     // HDR SceneColor -> LDR BackBuffer (ACES + gamma)
     ZNShader* toneMap = LoadShader(L"tonemap.hlsli");
     toneMap->DisableDepthTest();

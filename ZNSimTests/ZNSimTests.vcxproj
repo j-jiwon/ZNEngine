@@ -66,6 +66,8 @@
       <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
+      <!-- Not the default, incremental one: it once kept code made for an older class layout, and the app crashed. -->
+      <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>

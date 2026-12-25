@@ -152,6 +152,11 @@ namespace ZNFramework
 		float GetBloomThreshold() const { return bloomThreshold; }
 		float GetBloomIntensity() const { return bloomIntensity; }
 
+		// Draw only the outsides of opaque objects. Where two solids touch, their faces are in the same
+		// place and flicker when seen from inside one of them; of the two, only one faces the camera.
+		// Needs meshes with consistent triangles, which ZNMeshFactory::CreateCube does not make.
+		void HideBackFaces(bool hide) { hideBackFaces = hide; }
+
 		// Same re-apply-on-scene-switch pattern as ApplyEnvCubemap(), for the bloom settings.
 		void ApplyBloom();
 
@@ -245,5 +250,7 @@ namespace ZNFramework
 		// Bloom grade (see SetBloom). Defaults mirror BloomChain/ToneMappingPass's own.
 		float bloomThreshold = 1.6f;
 		float bloomIntensity = 0.35f;
+
+		bool hideBackFaces = false;
 	};
 }

@@ -114,7 +114,10 @@ void ZNScene::Render()
 	SyncGraphicsContext();
 
 	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
-	ZNShader* instancedShader = ctx.GetGBufferInstancedShader();
+	ZNShader* singleShader = hideBackFaces ? ctx.GetGBufferFrontShader() : ctx.GetGBufferShader();
+	ZNShader* instancedShader = hideBackFaces ? ctx.GetGBufferFrontInstancedShader() : ctx.GetGBufferInstancedShader();
+	if (hideBackFaces && singleShader)
+		singleShader->Bind();   // GBufferPass has bound the normal one
 
 	if (!InstancingUsable(instancedShader))
 	{
@@ -140,14 +143,13 @@ void ZNScene::Render()
 		}
 	}
 
-	// ...then restore the normal GBuffer PSO before the per-object path, which (via
+	// ...then restore the per-object GBuffer PSO before the per-object path, which (via
 	// Material::Bind()) assumes it's already bound and never rebinds it itself in MRT mode.
 	if (!singles.empty())
 	{
 		if (!batched.empty())
 		{
-			ZNShader* normalShader = ctx.GetGBufferShader();
-			if (normalShader) normalShader->Bind();
+			if (singleShader) singleShader->Bind();
 		}
 		for (ZNGameObject* obj : singles)
 			obj->Render();

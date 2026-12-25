@@ -9,7 +9,7 @@ namespace ZNFramework
 	class ApplicationContext : public ZNApplicationContext
 	{
 	public:
-		ApplicationContext() = default;
+		ApplicationContext();
 		~ApplicationContext();
 
 		int MessageLoop() override;

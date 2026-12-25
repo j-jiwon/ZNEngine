@@ -82,6 +82,7 @@ void HouseScene::Initialize()
     AddLook("cloth",     ZNVector4(0.28f, 0.36f, 0.48f, 1.0f), 0.95f);
     AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f);
 
+    HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
     LoadWorldFile();
@@ -121,6 +122,12 @@ bool HouseScene::RenderPanelControls(ZNSim::Simulation&)
     changed |= ImGui::RadioButton("Hidden", &showing, static_cast<int>(Showing::Hidden));
     if (changed)
         ShowHouse(static_cast<Showing>(showing));
+    if (house == Showing::SeeThrough)
+    {
+        float percent = GetSeeThroughOpacity() * 100.0f;
+        if (ImGui::SliderFloat("Opacity", &percent, 0.5f, 60.0f, "%.1f %%", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+            SetSeeThroughOpacity(percent / 100.0f);
+    }
 
     ImGui::Separator();
     for (size_t i = 0; i < std::size(kStoreys); ++i)

@@ -221,8 +221,8 @@ LRESULT Window::WindowProc(HWND inHwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         ::SetCapture(hwnd);
         mouseEvent.state = MOUSE_STATE::DOWN;
         mouseEvent.type = mouseType;
-        mouseEvent.x = LOWORD(lParam);
-        mouseEvent.y = HIWORD(lParam);
+        mouseEvent.x = GET_X_LPARAM(lParam);   // negative left of the window
+        mouseEvent.y = GET_Y_LPARAM(lParam);
         OnMouseEvent(mouseEvent);
         break;
     case WM_LBUTTONUP:
@@ -231,15 +231,15 @@ LRESULT Window::WindowProc(HWND inHwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
         ::ReleaseCapture();
         mouseEvent.state = MOUSE_STATE::UP;
         mouseEvent.type = mouseType;
-        mouseEvent.x = LOWORD(lParam);
-        mouseEvent.y = HIWORD(lParam);
+        mouseEvent.x = GET_X_LPARAM(lParam);   // negative left of the window
+        mouseEvent.y = GET_Y_LPARAM(lParam);
         OnMouseEvent(mouseEvent);
         break;
     case WM_MOUSEMOVE:
         mouseEvent.state = MOUSE_STATE::MOVE;
         mouseEvent.type = mouseType;
-        mouseEvent.x = LOWORD(lParam);
-        mouseEvent.y = HIWORD(lParam);
+        mouseEvent.x = GET_X_LPARAM(lParam);   // negative left of the window
+        mouseEvent.y = GET_Y_LPARAM(lParam);
         OnMouseMove(mouseEvent);
         OnMouseEvent(mouseEvent);
         break;

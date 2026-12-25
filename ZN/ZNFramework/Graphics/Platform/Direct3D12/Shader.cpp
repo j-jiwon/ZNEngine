@@ -245,6 +245,14 @@ void Shader::TargetSceneColor()
 	SetRenderTargetFormats(1, &hdrFormat);
 }
 
+void Shader::HideBackFaces()
+{
+	pipelineDesc.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
+	pipelineDesc.RasterizerState.FrontCounterClockwise = TRUE;   // as ZNMeshFactory makes them
+
+	RebuildPSO();
+}
+
 void Shader::DisableDepthTest()
 {
 	pipelineDesc.DepthStencilState.DepthEnable = FALSE;

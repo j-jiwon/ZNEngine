@@ -52,11 +52,23 @@ void WorldScene::SetShowing(const char* look, Showing showing)
     if (showing == Showing::SeeThrough && !own.seeThrough)
     {
         ZNVector4 color = own.solid->GetParams().albedoColor;
-        color.w = 0.035f;   // several walls are behind each other
+        color.w = seeThroughOpacity;
         materials.emplace_back(ZNMaterialFactory::CreatePBR(volumeShader.get(), color));
         own.seeThrough = materials.back().get();
     }
     view.SetLook(look, showing == Showing::Solid ? own.solid : own.seeThrough, showing == Showing::SeeThrough);
+}
+
+void WorldScene::SetSeeThroughOpacity(float opacity)
+{
+    seeThroughOpacity = opacity;
+    for (auto& [look, own] : lookMaterials)
+        if (own.seeThrough)
+        {
+            MaterialParams params = own.seeThrough->GetParams();
+            params.albedoColor.w = opacity;
+            own.seeThrough->SetParams(params);
+        }
 }
 
 void WorldScene::SetGroupShown(const std::string& group, bool shown)

@@ -124,10 +124,20 @@ namespace ZNFramework
         void SetGBufferInstancedShader(ZNShader* inShader) { gbufferInstancedShader = inShader; }
         ZNShader* GetGBufferInstancedShader() const { return gbufferInstancedShader; }
 
+        // The same two without back faces, for scenes that ask for it (see ZNScene::HideBackFaces).
+        void SetGBufferFrontShaders(ZNShader* single, ZNShader* instanced) { gbufferFrontShader = single; gbufferFrontInstancedShader = instanced; }
+        ZNShader* GetGBufferFrontShader() const { return gbufferFrontShader; }
+        ZNShader* GetGBufferFrontInstancedShader() const { return gbufferFrontInstancedShader; }
+
         // Instanced shadow-depth variant, same idea as the GBuffer one -- used by
         // ZNScene::RenderShadow() to batch shadow casters that share a Mesh.
         void SetShadowInstancedShader(ZNShader* inShader) { shadowInstancedShader = inShader; }
         ZNShader* GetShadowInstancedShader() const { return shadowInstancedShader; }
+
+        // Off: only whole frames reach the monitor, which also limits the frame rate. On: as many frames
+        // as possible, for measuring, with a visible break where one replaces another.
+        void SetTearingAllowed(bool v) { tearingAllowed = v; }
+        bool IsTearingAllowed() const  { return tearingAllowed; }
 
         // Master switch for every instanced-draw path (GBuffer, shadow, offscreen cameras). Off
         // means each object issues its own draw, i.e. exactly the pre-instancing behaviour -- so
@@ -154,9 +164,12 @@ namespace ZNFramework
         ZNTableDescriptorHeap* descHeap = nullptr;
         ZNShader* gbufferShader = nullptr;
         ZNShader* gbufferInstancedShader = nullptr;
+        ZNShader* gbufferFrontShader = nullptr;
+        ZNShader* gbufferFrontInstancedShader = nullptr;
         ZNShader* shadowInstancedShader = nullptr;
         ZNShader* toneMapShader = nullptr;
         bool instancingEnabled = true;
+        bool tearingAllowed = false;
         ZNCamera* camera = nullptr;
         std::vector<ZNSpotLight*> spotLights;
         std::vector<ZNPointLight*> pointLights;

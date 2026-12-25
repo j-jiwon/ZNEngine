@@ -49,9 +49,8 @@ namespace ZNFramework
 		uint32 width;
 		uint32 height;
 
-		// Tearing support: uncaps the framerate in windowed mode (bypasses the DWM vsync
-		// half-rate cap). Set at creation when the adapter/OS supports it; must be echoed on
-		// ResizeBuffers and on Present. 0 when unsupported (falls back to plain vsync present).
+		// Tearing support. Set at creation when the adapter/OS supports it; swapChainFlags must be
+		// echoed on ResizeBuffers. Used on Present only while ZNGraphicsContext allows tearing.
 		UINT swapChainFlags = 0; // DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
 		UINT presentFlags   = 0; // DXGI_PRESENT_ALLOW_TEARING
 	};

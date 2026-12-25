@@ -60,6 +60,9 @@ protected:
     // Seen from the next frame on.
     void SetShowing(const char* look, Showing showing);
     void SetGroupShown(const std::string& group, bool shown);
+    // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.
+    void SetSeeThroughOpacity(float opacity);
+    float GetSeeThroughOpacity() const { return seeThroughOpacity; }
 
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
 
@@ -93,6 +96,7 @@ private:
     };
     std::unordered_map<std::string, LookMaterials> lookMaterials;
     std::set<std::string> hiddenLooks, hiddenGroups;
+    float seeThroughOpacity = 0.08f;   // low: several walls are behind each other
 
     // Both kept in step with `simulation`; null unless two worlds are compared.
     std::unique_ptr<ZNSim::Simulation>        second;

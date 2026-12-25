@@ -129,7 +129,7 @@ namespace ZNFramework
 			const uint32 first = static_cast<uint32>(i);
 			for (size_t k = i; k < i + 3; ++k)
 				vertices.push_back(Vertex(corners[k], ZNVector4(1, 1, 1, 1), ZNVector2(corners[k].x, corners[k].z), normal));
-			indices.insert(indices.end(), { first, first + 2, first + 1 });   // the renderer's front is clockwise
+			indices.insert(indices.end(), { first, first + 2, first + 1 });   // on screen the front is counterclockwise
 		}
 
 		ZNMesh* mesh = Platform::CreateMesh();
