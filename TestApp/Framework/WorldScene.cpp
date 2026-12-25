@@ -160,7 +160,7 @@ void WorldScene::SetComparing(bool on)
     if (!simulation || on == (second != nullptr))
         return;
     const ZNSim::WorldDesc desc = simulation->GetInitial();
-    const auto controls = simulation->GetWorld().GetControlsOn();
+    const auto controls = SwitchesOn();
     Start(desc, on ? &desc : nullptr);
     for (const std::string& control : controls)
         SetControl(control, true);
@@ -203,10 +203,21 @@ void WorldScene::ResetAll()
         second->Reset();
 }
 
+// What people switched on. A breaker that let go is a result, so it starts closed again.
+std::vector<std::string> WorldScene::SwitchesOn() const
+{
+    const ZNSim::World& world = simulation->GetWorld();
+    std::vector<std::string> on(world.GetControlsOn().begin(), world.GetControlsOn().end());
+    for (const ZNSim::CircuitPart& part : world.GetCircuit())
+        if (part.type == ZNSim::CircuitPart::Type::Breaker)
+            std::erase(on, part.control);
+    return on;
+}
+
 // After a condition changed: from the beginning, but what was switched on stays on.
 void WorldScene::RestartKeepingControls()
 {
-    const auto controls = simulation->GetWorld().GetControlsOn();
+    const auto controls = SwitchesOn();
     ResetAll();
     for (const std::string& control : controls)
         SetControl(control, true);
@@ -294,7 +305,7 @@ void WorldScene::OnMouseEvent(const MouseEvent& event)
             world = &second->GetWorld();
         }
     if (hit)
-        OnClick(world->GetObjects()[hit->object]);
+        OnClick(*world, world->GetObjects()[hit->object]);
 }
 
 void WorldScene::RenderForward()
@@ -342,6 +353,15 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         {
             ImGui::Separator();
             ImGui::Text("%s   %.1f V   %.2f A   %.1f W", part.name.c_str(), std::fabs(flow.volts), std::fabs(flow.amps), std::fabs(flow.volts * flow.amps));
+        }
+        else if (part.type == Type::Breaker)
+        {
+            ImGui::Separator();
+            ImGui::Text("%s   %.1f A   %s", part.name.c_str(), std::fabs(flow.amps), world.GetWorld().IsControlOn(part.control) ? "OFF" : "on");
+            ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(ImGui::CalcItemWidth(), 0.0f), "");
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::Text("Heat %.0f %%", 100.0f * flow.heat);
+            changed = ImGui::SliderFloat("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         }
         if (part.type == Type::Source)
             changed = ImGui::SliderFloat("Volts", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);

@@ -6,7 +6,7 @@ namespace ZNSim
 {
 	// Finds the voltages and currents in the world's circuit, and tells the objects that use electricity
 	// how much of it they get (Object::power). Sources are steady: what mains does 60 times a second
-	// evens out in a lamp anyway.
+	// evens out in a lamp anyway. Also trips the breakers.
 	class CircuitRule : public Rule
 	{
 	public:
@@ -15,6 +15,7 @@ namespace ZNSim
 
 	private:
 		void Solve(World& world);
+		void WatchBreakers(World& world, float dt);
 
 		// What does not change while the world runs, one per part.
 		struct Ends

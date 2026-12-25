@@ -405,7 +405,7 @@ namespace
 	CircuitPart ReadCircuitPart(const json& j, size_t index)
 	{
 		const std::string at = "circuit[" + std::to_string(index) + "]";
-		CheckKeys(j, at, { "name", "from", "to", "source", "switch", "load", "wire" });
+		CheckKeys(j, at, { "name", "from", "to", "source", "switch", "load", "wire", "breaker" });
 		CircuitPart part;
 		part.name = ReadName(j, at);
 		const std::string where = "'" + part.name + "'";
@@ -418,8 +418,8 @@ namespace
 		part.to = point("to");
 		if (part.from == part.to)
 			Fail(where + ": both ends are at '" + part.from + "'");
-		if (j.contains("source") + j.contains("switch") + j.contains("load") + j.contains("wire") != 1)
-			Fail(where + ": expected exactly one of 'source', 'switch', 'load' or 'wire'");
+		if (j.contains("source") + j.contains("switch") + j.contains("load") + j.contains("wire") + j.contains("breaker") != 1)
+			Fail(where + ": expected exactly one of 'source', 'switch', 'load', 'wire' or 'breaker'");
 
 		const auto positive = [&](const char* kind, const char* key) {
 			if (!j[kind].contains(key))
@@ -448,12 +448,19 @@ namespace
 		}
 		else
 		{
-			const json& s = j["switch"];
-			CheckKeys(s, where + ".switch", { "control" });
+			const bool breaker = j.contains("breaker");
+			const char* kind = breaker ? "breaker" : "switch";
+			const json& s = j[kind];
+			if (breaker)
+				CheckKeys(s, where + ".breaker", { "control", "amps" });
+			else
+				CheckKeys(s, where + ".switch", { "control" });
 			if (!s.contains("control") || !s["control"].is_string() || s["control"].get<std::string>().empty())
-				Fail(where + ".switch: needs a 'control'");
-			part.type = CircuitPart::Type::Switch;
+				Fail(where + "." + kind + ": needs a 'control'");
+			part.type = breaker ? CircuitPart::Type::Breaker : CircuitPart::Type::Switch;
 			part.control = s["control"].get<std::string>();
+			if (breaker)
+				part.amps = positive("breaker", "amps");
 		}
 		return part;
 	}

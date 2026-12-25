@@ -1,9 +1,10 @@
 #pragma once
 #include "WorldScene.h"
 
-// A room with a lamp and its switch, wired to the mains. The current is calculated, so other volts or
-// another lamp change how bright it gets. Loaded from Resources/Worlds/electric_room.json.
-// L or a click on the switch: light on/off.
+// A room with a lamp, a heater, a kettle and a toaster, wired to the mains behind one breaker. The
+// current is calculated: with too much on at once, the breaker lets go and everything goes out.
+// Loaded from Resources/Worlds/electric_room.json.
+// A click on the light switch, a device or the breaker turns it on/off. L does the light as well.
 class ElectricRoomScene : public WorldScene
 {
 public:
@@ -15,6 +16,5 @@ public:
 private:
     void AddRules(ZNSim::Simulation& simulation) override;
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
-    void OnClick(const ZNSim::Object& object) override;
-    void Toggle(const std::string& control);
+    void OnClick(const ZNSim::World& world, const ZNSim::Object& object) override;
 };

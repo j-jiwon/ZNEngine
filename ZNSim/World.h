@@ -121,6 +121,8 @@ namespace ZNSim
 			Switch,   // connects while its control is on
 			Load,     // a lamp, a heater: made to use `watts` at `volts`
 			Wire,     // `ohms` from end to end
+			Breaker,  // connects until more than `amps` flow for too long, or far more at once. Then it turns
+			          // its control on, and connects again when someone turns that off
 		};
 
 		std::string name;
@@ -129,6 +131,7 @@ namespace ZNSim
 		float       volts = 0.0f;
 		float       ohms = 0.0f;
 		float       watts = 0.0f;
+		float       amps = 0.0f;
 		std::string control;
 	};
 
@@ -137,6 +140,7 @@ namespace ZNSim
 	{
 		float amps = 0.0f;    // through it, from `from` to `to`
 		float volts = 0.0f;   // of `from`, compared to `to`
+		float heat = 0.0f;    // Breaker: how close it is to letting go, which it does at 1
 	};
 
 	struct Environment

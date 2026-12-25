@@ -39,6 +39,11 @@ void ElectricRoomScene::Initialize()
     AddLook("cable",  ZNVector4(0.10f, 0.10f, 0.11f, 1.0f), 0.60f);
     AddLook("cloth",  ZNVector4(0.14f, 0.24f, 0.42f, 1.0f), 0.95f);
     AddLampLook("bulb", ZNVector4(0.80f, 0.78f, 0.72f, 1.0f), ZNVector3(3.0f, 2.2f, 1.3f), 3.0f, 7.0f);
+    AddLook("steel",  ZNVector4(0.70f, 0.71f, 0.72f, 1.0f), 0.30f, 1.0f);
+    AddLook("dark",   ZNVector4(0.07f, 0.07f, 0.08f, 1.0f), 0.50f);
+    AddLook("lever",  ZNVector4(0.90f, 0.35f, 0.05f, 1.0f), 0.40f);
+    AddLampLook("hot",      ZNVector4(0.16f, 0.12f, 0.11f, 1.0f), ZNVector3(3.2f, 0.75f, 0.15f), 1.6f, 2.5f);
+    AddLampLook("pilot",    ZNVector4(0.10f, 0.14f, 0.20f, 1.0f), ZNVector3(0.25f, 1.0f, 3.2f), 0.35f, 0.8f);
 
     LoadWorldFile();
     if (simulation)
@@ -51,34 +56,40 @@ void ElectricRoomScene::AddRules(ZNSim::Simulation& sim)
     sim.AddRule(std::make_unique<ZNSim::CircuitRule>());
 }
 
-void ElectricRoomScene::Toggle(const std::string& control)
-{
-    if (simulation)
-        SetControl(control, !simulation->GetWorld().IsControlOn(control));
-}
-
 void ElectricRoomScene::OnKeyboardEvent(const KeyboardEvent& event)
 {
-    if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_L)
-        Toggle("light");
+    if (simulation && event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_L)
+        SetControl("light", !simulation->GetWorld().IsControlOn("light"));
     else
         WorldScene::OnKeyboardEvent(event);
 }
 
-// A part of the circuit that is a switch, or the piece on it that moves along.
-void ElectricRoomScene::OnClick(const ZNSim::Object& object)
+// Which control an object works: the piece that moves with it, the switch or breaker of that name, or
+// the switch of the device it belongs to ("kettle_handle" and "kettle" belong to the control "kettle").
+void ElectricRoomScene::OnClick(const ZNSim::World& world, const ZNSim::Object& object)
 {
+    const auto toggle = [&](const std::string& control) { SetControl(control, !world.IsControlOn(control)); };
     if (object.drive)
-        return Toggle(object.drive->control);
-    for (const ZNSim::CircuitPart& part : simulation->GetWorld().GetCircuit())
-        if (part.type == ZNSim::CircuitPart::Type::Switch && part.name == object.name)
-            return Toggle(part.control);
+        return toggle(object.drive->control);
+    const std::string device = object.name.substr(0, object.name.find('_'));
+    for (const ZNSim::CircuitPart& part : world.GetCircuit())
+        if (!part.control.empty() && (part.name == object.name || part.control == device))
+            return toggle(part.control);
 }
 
+// Everything that can be switched, by the name of its control.
 bool ElectricRoomScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
-    bool on = sim.GetWorld().IsControlOn("light");
-    if (ImGui::Checkbox("Light (L, or click the switch)", &on))
-        Toggle("light");
+    using Type = ZNSim::CircuitPart::Type;
+    ImGui::TextUnformatted("Click things in the room, or here:");
+    for (const ZNSim::CircuitPart& part : sim.GetWorld().GetCircuit())
+    {
+        if (part.type != Type::Switch && part.type != Type::Breaker)
+            continue;
+        const bool breaker = part.type == Type::Breaker;   // its control being on means that it is off
+        bool on = sim.GetWorld().IsControlOn(part.control) != breaker;
+        if (ImGui::Checkbox(breaker ? part.name.c_str() : part.control.c_str(), &on))
+            SetControl(part.control, on != breaker);
+    }
     return false;   // not a condition: both worlds are switched together
 }

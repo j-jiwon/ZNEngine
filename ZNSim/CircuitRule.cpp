@@ -1,5 +1,6 @@
 #include "CircuitRule.h"
 #include "World.h"
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -7,18 +8,31 @@ using namespace ZNSim;
 
 namespace
 {
-	constexpr double kContactOhms = 0.01;   // of a closed switch
+	constexpr double kContactOhms = 0.01;   // of a closed switch or breaker
+
+	// A household breaker (type B): a strip that bends as it heats up, and a magnet for short circuits.
+	// It carries a little more than its rating for ever. At 1.45 times that it lets go after 12 s and
+	// at 2.55 times after 2.5 s, from cold. The standard allows an hour and a minute; this is a quick one.
+	constexpr float kHoldsForEver = 1.2f;   // times its rating
+	constexpr float kHeatSeconds = 10.0f;
+	constexpr float kAtOnce = 5.0f;         // times its rating
 
 	bool Connects(const World& world, const CircuitPart& part)
 	{
-		return part.type != CircuitPart::Type::Switch || world.IsControlOn(part.control);
+		switch (part.type)
+		{
+		case CircuitPart::Type::Switch:  return world.IsControlOn(part.control);
+		case CircuitPart::Type::Breaker: return !world.IsControlOn(part.control);
+		default:                         return true;
+		}
 	}
 
 	double OhmsOf(const CircuitPart& part)
 	{
 		switch (part.type)
 		{
-		case CircuitPart::Type::Switch: return kContactOhms;
+		case CircuitPart::Type::Switch:
+		case CircuitPart::Type::Breaker: return kContactOhms;
 		case CircuitPart::Type::Load:   return static_cast<double>(part.volts) * part.volts / part.watts;
 		default:                        return part.ohms;
 		}
@@ -46,6 +60,24 @@ void CircuitRule::Begin(World& world)
 void CircuitRule::Step(World& world, float dt)
 {
 	Solve(world);
+	WatchBreakers(world, dt);
+}
+
+// One that lets go stops the current from the next step on.
+void CircuitRule::WatchBreakers(World& world, float dt)
+{
+	const std::vector<CircuitPart>& parts = world.GetCircuit();
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		if (parts[i].type != CircuitPart::Type::Breaker)
+			continue;
+		CircuitFlow& flow = world.GetFlows()[i];
+		const float load = std::fabs(flow.amps) / parts[i].amps;
+		const float warmth = load / kHoldsForEver;
+		flow.heat += (warmth * warmth - flow.heat) * dt / kHeatSeconds;
+		if (Connects(world, parts[i]) && (flow.heat >= 1.0f || load >= kAtOnce))
+			world.SetControl(parts[i].control, true);
+	}
 }
 
 // The current flowing into every point also has to leave it. With one unknown voltage per point that is

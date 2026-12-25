@@ -101,6 +101,7 @@ std::vector<std::string> ZNSim::DifferentConditions(const WorldDesc& a, const Wo
 		Compare(lines, one.name + " volts", one.volts, other.volts);
 		Compare(lines, one.name + " ohms", one.ohms, other.ohms);
 		Compare(lines, one.name + " watts", one.watts, other.watts);
+		Compare(lines, one.name + " amps", one.amps, other.amps);
 	}
 	return lines;
 }

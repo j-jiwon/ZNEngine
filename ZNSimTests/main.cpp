@@ -1522,6 +1522,9 @@ namespace
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":0},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"l","load":{"volts":9},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"s","switch":{},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"s","breaker":{"amps":16},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"s","breaker":{"control":"off"},"from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"s","breaker":{"control":"off","amps":0},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"b","wire":{"ohms":1},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1},"from":"a","to":"B"}]})",
 			R"({"walls":[{"name":"w","points":[[0,0]],"height":1,"thickness":1}]})",
@@ -1628,6 +1631,46 @@ namespace
 		run({});
 	}
 
+	void TestBreaker()
+	{
+		using Type = CircuitPart::Type;
+		// Seconds until a 10 A breaker lets go with this much through it, or `most`.
+		const auto holds = [](Simulation& sim, float most) {
+			int steps = 0;
+			while (steps < most * 240 && !sim.GetWorld().IsControlOn("off"))
+				sim.Step(), ++steps;
+			return steps / 240.0f;
+		};
+		const auto create = [](float amps) {
+			WorldDesc desc;
+			desc.circuit = { Part("mains", Type::Source, "n", "l", 0.01f, 100.0f), Part("breaker", Type::Breaker, "l", "p"),
+				Part("user", Type::Wire, "p", "n", 100.0f / amps - 0.02f) };
+			desc.circuit[1].control = "off";
+			desc.circuit[1].amps = 10.0f;
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<CircuitRule>());
+			return sim;
+		};
+		CHECK(holds(*create(10.0f), 100) == 100 && holds(*create(11.5f), 100) == 100);
+		// By hand: 10 s * ln(r2 / (r2 - 1)), where r2 = (amps / 12)^2.
+		CHECK(Near(holds(*create(14.5f), 100), 11.55f, 0.05f) && Near(holds(*create(25.5f), 100), 2.50f, 0.03f));
+		CHECK(holds(*create(60.0f), 100) < 0.01f);   // a short circuit: at once
+
+		const auto sim = create(20.0f);
+		World& world = sim->GetWorld();
+		const float cold = holds(*sim, 100);
+		CHECK(Near(cold, 4.46f, 0.05f) && world.GetFlows()[1].amps > 19.0f);
+		sim->Step();
+		CHECK(Near(world.GetFlows()[1].amps, 0.0f, 1e-6f) && Balanced(world));
+		sim->Step(240);
+		CHECK(world.GetFlows()[1].heat < 0.95f && world.IsControlOn("off"));   // cools, but stays off by itself
+		world.SetControl("off", false);
+		const float warm = holds(*sim, 100);
+		CHECK(warm > 0.1f && warm < 0.5f * cold);   // still warm, so it lets go sooner
+		sim->Reset();
+		CHECK(!world.IsControlOn("off") && world.GetFlows()[1].heat == 0.0f);
+	}
+
 	void TestRay()
 	{
 		WorldDesc desc;
@@ -1659,6 +1702,25 @@ namespace
 		sim.GetWorld().SetControl("light", false);
 		sim.Step();
 		CHECK(sim.GetWorld().Find("lamp") && Near(sim.GetWorld().Find("lamp")->power, 0.0f, 1e-6f));
+
+		// Two of the big ones are fine. A third is too much: the breaker lets go and even the lamp goes out,
+		// until one is switched off and the breaker is turned on again.
+		World& world = sim.GetWorld();
+		const auto power = [&](const char* name) { return world.Find(name) ? world.Find(name)->power : -1.0f; };
+		for (const char* control : { "light", "heater", "kettle" })
+			world.SetControl(control, true);
+		sim.Step(60 * 240);
+		CHECK(!world.IsControlOn("breaker_off") && power("heater") > 0.9f && power("kettle") > 0.9f && power("lamp") > 0.9f);
+		CHECK(Near(power("toaster"), 0.0f, 1e-6f));
+		world.SetControl("toaster", true);
+		sim.Step(20 * 240);
+		CHECK(world.IsControlOn("breaker_off"));
+		for (const char* name : { "lamp", "heater", "kettle", "toaster" })
+			CHECK(Near(power(name), 0.0f, 1e-6f));
+		world.SetControl("kettle", false);
+		world.SetControl("breaker_off", false);
+		sim.Step(60 * 240);
+		CHECK(!world.IsControlOn("breaker_off") && power("lamp") > 0.9f && power("toaster") > 0.9f);
 
 		WorldDesc other = desc;
 		other.circuit[0].volts = 110.0f;
@@ -1730,6 +1792,7 @@ int main(int argc, char** argv)
 		TestTouch();
 		TestComparison();
 		TestCircuit();
+		TestBreaker();
 		TestRay();
 		TestElectricRoom(resources);
 		TestRulesRunInOrder();

@@ -28,8 +28,8 @@ protected:
     // Conditions of one world. Writes changes to the world and to its initial placement, and reports them.
     virtual bool RenderPanelControls(ZNSim::Simulation& simulation) { return false; }
 
-    // This object was clicked, in either world. Dragging turns the camera and is not a click.
-    virtual void OnClick(const ZNSim::Object& object) {}
+    // This object was clicked, in one of the worlds. Dragging turns the camera and is not a click.
+    virtual void OnClick(const ZNSim::World& world, const ZNSim::Object& object) {}
 
     // A switch that rules read, in both worlds.
     void SetControl(const std::string& control, bool on);
@@ -59,6 +59,7 @@ private:
     void Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* second);
     void SetComparing(bool on);
     void ResetAll();
+    std::vector<std::string> SwitchesOn() const;
     void RestartKeepingControls();
     void StepAll();
     void RenderSimulationPanel();
