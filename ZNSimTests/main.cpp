@@ -1518,6 +1518,7 @@ namespace
 			R"({"circuit":[{"name":"w","wire":{"ohms":1},"from":"a"}]})",
 			R"({"circuit":[{"name":"w","wire":{"ohms":1},"from":"a","to":"a"}]})",
 			R"({"circuit":[{"name":"w","from":"a","to":"b"}]})",
+			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1,"amps":0},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"w","wire":{"ohms":1},"load":{"volts":1,"watts":1},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":0},"from":"a","to":"b"},{"name":"w","wire":{"ohms":1},"from":"a","to":"b"}]})",
 			R"({"circuit":[{"name":"b","source":{"volts":9,"ohms":1},"from":"a","to":"b"},{"name":"l","load":{"volts":9},"from":"a","to":"b"}]})",
@@ -1628,6 +1629,20 @@ namespace
 				Part("b", Type::Source, "p", "q", 1.0f, 12.0f), Part("r", Type::Wire, "q", "p", 5.0f) });
 			CHECK(Near(sim->GetWorld().GetFlows()[1].amps, 220.0f / 0.41f, 1e-2f) && Near(sim->GetWorld().GetFlows()[3].amps, 2.0f, 1e-4f));
 		}
+		// Wires tell the objects they are made of how full they are, whichever way it flows. Others with a
+		// similar name are left alone.
+		{
+			WorldDesc desc;
+			for (const char* name : { "wire", "wire_1", "wire_23", "wire_a", "wire_1a", "wire_", "wires", "bare", "bare_1" })
+				desc.objects.push_back(Box(name, ZNVector3(), ZNVector3(1, 1, 1)));
+			desc.circuit = { Part("b", Type::Source, "p", "q", 1.0f, 12.0f), Part("wire", Type::Wire, "p", "x", 1.0f), Part("bare", Type::Wire, "x", "q", 4.0f) };
+			desc.circuit[1].amps = 8.0f;   // carries 2 A
+			Simulation sim(desc);
+			sim.AddRule(std::make_unique<CircuitRule>());
+			sim.Step();
+			for (size_t i = 0; i < desc.objects.size(); ++i)
+				CHECK(Near(sim.GetWorld().GetObjects()[i].power, i < 3 ? 0.25f : 0.0f, 1e-5f));
+		}
 		run({});
 	}
 
@@ -1656,6 +1671,14 @@ namespace
 		CHECK(Near(holds(*create(14.5f), 100), 11.55f, 0.05f) && Near(holds(*create(25.5f), 100), 2.50f, 0.03f));
 		CHECK(holds(*create(60.0f), 100) < 0.01f);   // a short circuit: at once
 
+		{
+			const auto broken = create(60.0f);
+			broken->GetWorld().GetCircuit()[1].trips = false;
+			CHECK(holds(*broken, 30) == 30 && broken->GetWorld().GetFlows()[1].heat > 1.0f);
+			broken->GetWorld().SetControl("off", true);   // still a switch
+			broken->Step();
+			CHECK(Near(broken->GetWorld().GetFlows()[1].amps, 0.0f, 1e-6f));
+		}
 		const auto sim = create(20.0f);
 		World& world = sim->GetWorld();
 		const float cold = holds(*sim, 100);
@@ -1722,7 +1745,18 @@ namespace
 		sim.Step(60 * 240);
 		CHECK(!world.IsControlOn("breaker_off") && power("lamp") > 0.9f && power("toaster") > 0.9f);
 
+		// Along the wall there is less in every next piece, and all of a cable shows the same.
+		CHECK(power("cable_kettle_1") == power("cable_kettle_2") && power("cable_kettle_1") > 0.7f);
+		CHECK(power("cable_heater_1") == power("cable_heater_2") && power("cable_heater_1") < power("cable_toaster") - 0.2f);
+		CHECK(Near(power("kettle_cord"), 0.0f, 1e-6f) && power("cable_lamp_3") > 0.01f && power("cable_lamp_3") < 0.02f);
+		for (const ObjectDesc& object : desc.objects)   // every wire that can be seen belongs to the circuit
+			if (object.look == "cable")
+				CHECK(object.name == "kettle_cord" || power(object.name.c_str()) > 0.01f);
+
 		WorldDesc other = desc;
+		other.circuit[1].trips = false;
+		CHECK(DifferentConditions(desc, other).size() == 1);
+		other = desc;
 		other.circuit[0].volts = 110.0f;
 		CHECK(DifferentConditions(desc, desc).empty() && DifferentConditions(desc, other).size() == 1);
 	}

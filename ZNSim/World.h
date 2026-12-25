@@ -112,7 +112,8 @@ namespace ZNSim
 	};
 
 	// One part of the electricity, between two points. Points are only names: parts that name the same one
-	// are joined there. A part with the name of an object is that object. See CircuitRule.
+	// are joined there. A part with the name of an object is that object; a wire is also the objects with
+	// its name and a number, as in "cable_1". See CircuitRule.
 	struct CircuitPart
 	{
 		enum class Type
@@ -120,7 +121,7 @@ namespace ZNSim
 			Source,   // mains, a battery: pushes `volts` from `from` to `to`, through `ohms` of its own
 			Switch,   // connects while its control is on
 			Load,     // a lamp, a heater: made to use `watts` at `volts`
-			Wire,     // `ohms` from end to end
+			Wire,     // `ohms` from end to end. Made for `amps`, if that is given
 			Breaker,  // connects until more than `amps` flow for too long, or far more at once. Then it turns
 			          // its control on, and connects again when someone turns that off
 		};
@@ -132,6 +133,7 @@ namespace ZNSim
 		float       ohms = 0.0f;
 		float       watts = 0.0f;
 		float       amps = 0.0f;
+		bool        trips = true;   // Breaker. false: too much current does nothing to it
 		std::string control;
 	};
 
@@ -178,7 +180,7 @@ namespace ZNSim
 		bool                     solid = true;
 		float                    sinceTouch = 1e6f;   // seconds since a moving object touched it, see TouchRule
 		ZNVector3                touchPoint;          // and where
-		float                    power = 0.0f;        // electricity it gets, 1 is what it was made for: see CircuitRule
+		float                    power = 0.0f;        // electricity it gets, or carries, 1 is what it was made for: see CircuitRule
 
 		// For one step: rules before PhysicsRule add to these, PhysicsRule applies and clears them.
 		ZNVector3   force;             // N, at the centre

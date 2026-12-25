@@ -74,13 +74,39 @@ void WorldScene::AddLeds(const char* look, ZNVector4 off, const TouchGlow& glow)
     view.SetGlow(look, glow, CreateLedMaterial(off));
 }
 
-void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach)
+// All of it shines, once it is given an emissive color.
+ZNMaterial* WorldScene::CreateShiningMaterial(ZNVector4 off)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), off, 0.0f, 0.5f));
     ZNTexture* everywhere = Platform::CreateTexture();
     everywhere->InitSolidColor(255, 255, 255, 255);
     materials.back()->SetTexture(TextureType::Emissive, everywhere);
-    view.SetLook(look, materials.back().get());
+    return materials.back().get();
+}
+
+namespace
+{
+    // Blue, green, yellow, and red from where it is too much.
+    TouchGlow WireGlow()
+    {
+        TouchGlow glow;
+        glow.byPower = true;
+        glow.shades = { { 0.0f,   ZNVector3(0.0f, 0.0f, 0.0f) },   { 0.01f, ZNVector3(0.03f, 0.22f, 0.90f) },
+                        { 0.30f,  ZNVector3(0.04f, 0.75f, 0.35f) }, { 0.80f, ZNVector3(1.20f, 0.85f, 0.06f) },
+                        { 1.05f,  ZNVector3(1.70f, 0.42f, 0.04f) }, { 1.25f, ZNVector3(2.60f, 0.06f, 0.03f) } };
+        return glow;
+    }
+}
+
+void WorldScene::AddWireLook(const char* look, ZNVector4 off)
+{
+    view.SetLook(look, CreateShiningMaterial(off));
+    view.SetGlow(look, WireGlow());
+}
+
+void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach)
+{
+    view.SetLook(look, CreateShiningMaterial(off));
 
     TouchGlow glow;
     glow.color = color;
@@ -361,7 +387,8 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
             ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(ImGui::CalcItemWidth(), 0.0f), "");
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
             ImGui::Text("Heat %.0f %%", 100.0f * flow.heat);
-            changed = ImGui::SliderFloat("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            changed = ImGui::Checkbox("Trips", &part.trips);
+            changed |= ImGui::SliderFloat("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         }
         if (part.type == Type::Source)
             changed = ImGui::SliderFloat("Volts", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
@@ -370,6 +397,27 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         if (changed)
             world.GetInitial().circuit[i] = part;
         anyChanged |= changed;
+        ImGui::PopID();
+    }
+
+    // What the colors of the wires mean, as well.
+    const TouchGlow wire = WireGlow();
+    bool first = true;
+    for (size_t i = 0; i < circuit.size(); ++i)
+    {
+        if (circuit[i].type != ZNSim::CircuitPart::Type::Wire || circuit[i].amps <= 0.0f)
+            continue;
+        if (first)
+            ImGui::SeparatorText("Wires");
+        first = false;
+        const float amps = std::fabs(world.GetWorld().GetFlows()[i].amps);
+        const ZNVector3 color = wire.ShadeAt(amps / circuit[i].amps);
+        const float most = (std::max)({ 1.0f, color.x, color.y, color.z });
+        ImGui::PushID(circuit[i].name.c_str());
+        ImGui::ColorButton("##color", ImVec4(color.x / most, color.y / most, color.z / most, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
+                           ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()));
+        ImGui::SameLine();
+        ImGui::Text("%5.2f A of %.0f   %s", amps, circuit[i].amps, circuit[i].name.c_str());
         ImGui::PopID();
     }
     return anyChanged;

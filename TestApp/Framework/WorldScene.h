@@ -49,11 +49,14 @@ protected:
     void AddLeds(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
     // A lamp: shines as brightly as the electricity it gets. `spill` lights up what is within `reach` m.
     void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach);
+    // A wire: its color tells how much current it carries, compared to what it was made for.
+    void AddWireLook(const char* look, ZNFramework::ZNVector4 off);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     std::unique_ptr<ZNSim::Simulation> simulation;   // null when the world file could not be read
 
 private:
+    ZNFramework::ZNMaterial* CreateShiningMaterial(ZNFramework::ZNVector4 off);
     ZNFramework::ZNMaterial* CreateLedMaterial(ZNFramework::ZNVector4 off);
     void TogglePlay();
     void Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* second);

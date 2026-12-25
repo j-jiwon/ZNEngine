@@ -1,5 +1,7 @@
 #include "CircuitRule.h"
 #include "World.h"
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <string>
@@ -27,6 +29,16 @@ namespace
 		}
 	}
 
+	// A load is one object. A wire may be made of pieces: "cable", or "cable_1", "cable_2"...
+	bool Shows(const Object& object, const CircuitPart& part)
+	{
+		if (object.name == part.name)
+			return true;
+		const size_t length = part.name.size() + 1;
+		return part.type == CircuitPart::Type::Wire && object.name.size() > length && object.name.compare(0, length, part.name + "_") == 0
+			&& std::all_of(object.name.begin() + length, object.name.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+	}
+
 	double OhmsOf(const CircuitPart& part)
 	{
 		switch (part.type)
@@ -49,9 +61,10 @@ void CircuitRule::Begin(World& world)
 		Ends e;
 		e.from = number(part.from);
 		e.to = number(part.to);
-		if (const Object* object = world.Find(part.name))
-			e.object = static_cast<int>(object - world.GetObjects().data());
-		ends.push_back(e);
+		for (size_t i = 0; i < world.GetObjects().size(); ++i)
+			if (Shows(world.GetObjects()[i], part))
+				e.objects.push_back(static_cast<int>(i));
+		ends.push_back(std::move(e));
 	}
 	pointCount = static_cast<int>(points.size());
 	Solve(world);
@@ -75,7 +88,7 @@ void CircuitRule::WatchBreakers(World& world, float dt)
 		const float load = std::fabs(flow.amps) / parts[i].amps;
 		const float warmth = load / kHoldsForEver;
 		flow.heat += (warmth * warmth - flow.heat) * dt / kHeatSeconds;
-		if (Connects(world, parts[i]) && (flow.heat >= 1.0f || load >= kAtOnce))
+		if (parts[i].trips && Connects(world, parts[i]) && (flow.heat >= 1.0f || load >= kAtOnce))
 			world.SetControl(parts[i].control, true);
 	}
 }
@@ -154,7 +167,14 @@ void CircuitRule::Solve(World& world)
 		const double amps = Connects(world, part) ? (across + pushed) / OhmsOf(part) : 0.0;
 		flows[i].amps = static_cast<float>(amps);
 		flows[i].volts = static_cast<float>(across);
-		if (part.type == CircuitPart::Type::Load && ends[i].object >= 0)
-			world.GetObjects()[ends[i].object].power = static_cast<float>(across * amps / part.watts);
+		double power = 0.0;
+		if (part.type == CircuitPart::Type::Load)
+			power = across * amps / part.watts;
+		else if (part.type == CircuitPart::Type::Wire && part.amps > 0.0f)
+			power = std::fabs(amps) / part.amps;
+		else
+			continue;
+		for (const int object : ends[i].objects)
+			world.GetObjects()[object].power = static_cast<float>(power);
 	}
 }

@@ -3,6 +3,7 @@
 
 // A room with a lamp, a heater, a kettle and a toaster, wired to the mains behind one breaker. The
 // current is calculated: with too much on at once, the breaker lets go and everything goes out.
+// The wires show by their color how much goes through them.
 // Loaded from Resources/Worlds/electric_room.json.
 // A click on the light switch, a device or the breaker turns it on/off. L does the light as well.
 class ElectricRoomScene : public WorldScene

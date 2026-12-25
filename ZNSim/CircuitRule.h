@@ -4,8 +4,8 @@
 
 namespace ZNSim
 {
-	// Finds the voltages and currents in the world's circuit, and tells the objects that use electricity
-	// how much of it they get (Object::power). Sources are steady: what mains does 60 times a second
+	// Finds the voltages and currents in the world's circuit, and tells the objects that use or carry
+	// electricity how much that is (Object::power). Sources are steady: what mains does 60 times a second
 	// evens out in a lamp anyway. Also trips the breakers.
 	class CircuitRule : public Rule
 	{
@@ -21,7 +21,7 @@ namespace ZNSim
 		struct Ends
 		{
 			int from = 0, to = 0;   // points, numbered
-			int object = -1;        // index into World::GetObjects()
+			std::vector<int> objects;   // indices into World::GetObjects()
 		};
 		std::vector<Ends>   ends;
 		int                 pointCount = 0;

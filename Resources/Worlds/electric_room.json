@@ -55,25 +55,34 @@
     {"name": "kettle_cord", "shape": {"box": [0.012, 0.012, 0.21]}, "position": [-1.5, 1.0, 3.845], "look": "cable"},
     {"name": "toaster_cord", "shape": {"box": [0.012, 0.012, 0.21]}, "position": [-0.85, 1.0, 3.845], "look": "cable"},
     {"name": "heater_cord", "shape": {"box": [0.012, 0.012, 0.45]}, "position": [1.75, 0.35, 3.725], "look": "cable"},
-    {"name": "cable_outlets_1", "shape": {"box": [0.025, 0.37, 0.025]}, "position": [-1.9, 1.185, 3.985], "look": "cable"},
-    {"name": "cable_outlets_2", "shape": {"box": [3.675, 0.025, 0.025]}, "position": [-0.075, 1.0, 3.985], "look": "cable"},
-    {"name": "cable_outlets_3", "shape": {"box": [0.025, 0.65, 0.025]}, "position": [1.75, 0.675, 3.985], "look": "cable"}
+    {"name": "cable_kettle_1", "shape": {"box": [0.025, 0.37, 0.025]}, "position": [-1.9, 1.185, 3.985], "look": "cable"},
+    {"name": "cable_kettle_2", "shape": {"box": [0.4125, 0.025, 0.025]}, "position": [-1.70625, 1.0, 3.985], "look": "cable"},
+    {"name": "cable_toaster", "shape": {"box": [0.65, 0.025, 0.025]}, "position": [-1.175, 1.0, 3.985], "look": "cable"},
+    {"name": "cable_heater_1", "shape": {"box": [2.6125, 0.025, 0.025]}, "position": [0.45625, 1.0, 3.985], "look": "cable"},
+    {"name": "cable_heater_2", "shape": {"box": [0.025, 0.65, 0.025]}, "position": [1.75, 0.675, 3.985], "look": "cable"}
   ],
   "circuit": [
     {"name": "mains", "source": {"volts": 220, "ohms": 0.4}, "from": "neutral", "to": "live"},
-    {"name": "cable_live", "wire": {"ohms": 0.06}, "from": "panel", "to": "switch_in"},
-    {"name": "switch", "switch": {"control": "light"}, "from": "switch_in", "to": "switch_out"},
-    {"name": "cable_lamp", "wire": {"ohms": 0.05}, "from": "switch_out", "to": "lamp_in"},
-    {"name": "lamp", "load": {"volts": 220, "watts": 60}, "from": "lamp_in", "to": "lamp_out"},
-    {"name": "cable_neutral", "wire": {"ohms": 0.06}, "from": "lamp_out", "to": "neutral"},
     {"name": "breaker", "breaker": {"control": "breaker_off", "amps": 16}, "from": "live", "to": "panel"},
-    {"name": "cable_outlets", "wire": {"ohms": 0.05}, "from": "panel", "to": "outlets"},
-    {"name": "cable_outlets_back", "wire": {"ohms": 0.05}, "from": "outlets_back", "to": "neutral"},
-    {"name": "heater_switch", "switch": {"control": "heater"}, "from": "outlets", "to": "heater_in"},
-    {"name": "heater", "load": {"volts": 220, "watts": 2000}, "from": "heater_in", "to": "outlets_back"},
-    {"name": "kettle_switch", "switch": {"control": "kettle"}, "from": "outlets", "to": "kettle_in"},
-    {"name": "kettle", "load": {"volts": 220, "watts": 2000}, "from": "kettle_in", "to": "outlets_back"},
-    {"name": "toaster_switch", "switch": {"control": "toaster"}, "from": "outlets", "to": "toaster_in"},
-    {"name": "toaster", "load": {"volts": 220, "watts": 1000}, "from": "toaster_in", "to": "outlets_back"}
+
+    {"name": "cable_live", "wire": {"ohms": 0.06, "amps": 16}, "from": "panel", "to": "switch_in"},
+    {"name": "switch", "switch": {"control": "light"}, "from": "switch_in", "to": "switch_out"},
+    {"name": "cable_lamp", "wire": {"ohms": 0.05, "amps": 16}, "from": "switch_out", "to": "ceiling"},
+    {"name": "lamp_cord", "wire": {"ohms": 0.02, "amps": 16}, "from": "ceiling", "to": "lamp_in"},
+    {"name": "lamp", "load": {"volts": 220, "watts": 60}, "from": "lamp_in", "to": "lamp_out"},
+    {"name": "cable_neutral", "wire": {"ohms": 0.06, "amps": 16}, "from": "lamp_out", "to": "neutral"},
+
+    {"name": "cable_kettle", "wire": {"ohms": 0.03, "amps": 16}, "from": "panel", "to": "outlet_kettle"},
+    {"name": "cable_toaster", "wire": {"ohms": 0.03, "amps": 16}, "from": "outlet_kettle", "to": "outlet_toaster"},
+    {"name": "cable_heater", "wire": {"ohms": 0.08, "amps": 16}, "from": "outlet_toaster", "to": "outlet_heater"},
+    {"name": "kettle_switch", "switch": {"control": "kettle"}, "from": "outlet_kettle", "to": "kettle_plug"},
+    {"name": "kettle_cord", "wire": {"ohms": 0.02, "amps": 16}, "from": "kettle_plug", "to": "kettle_in"},
+    {"name": "kettle", "load": {"volts": 220, "watts": 2000}, "from": "kettle_in", "to": "neutral"},
+    {"name": "toaster_switch", "switch": {"control": "toaster"}, "from": "outlet_toaster", "to": "toaster_plug"},
+    {"name": "toaster_cord", "wire": {"ohms": 0.02, "amps": 16}, "from": "toaster_plug", "to": "toaster_in"},
+    {"name": "toaster", "load": {"volts": 220, "watts": 1000}, "from": "toaster_in", "to": "neutral"},
+    {"name": "heater_switch", "switch": {"control": "heater"}, "from": "outlet_heater", "to": "heater_plug"},
+    {"name": "heater_cord", "wire": {"ohms": 0.02, "amps": 16}, "from": "heater_plug", "to": "heater_in"},
+    {"name": "heater", "load": {"volts": 220, "watts": 2000}, "from": "heater_in", "to": "neutral"}
   ]
 }

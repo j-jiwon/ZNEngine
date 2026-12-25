@@ -33,6 +33,16 @@ namespace ZNFramework
 		float     spillReach = 2.2f;   // how far that gets, m
 		bool      byPower = false;     // a lamp: as bright as the electricity it gets (ZNSim::CircuitRule),
 		                               // whatever touches it
+
+		// With this, more changes the color instead of only the brightness: from the first to the last,
+		// in between by `at`. Small amounts are spread out, or a lamp's wire would look like an idle one.
+		struct Shade
+		{
+			float     at;      // part of the electricity it was made for
+			ZNVector3 color;
+		};
+		std::vector<Shade> shades;
+		ZNVector3 ShadeAt(float part) const;
 	};
 
 	// Shows a simulated world in a scene: one game object per world object and volume. Copies one way only,

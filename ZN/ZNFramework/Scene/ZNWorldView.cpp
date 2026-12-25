@@ -22,6 +22,7 @@ namespace
 	}
 
 	constexpr int   kLedLevels = 12;
+	constexpr int   kShadeLevels = 40;
 	constexpr float kLedOff = 0.12f;       // seconds to go out
 	constexpr float kLedHalfHeight = 0.012f;
 	constexpr float kLedPitch = 0.2f;      // along a wall
@@ -29,9 +30,16 @@ namespace
 	// 1 while on, then down to 0.
 	float Brightness(const TouchGlow& glow, const ZNSim::Object& object)
 	{
+		if (!glow.shades.empty())
+			return std::sqrt(std::clamp(object.power / glow.shades.back().at, 0.0f, 1.0f));
 		if (glow.byPower)
 			return std::clamp(object.power, 0.0f, 1.0f);
 		return std::clamp(1.0f - (object.sinceTouch - glow.seconds) / kLedOff, 0.0f, 1.0f);
+	}
+
+	int LevelsOf(const TouchGlow& glow)
+	{
+		return glow.shades.empty() ? kLedLevels : kShadeLevels;
 	}
 
 	// For the unit-sized meshes above.
@@ -45,6 +53,18 @@ namespace
 		default:                           return ZNVector3(1.0f, 1.0f, 1.0f);
 		}
 	}
+}
+
+ZNVector3 TouchGlow::ShadeAt(float part) const
+{
+	size_t next = 0;
+	while (next < shades.size() && shades[next].at < part)
+		++next;
+	if (next == 0 || next == shades.size())
+		return shades.empty() ? color : shades[next ? next - 1 : 0].color;
+	const Shade& a = shades[next - 1];
+	const Shade& b = shades[next];
+	return a.color + (b.color - a.color) * ((part - a.at) / (b.at - a.at));
 }
 
 ZNWorldView::ZNWorldView(ZNScene& scene)
@@ -175,11 +195,13 @@ void ZNWorldView::ShowLevel(Led& led, int level)
 	{
 		const ZNMaterial* base = own.look->led ? own.look->led : looks[own.name];
 		const TouchGlow& glow = own.look->glow;
-		const float strength = glow.idle + (1.0f - glow.idle) * level / (kLedLevels - 1);
+		const float amount = static_cast<float>(level) / (LevelsOf(glow) - 1);
+		const ZNVector3 color = glow.shades.empty() ? glow.color * (glow.idle + (1.0f - glow.idle) * amount)
+		                                            : glow.ShadeAt(amount * amount * glow.shades.back().at);
 		material.reset(Platform::CreateMaterial());
 		material->Init();
 		MaterialParams params = base->GetParams();
-		params.emissiveColor = ZNVector4(glow.color.x * strength, glow.color.y * strength, glow.color.z * strength, 1.0f);
+		params.emissiveColor = ZNVector4(color.x, color.y, color.z, 1.0f);
 		material->SetParams(params);
 		material->CopyTexturesFrom(base);
 	}
@@ -293,7 +315,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 			const ZNVector3 apart = position - object.touchPoint;
 			brightness *= std::clamp(1.5f - 1.5f * std::sqrt(apart.x * apart.x + apart.z * apart.z) / glow.reach, 0.0f, 1.0f);
 		}
-		ShowLevel(led, static_cast<int>(std::lround(brightness * (kLedLevels - 1))));
+		ShowLevel(led, static_cast<int>(std::lround(brightness * (LevelsOf(glow) - 1))));
 		if (own.look->led)
 		{
 			Transform& transform = scene.Resolve(led.handle)->GetTransform();

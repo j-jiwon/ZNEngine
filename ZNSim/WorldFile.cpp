@@ -442,9 +442,11 @@ namespace
 		}
 		else if (j.contains("wire"))
 		{
-			CheckKeys(j["wire"], where + ".wire", { "ohms" });
+			CheckKeys(j["wire"], where + ".wire", { "ohms", "amps" });
 			part.type = CircuitPart::Type::Wire;
 			part.ohms = positive("wire", "ohms");
+			if (j["wire"].contains("amps"))
+				part.amps = positive("wire", "amps");
 		}
 		else
 		{
