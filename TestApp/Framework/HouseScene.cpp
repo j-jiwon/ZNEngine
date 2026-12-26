@@ -1,5 +1,6 @@
 #include "HouseScene.h"
 #include "ZNSim/CircuitRule.h"
+#include "ZNSim/HeatRule.h"
 #include "ZNSim/PlumbingRule.h"
 #include <imgui.h>
 #include <algorithm>
@@ -132,12 +133,11 @@ void HouseScene::Initialize()
     AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 2.5f, 6.0f);
     AddLampLook("outlet",    kParts[6].color, ZNVector3(3.0f, 0.9f, 0.15f), 0.0f, 1.0f);
     AddLampLook("appliance", ZNVector4(0.80f, 0.80f, 0.82f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
-    AddLampLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
+    AddLampLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), ZNVector3(0.40f, 0.20f, 0.04f), 0.0f, 1.0f);
 
     HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
-    AddWaterBeads("pipe_cold",  ZNVector4(0.10f, 0.50f, 0.90f, 1.0f), ZNVector3(0.05f, 0.75f, 2.4f));
-    AddWaterBeads("pipe_hot",   ZNVector4(0.90f, 0.30f, 0.10f, 1.0f), ZNVector3(2.4f, 0.45f, 0.05f));
-    AddWaterBeads("pipe_drain", ZNVector4(0.45f, 0.60f, 0.30f, 1.0f), ZNVector3(0.45f, 0.75f, 0.10f));
+    AddWarmthBeads({ "pipe_cold", "pipe_hot" });
+    AddWaterBeads("pipe_drain", ZNVector4(0.50f, 0.50f, 0.54f, 1.0f), ZNVector3(0.32f, 0.32f, 0.38f));
     AddFixtureWater(ZNVector4(0.16f, 0.50f, 0.80f, 0.55f));
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
@@ -150,7 +150,8 @@ void HouseScene::AddRules(ZNSim::Simulation& sim)
 {
     sim.AddRule(std::make_unique<ZNSim::PlumbingRule>());
     sim.AddRule(std::make_unique<ZNSim::CircuitRule>());
-    fixtures = FixturesOf(sim.GetWorld());
+    sim.AddRule(std::make_unique<ZNSim::HeatRule>());
+    FindFixtures(sim.GetWorld());
     FindFamilies(sim.GetWorld());
 }
 
@@ -218,7 +219,7 @@ void HouseScene::ApplyDaylight()
 }
 
 // By family, and from the top down.
-std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& world)
+void HouseScene::FindFixtures(const ZNSim::World& world)
 {
     using Type = ZNSim::PipePart::Type;
     const std::vector<ZNSim::PipePart>& parts = world.GetPlumbing();
@@ -231,7 +232,7 @@ std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& worl
         more = false;
         for (const ZNSim::PipePart& part : parts)
         {
-            if (part.type != Type::Pipe || part.drain)
+            if ((part.type != Type::Pipe && part.type != Type::Heater) || part.drain)
                 continue;
             const auto from = mainOf.find(part.from), to = mainOf.find(part.to);
             if ((from == mainOf.end()) == (to == mainOf.end()))
@@ -246,7 +247,16 @@ std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& worl
     for (size_t i = 0; i < parts.size(); ++i)
         if (parts[i].type == Type::Basin)
             basinAt[parts[i].from] = static_cast<int>(i);
-    std::vector<Fixture> fixtures;
+    boilers.clear();
+    automatic.clear();
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].type == Type::Heater)
+        {
+            boilers[mainOf[parts[i].from]] = static_cast<int>(i);
+            for (const std::string& name : parts[i].runs)
+                automatic[name] = name == parts[i].name ? parts[i].control : name + "_breaker_off";
+        }
+    fixtures.clear();
     for (size_t i = 0; i < parts.size(); ++i)
     {
         const ZNSim::PipePart& part = parts[i];
@@ -268,7 +278,6 @@ std::vector<HouseScene::Fixture> HouseScene::FixturesOf(const ZNSim::World& worl
     std::sort(fixtures.begin(), fixtures.end(), [&](const Fixture& a, const Fixture& b) {
         return std::make_tuple(a.main, storey(a), a.name) < std::make_tuple(b.main, storey(b), b.name);
     });
-    return fixtures;
 }
 
 // The thing closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
@@ -324,6 +333,8 @@ bool HouseScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, con
     {
         if (object.look == "panel")
             offer(MiddleOf(object), 0.3f, [this, &world, family = object.name.substr(object.name.rfind('_') + 1)] { ClickPanel(world, family); });
+        else if (automatic.count(object.name))
+            offer(MiddleOf(object), 0.35f, toggle(automatic[object.name]));
         else if (controls.count(object.name))
             offer(MiddleOf(object), object.look == "outlet" ? 0.07f : object.look == "lamp" ? 0.22f : 0.35f, toggle(object.name));
         else if (switches.count(object.name))
@@ -420,11 +431,34 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
                 sim.GetInitial().plumbing[family] = main;
                 changed = true;
             }
+            if (const auto found = boilers.find(family); found != boilers.end())
+            {
+                ZNSim::PipePart& boiler = parts[found->second];
+                const ZNSim::PipeFlow& flow = flows[found->second];
+                const auto slider = [&](const char* label, ZNSim::PipePart& part, int index, float ZNSim::PipePart::* value, float low, float high, float unit, const char* format) {
+                    float now = part.*value / unit;
+                    if (!ImGui::SliderFloat(label, &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
+                        return;
+                    part.*value = now * unit;
+                    sim.GetInitial().plumbing[index] = part;
+                    changed = true;
+                };
+                slider("Street", main, family, &ZNSim::PipePart::degrees, 2.0f, 30.0f, 1.0f, "%.0f C");
+                bool on = !world.IsControlOn(boiler.control);
+                if (ImGui::Checkbox(boiler.name.c_str(), &on))
+                    SetControl(boiler.control, !on);
+                ImGui::SameLine();
+                RenderDegrees(flow.degrees);
+                ImGui::SameLine();
+                ImGui::Text("%.1f kW   %.2f kWh so far", flow.watts / 1000.0f, flow.joules / 3.6e6);
+                slider("Hot water", boiler, found->second, &ZNSim::PipePart::degrees, 30.0f, 70.0f, 1.0f, "%.0f C");
+                slider("Boiler", boiler, found->second, &ZNSim::PipePart::watts, 5.0f, 60.0f, 1000.0f, "%.0f kW");
+            }
             unfolded = ImGui::TreeNode("Taps");
             if (unfolded)
             {
-                open = ImGui::BeginTable("taps", 7, ImGuiTableFlags_SizingFixedFit);
-                for (const char* title : { "", "Cold", "Hot", "Drain", "cm", "l/s", "bar" })
+                open = ImGui::BeginTable("taps", 8, ImGuiTableFlags_SizingFixedFit);
+                for (const char* title : { "", "Cold", "Hot", "Drain", "cm", "C", "l/s", "bar" })
                     if (open)
                         ImGui::TableSetupColumn(title);
                 if (open)
@@ -454,13 +488,19 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
         ImGui::TableNextColumn();
         if (fixture.basin >= 0)
             ImGui::Text("%.1f", 100.0f * flows[fixture.basin].depth);
-        float liters = 0.0f, bar = 0.0f;
+        float liters = 0.0f, bar = 0.0f, warmth = 0.0f;
         for (const int part : { fixture.cold, fixture.hot, fixture.cistern })
             if (part >= 0)
             {
                 liters += flows[part].liters;
+                warmth += flows[part].liters * flows[part].degrees;
                 bar = flows[part].bar;
             }
+        ImGui::TableNextColumn();
+        if (fixture.basin >= 0 && flows[fixture.basin].held > 0.05f)
+            RenderDegrees(flows[fixture.basin].degrees);
+        else if (liters > 0.0f)
+            RenderDegrees(warmth / liters);
         ImGui::TableNextColumn();
         ImGui::Text("%.3f", liters);
         ImGui::TableNextColumn();
@@ -558,8 +598,10 @@ bool HouseScene::RenderPower(ZNSim::Simulation& sim)
                     ImGui::PushID(i);
                     ImGui::TableNextColumn();
                     bool on = world.IsControlOn(parts[i].control);
+                    ImGui::BeginDisabled(automatic.count(parts[i].control) != 0);   // the boiler does that by itself
                     if (ImGui::Checkbox("##on", &on))
                         SetControl(parts[i].control, on);
+                    ImGui::EndDisabled();
                     ImGui::TableNextColumn();
                     ImGui::AlignTextToFramePadding();
                     ImGui::TextUnformatted(parts[i].control.c_str());
@@ -598,7 +640,7 @@ bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
     bool changed = false;
     if (ImGui::CollapsingHeader("Water", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        ImGui::TextUnformatted("Click a tap, a basin (plug) or a toilet:");
+        ImGui::TextUnformatted("Click a tap, a basin (plug), a toilet or a boiler:");
         changed |= RenderWater(sim);
     }
     if (ImGui::CollapsingHeader("Electricity", ImGuiTreeNodeFlags_DefaultOpen))

@@ -381,6 +381,10 @@ BOILERS = {"boiler_1": ("heating_pipe_2", "heating_pipe_3"), "boiler_2": ("valve
 GAP = 0.025             # m. Pipes that end this close to something are connected to it: some elbows are missing
 OUTSIDE = -4.4          # pipes that end beyond this x go to the street
 STREET_BAR = 3.0
+STREET_DEGREES = 12
+# The boilers heat the water while it runs through them (see MACHINES), with the pump beside them: 28 kW is a
+# common size. The file gives no temperature.
+HEATER = {"watts": 28000, "degrees": 50, "liters": 2.0, "radius": 0.0127, "bends": 10}
 # Litres a second at 3 bar, of the cold and of the hot side.
 TAPS = {"washbasin": 0.10, "sink": 0.15, "shower": 0.15, "bathtub": 0.25}
 CISTERN = {"liters": 4.5, "fill": 0.15}
@@ -673,7 +677,7 @@ def plumbing(parts, links):
             number = sum(1 for n in street if parts[n]["look"] == part["look"]) + 1
             street[name] = ("main_%d" if part["look"] == "pipe_cold" else "sewer_%d") % number
             if part["look"] == "pipe_cold":
-                result.append({"name": street[name], "main": {"bar": STREET_BAR}, "to": street[name] + "_street"})
+                result.append({"name": street[name], "main": {"bar": STREET_BAR, "degrees": STREET_DEGREES}, "to": street[name] + "_street"})
             else:
                 result.append({"name": street[name], "sewer": {}, "from": street[name] + "_street"})
 
@@ -722,8 +726,10 @@ def plumbing(parts, links):
         def point_name(stop, beside):
             if stop is None:
                 return street[beside] + "_street"
+            if stop in BOILERS:
+                return stop + ("_cold" if beside == BOILERS[stop][0] else "_hot")
             return ends[beside, stop] if stop in stops else stop
-        points = [corner(start)] if start and start not in stops else []
+        points = [corner(start)] if start and start not in stops and start not in BOILERS else []
         for n in way:
             if "ends" in parts[n]:
                 pair = list(parts[n]["ends"])
@@ -736,7 +742,7 @@ def plumbing(parts, links):
                 points += pair
             elif "joint" in n:
                 points.append(corner(n))
-        if end and end not in stops:
+        if end and end not in stops and end not in BOILERS:
             points.append(corner(end))
         points = [p for i, p in enumerate(points) if i == 0 or math.dist(p, points[i - 1]) > 0.0005]
         looks = [parts[n]["look"] for n in way or [end]]
@@ -748,6 +754,11 @@ def plumbing(parts, links):
         result.append({"name": "%s_%d" % (number, counts[number]),
                        "drain" if look == "pipe_drain" else "pipe": {"radius": round(radius, 4), "bends": sum(1 for n in way if "joint" in n)},
                        "from": a, "to": b, "path": [[round(v, 4) for v in p] for p in points], "look": look, "objects": way})
+    for boiler in BOILERS:
+        path = [next(p["path"][0 if p["from"] == side else -1] for p in result if "path" in p and side in (p["from"], p["to"]))
+                for side in (boiler + "_cold", boiler + "_hot")]
+        result.append({"name": boiler, "heater": dict(HEATER, control=boiler + "_off", runs=[boiler, boiler.replace("boiler", "pump")]),
+                       "from": boiler + "_cold", "to": boiler + "_hot", "path": path})
     return result
 
 

@@ -41,7 +41,7 @@ private:
         int  cold = -1, hot = -1, cistern = -1, basin = -1;
         ZNFramework::ZNVector3 position;   // where the water comes out
     };
-    static std::vector<Fixture> FixturesOf(const ZNSim::World& world);
+    void FindFixtures(const ZNSim::World& world);
 
     // What one family's electricity is made of. Indices into World::GetCircuit().
     struct Family
@@ -54,6 +54,8 @@ private:
     };
     // Found when a world is made: too slow for every frame, and the same for both worlds.
     std::vector<Fixture> fixtures;
+    std::unordered_map<int, int> boilers;             // {main: heater}, indices into World::GetPlumbing()
+    std::unordered_map<std::string, std::string> automatic;   // {what a boiler turns on: the control that a click on it changes}
     std::vector<Family>  families;
 
     Showing house = Showing::SeeThrough;

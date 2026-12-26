@@ -72,7 +72,8 @@ namespace ZNFramework
 		// Pipes with this look (ZNSim::PipePart) show the water in them: beads that move as fast as it
 		// does, larger where there is more of it. Pipes are not transparent, so the beads are thicker than
 		// the pipe. Only while an object of the pipe passes the filter. Set it before Build().
-		void SetBeads(const std::string& look, ZNMaterial* material) { beadLooks[look] = material; }
+		// With several materials they show how warm the water is, evenly from `low` to `high` (Celsius).
+		void SetBeads(const std::string& look, const std::vector<ZNMaterial*>& materials, float low = 0.0f, float high = 0.0f) { beadLooks[look] = { materials, low, high }; }
 
 		// Water out of taps and in basins (ZNSim::PipePart), and the drops of showers. Where the drain
 		// has the name of an object, only while that passes the filter. Set it before Build().
@@ -120,6 +121,12 @@ namespace ZNFramework
 			ZNObjectHandle handle;
 			int            level;     // of brightness, as shown now
 		};
+		struct BeadLook
+		{
+			std::vector<ZNMaterial*> materials;
+			float low = 0.0f, high = 0.0f;
+		};
+
 		// The beads in one pipe.
 		struct Stream
 		{
@@ -127,6 +134,7 @@ namespace ZNFramework
 			std::vector<float>          reached;  // length of the path up to each of its points, m
 			float                       from = 0.0f, to = 0.0f;   // beads are shown between these, m
 			std::vector<ZNObjectHandle> beads;
+			std::vector<ZNMesh*>        shades;   // one per material of the look
 			bool                        shown = false;
 		};
 		// What is seen of the water at a washbasin, bathtub, shower or toilet.
@@ -181,7 +189,7 @@ namespace ZNFramework
 		// One material per brightness, shared by all LEDs of a look, so that they are drawn instanced.
 		std::map<std::pair<std::string, int>, std::unique_ptr<ZNMaterial>> ledMaterials;
 		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill, brightest first
-		std::unordered_map<std::string, ZNMaterial*> beadLooks;
+		std::unordered_map<std::string, BeadLook> beadLooks;
 		std::vector<Stream>  streams;
 		ZNMaterial*          fixtureWater = nullptr;
 		ZNMaterial*          showerDrops = nullptr;

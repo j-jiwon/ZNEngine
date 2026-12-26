@@ -1,6 +1,7 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   ZNSimTests.exe [Resources folder]
 #include "ZNSim/CircuitRule.h"
+#include "ZNSim/HeatRule.h"
 #include "ZNSim/PlumbingRule.h"
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
@@ -2108,6 +2109,211 @@ namespace
 		}
 	}
 
+	void TestWarmWater()
+	{
+		const auto world = [](const std::string& from = "", const std::string& to = "") {
+			std::string text = R"({"air":20,"plumbing":[
+				{"name":"street","main":{"bar":3,"degrees":10},"to":"in"},
+				{"name":"cold","pipe":{"radius":0.01},"from":"in","to":"split","path":[[0,1,0],[1,1,0]]},
+				{"name":"feed","pipe":{"radius":0.01},"from":"split","to":"heater_in","path":[[1,1,0],[2,1,0]]},
+				{"name":"heater","heater":{"watts":30000,"degrees":50,"liters":1,"radius":0.01,"control":"heater_off"},"from":"heater_in","to":"heater_out","path":[[2,1,0],[2,1,0.5]]},
+				{"name":"hot","pipe":{"radius":0.01},"from":"hot_tap","to":"heater_out","path":[[12,1,0.5],[2,1,0.5]]},
+				{"name":"hot_tap","tap":{"control":"hot","flow":0.15},"from":"hot_tap","to":"tub","position":[12,1,0]},
+				{"name":"cold_tap","tap":{"control":"cold","flow":0.15},"from":"split","to":"tub","position":[12,1,0]},
+				{"name":"more","tap":{"control":"more","flow":0.5},"from":"heater_out","to":"out","position":[2,1,0.5]},
+				{"name":"tub","basin":{"control":"plug","outlet":0.02,"overflow":0.5,"rings":[{"height":0.6,"radii":[0.5]}]},"from":"tub","to":"out","position":[12,0.2,0]},
+				{"name":"waste","drain":{"radius":0.02},"from":"out","to":"end","path":[[12,0,0],[13,0,0]]},
+				{"name":"sewer","sewer":{},"from":"end"}]})";
+			if (!from.empty())
+			{
+				CHECK(text.find(from) != std::string::npos);
+				text.replace(text.find(from), from.size(), to);
+			}
+			return text;
+		};
+		WorldDesc desc;
+		std::string error;
+		CHECK(ParseWorld(world(), desc, error));
+		if (!error.empty()) { std::printf("  %s\n", error.c_str()); return; }
+		const auto start = [&] {
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<PlumbingRule>());
+			sim->AddRule(std::make_unique<HeatRule>());
+			return sim;
+		};
+		constexpr float kHeat = 4186.0f;
+
+		// Everything starts as warm as the air. Hot water has to push out what stands in the pipe first.
+		auto sim = start();
+		World& w = sim->GetWorld();
+		sim->Step(240);
+		CHECK(Near(FlowOf(w, "hot_tap").degrees, 20.0f, 1e-3f) && FlowOf(w, "heater").watts == 0.0f);
+		w.SetControl("hot", true);
+		sim->Step(240);
+		const float flow = FlowOf(w, "hot_tap").liters;
+		const float wait = 1000.0f * 3.14159f * 0.0001f * 10.0f / flow;   // the pipe's litres
+		CHECK(flow > 0.05f && flow < 0.15f && FlowOf(w, "hot_tap").degrees < 21.0f);
+		int steps = 240;
+		for (; steps < 200 * 240 && FlowOf(w, "hot_tap").degrees < 35.0f; ++steps)
+			sim->Step();
+		CHECK(steps / 240.0f > wait && steps / 240.0f < 1.5f * wait + 5.0f);
+		sim->Step(120 * 240);
+		CHECK(Near(FlowOf(w, "heater").degrees, 50.0f, 0.05f) && FlowOf(w, "hot_tap").degrees > 49.0f && FlowOf(w, "hot_tap").degrees < 50.0f);
+		CHECK(Near(FlowOf(w, "heater").watts, flow * kHeat * 40.0f, 0.01f * flow * kHeat * 40.0f));
+
+		// The tub: all heat that went in is in the water, but for what the air took.
+		const PipeFlow& tub = FlowOf(w, "tub");
+		CHECK(tub.degrees > 40.0f && tub.degrees < 50.0f);
+
+		// More than it can heat: colder, by what its power is worth. The rest is unchanged.
+		w.SetControl("more", true);
+		sim->Step(60 * 240);
+		const float drawn = FlowOf(w, "heater").liters;
+		CHECK(drawn > 0.3f && FlowOf(w, "heater").watts == 30000.0f);
+		CHECK(Near(FlowOf(w, "heater").degrees, 10.0f + 30000.0f / (kHeat * drawn), 0.2f));
+		w.SetControl("more", false);
+
+		// Turned off: cold water comes through. No water: it does not run.
+		w.SetControl("heater_off", true);
+		sim->Step(180 * 240);
+		CHECK(FlowOf(w, "heater").watts == 0.0f && FlowOf(w, "hot_tap").degrees < 11.0f);
+		w.SetControl("heater_off", false);
+		w.SetControl("hot", false);
+		const double joules = FlowOf(w, "heater").joules;
+		sim->Step(10 * 240);
+		CHECK(FlowOf(w, "heater").joules == joules);
+
+		// Mixing in the tub, with hardly any time to cool down.
+		auto mix = start();
+		World& m = mix->GetWorld();
+		m.SetControl("hot", true);
+		mix->Step(120 * 240);
+		m.SetControl("plug", true);
+		m.SetControl("hot", false);
+		mix->Step(600 * 240);
+		CHECK(FlowOf(m, "tub").held < 0.01f);
+		// A pipe on its own cools to the air like exp(-t / tau).
+		const PipeFlow& pipe = FlowOf(m, "hot");
+		const float tau = 1000.0f * kHeat * 0.01f / (2.0f * 10.0f), before = pipe.along[50];
+		mix->Step(300 * 240);
+		CHECK(Near(pipe.along[50] - 20.0f, (before - 20.0f) * std::exp(-300.0f / tau), 0.05f) && before > 30.0f);
+		m.SetControl("plug", false);
+		m.SetControl("hot", true);
+		m.SetControl("cold", true);
+		double liters = 0.0, warmth = 0.0;
+		for (int i = 0; i < 60 * 240; ++i)
+		{
+			mix->Step();
+			for (const char* tap : { "hot_tap", "cold_tap" })
+			{
+				liters += FlowOf(m, tap).liters / 240.0;
+				warmth += FlowOf(m, tap).liters / 240.0 * FlowOf(m, tap).degrees;
+			}
+		}
+		CHECK(Near(FlowOf(m, "tub").held, static_cast<float>(liters), 0.05f));
+		CHECK(Near(FlowOf(m, "tub").degrees, static_cast<float>(warmth / liters), 0.6f));
+
+		// Another set temperature is another condition.
+		WorldDesc other = desc;
+		other.plumbing[3].degrees = 40.0f;
+		CHECK(DifferentConditions(desc, other).size() == 1);
+
+		const char* const mistakes[][2] = {
+			{ R"("degrees":10)", R"("degrees":120)" }, { R"("watts":30000,)", "" }, { R"("control":"heater_off")", R"("bends":1)" }, { R"("liters":1,)", R"("liters":0,)" },
+			{ R"(,"path":[[2,1,0],[2,1,0.5]])", "" }, { R"([[2,1,0],[2,1,0.5]])", R"([[2,1,0],[2,1,0.5]],"look":"red")" }, { R"("liters":1,)", R"("liters":1,"runs":["pump"],)" },
+			{ R"([[2,1,0],[2,1,0.5]])", R"([[3,1,0],[2,1,0.5]])" }, { R"("air":20)", R"("air":-300)" },
+		};
+		for (const auto& mistake : mistakes)
+		{
+			const bool accepted = ParseWorld(world(mistake[0], mistake[1]), desc, error);
+			CHECK(!accepted && !error.empty());
+			if (accepted)
+				std::printf("  accepted: %s\n", mistake[1]);
+		}
+	}
+
+	// Hot water in the house needs the boiler and its pump, and those need electricity.
+	void TestHouseBoilers(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "duplex.json", desc, error));
+		if (!error.empty()) { std::printf("  %s\n", error.c_str()); return; }
+		const auto start = [&] {
+			auto sim = std::make_unique<Simulation>(desc);
+			sim->AddRule(std::make_unique<PlumbingRule>());
+			sim->AddRule(std::make_unique<CircuitRule>());
+			sim->AddRule(std::make_unique<HeatRule>());
+			return sim;
+		};
+
+		// Each hot tap makes one boiler run, with its pump, and gets hot. Cold ones make none run.
+		auto sim = start();
+		World& world = sim->GetWorld();
+		std::string shower;   // the boiler of shower_1
+		std::map<std::string, int> uses;
+		for (const PipePart& part : desc.plumbing)
+		{
+			if (part.type != PipePart::Type::Tap)
+				continue;
+			const bool hot = part.control.ends_with("_hot");
+			world.SetControl(part.control, true);
+			sim->Step(hot ? 120 * 240 : 240);
+			int running = 0;
+			for (const char* number : { "1", "2" })
+			{
+				const std::string boiler = std::string("boiler_") + number;
+				if (FlowOf(world, boiler).watts <= 0.0f)
+					continue;
+				++running;
+				++uses[boiler];
+				CHECK(world.Find(boiler)->power > 0.9f && world.Find(std::string("pump_") + number)->power > 0.9f);
+				if (part.name == "shower_1_hot")
+					shower = number;
+			}
+			CHECK(running == (hot ? 1 : 0));
+			const bool right = !hot || FlowOf(world, part.name).degrees > 38.0f;
+			CHECK(right);
+			if (!right)
+				std::printf("  %s: %.1f degrees, %.3f l/s\n", part.name.c_str(), FlowOf(world, part.name).degrees, FlowOf(world, part.name).liters);
+			world.SetControl(part.control, false);
+			sim->Step(2);
+			CHECK(world.Find("boiler_1")->power < 1e-6f && world.Find("pump_2")->power < 1e-6f);
+		}
+		CHECK(uses["boiler_1"] == 6 && uses["boiler_2"] == 6);
+		if (shower.empty()) { CHECK(false); return; }
+
+		// Whichever of the two gets no electricity: the shower turns cold, and warm again afterwards.
+		world.SetControl("shower_1_hot", true);
+		for (const std::string& off : { "boiler_" + shower + "_breaker_off", "pump_" + shower + "_breaker_off", "boiler_" + shower + "_off" })
+		{
+			sim->Step(90 * 240);
+			CHECK(FlowOf(world, "shower_1_hot").degrees > 45.0f);
+			world.SetControl(off, true);
+			sim->Step(90 * 240);
+			CHECK(FlowOf(world, "shower_1_hot").degrees < 14.0f && FlowOf(world, "boiler_" + shower).watts == 0.0f);
+			world.SetControl(off, false);
+		}
+		// Too little voltage does the same.
+		for (CircuitPart& part : world.GetCircuit())
+			if (part.type == CircuitPart::Type::Source)
+				part.volts = 70.0f;
+		sim->Step(90 * 240);
+		CHECK(FlowOf(world, "shower_1_hot").degrees < 14.0f);
+		for (CircuitPart& part : world.GetCircuit())
+			if (part.type == CircuitPart::Type::Source)
+				part.volts = 120.0f;
+
+		// Everybody of the family wants hot water: not enough for all. The neighbours do not notice.
+		sim->Step(90 * 240);
+		CHECK(FlowOf(world, "shower_1_hot").degrees > 45.0f);
+		for (const PipePart& part : desc.plumbing)
+			if (part.control.ends_with("_hot"))
+				world.SetControl(part.control, true);
+		sim->Step(60 * 240);
+		CHECK(FlowOf(world, "shower_1_hot").degrees < 35.0f && FlowOf(world, "boiler_1").watts == 28000.0f && WaterBalanced(world, false));
+	}
+
 	void TestHouseCircuit(const std::filesystem::path& resources)
 	{
 		using Type = CircuitPart::Type;
@@ -2400,12 +2606,17 @@ int main(int argc, char** argv)
 		TestElectricRoom(resources);
 		TestPlumbing();
 		TestBasins();
-		TestHousePlumbing(resources);
-		TestHouseCircuit(resources);
 		TestRulesRunInOrder();
 		TestWorldFile(resources);
 		TestMeshFile(resources);
 		TestQuaternion();
+	}
+	if (part.empty() || part == "house")
+	{
+		TestHousePlumbing(resources);
+		TestHouseCircuit(resources);
+		TestWarmWater();
+		TestHouseBoilers(resources);
 	}
 	if (part.empty() || part == "waves")
 		TestWaves();

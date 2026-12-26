@@ -199,13 +199,50 @@ void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, f
     view.SetGlow(look, glow);
 }
 
+namespace
+{
+    constexpr float kColdest = 12.0f, kHottest = 50.0f;   // Celsius
+    constexpr int   kWarmthShades = 20;
+}
+
 void WorldScene::AddWaterBeads(const char* look, ZNVector4 color, ZNVector3 shine)
 {
     ZNMaterial* material = CreateShiningMaterial(color);
     MaterialParams params = material->GetParams();
     params.emissiveColor = ZNVector4(shine.x, shine.y, shine.z, 1.0f);
     material->SetParams(params);
-    view.SetBeads(look, material);
+    view.SetBeads(look, { material });
+}
+
+// Cold as from the street, up to as hot as from a boiler. Brighter than 1: it glows.
+ZNVector3 WorldScene::WarmthColor(float degrees)
+{
+    static const std::pair<float, ZNVector3> kShades[] = {
+        { kColdest, ZNVector3(0.05f, 0.55f, 2.4f) }, { 22.0f, ZNVector3(0.05f, 1.5f, 1.2f) },
+        { 35.0f, ZNVector3(1.9f, 1.4f, 0.08f) }, { kHottest, ZNVector3(2.5f, 0.22f, 0.04f) } };
+    for (size_t i = 1; i < std::size(kShades); ++i)
+        if (const auto& [high, color] = kShades[i]; degrees < high || i + 1 == std::size(kShades))
+        {
+            const auto& [low, before] = kShades[i - 1];
+            return before + (color - before) * std::clamp((degrees - low) / (high - low), 0.0f, 1.0f);
+        }
+    return ZNVector3();
+}
+
+void WorldScene::AddWarmthBeads(std::initializer_list<const char*> looks)
+{
+    std::vector<ZNMaterial*> shades;
+    for (int i = 0; i < kWarmthShades; ++i)
+    {
+        const ZNVector3 shine = WarmthColor(kColdest + (kHottest - kColdest) * i / (kWarmthShades - 1));
+        ZNMaterial* material = CreateShiningMaterial(ZNVector4(0.35f * shine.x, 0.35f * shine.y, 0.35f * shine.z, 1.0f));
+        MaterialParams params = material->GetParams();
+        params.emissiveColor = ZNVector4(shine.x, shine.y, shine.z, 1.0f);
+        material->SetParams(params);
+        shades.push_back(material);
+    }
+    for (const char* look : looks)
+        view.SetBeads(look, shades, kColdest, kHottest);
 }
 
 void WorldScene::AddFixtureWater(ZNVector4 color)
@@ -533,6 +570,13 @@ bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
         ImGui::PopID();
     }
     return anyChanged;
+}
+
+void WorldScene::RenderDegrees(float degrees)
+{
+    const ZNVector3 color = WarmthColor(degrees);
+    const float most = (std::max)({ color.x, color.y, color.z });
+    ImGui::TextColored(ImVec4(0.3f + 0.7f * color.x / most, 0.3f + 0.7f * color.y / most, 0.3f + 0.7f * color.z / most, 1.0f), "%.0f C", degrees);
 }
 
 void WorldScene::RenderWireColor(float load)

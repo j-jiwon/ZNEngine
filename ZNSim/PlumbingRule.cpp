@@ -82,6 +82,11 @@ namespace
 		return below + (std::min)(2.0f * rest / (bottom + root), height);
 	}
 
+	bool CarriesPressure(const PipePart& part)
+	{
+		return part.type == PipePart::Type::Heater || (part.type == PipePart::Type::Pipe && !part.drain);
+	}
+
 	bool IsTap(const PipePart& part)
 	{
 		return part.type == PipePart::Type::Tap || part.type == PipePart::Type::Cistern;
@@ -148,7 +153,7 @@ void PlumbingRule::Begin(World& world)
 	std::deque<int> reached;
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
-		if (parts[i].type == PipePart::Type::Pipe)
+		if (parts[i].type == PipePart::Type::Pipe || parts[i].type == PipePart::Type::Heater)
 		{
 			heights[ends[i].from] = parts[i].path.front().y;
 			heights[ends[i].to] = parts[i].path.back().y;
@@ -316,7 +321,7 @@ void PlumbingRule::Solve(World& world)
 		}
 
 	const auto lossOf = [&](size_t i) {
-		return parts[i].type == PipePart::Type::Pipe ? InPipe(parts[i], ends[i].length, flows[i]) : InTap(parts[i], open[i], flows[i]);
+		return CarriesPressure(parts[i]) ? InPipe(parts[i], ends[i].length, flows[i]) : InTap(parts[i], open[i], flows[i]);
 	};
 	for (int round = 0; round < 100; ++round)
 	{
@@ -324,7 +329,7 @@ void PlumbingRule::Solve(World& world)
 		sums.assign(n, 0.0);
 		for (size_t i = 0; i < parts.size(); ++i)
 		{
-			const bool pipe = parts[i].type == PipePart::Type::Pipe && !parts[i].drain;
+			const bool pipe = CarriesPressure(parts[i]);
 			if (!pipe && !(IsTap(parts[i]) && open[i] > 0.0))
 				continue;
 			const Loss loss = lossOf(i);
@@ -378,7 +383,7 @@ void PlumbingRule::Solve(World& world)
 		double change = 0.0;
 		for (size_t i = 0; i < parts.size(); ++i)
 		{
-			const bool pipe = parts[i].type == PipePart::Type::Pipe && !parts[i].drain;
+			const bool pipe = CarriesPressure(parts[i]);
 			double flow = 0.0;
 			if (pipe || (IsTap(parts[i]) && open[i] > 0.0))
 			{
@@ -410,7 +415,7 @@ void PlumbingRule::Solve(World& world)
 		{
 			state[i].liters = 0.0f;
 			for (size_t k = 0; k < parts.size(); ++k)
-				if (parts[k].type == PipePart::Type::Pipe && !parts[k].drain)
+				if (CarriesPressure(parts[k]))
 					state[i].liters += ends[k].from == ends[i].to ? state[k].liters : ends[k].to == ends[i].to ? -state[k].liters : 0.0f;
 		}
 }

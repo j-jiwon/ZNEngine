@@ -514,13 +514,15 @@ void ZNWorldView::AddBeads(const ZNSim::World& world)
 			stream.from = (std::min)(kBeadsBelowBasin, stream.to);
 		if (basins.count(pipe.to))
 			stream.to = (std::max)(stream.to - kBeadsBelowBasin, stream.from);
+		for (ZNMaterial* material : look->second.materials)
+			stream.shades.push_back(MeshFor(sphere, "/water", material));
 		const int count = static_cast<int>(stream.reached.back() / kBeadPitch) + 1;
 		for (int k = 0; k < count; ++k)
 		{
 			ZNGameObject* bead = new ZNGameObject();
 			bead->SetName(pipe.name + " water");
-			bead->SetMesh(MeshFor(sphere, pipe.look + "/water", look->second));
-			bead->SetMaterial(look->second);
+			bead->SetMesh(stream.shades.front());
+			bead->SetMaterial(look->second.materials.front());
 			bead->SetCastShadow(false);
 			bead->SetVisible(false);
 			scene.Resolve(beadRoot)->AddChild(bead);
@@ -548,6 +550,7 @@ void ZNWorldView::SyncBeads(const ZNSim::Simulation& simulation)
 		const double run = flow.run - flow.speed * (1.0 - simulation.GetBlend()) * ZNSim::Simulation::kStepSeconds;
 		float at = static_cast<float>(run - std::floor(run / kBeadPitch) * kBeadPitch);
 		size_t part = 1;
+		const BeadLook& look = beadLooks.at(pipe.look);
 		for (const ZNObjectHandle handle : stream.beads)
 		{
 			ZNGameObject* bead = scene.Resolve(handle);
@@ -559,6 +562,14 @@ void ZNWorldView::SyncBeads(const ZNSim::Simulation& simulation)
 				const float along = (at - stream.reached[part - 1]) / (stream.reached[part] - stream.reached[part - 1]);
 				bead->GetTransform().position = pipe.path[part - 1] + (pipe.path[part] - pipe.path[part - 1]) * along + offset;
 				bead->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f) * radius;
+				if (stream.shades.size() > 1 && !flow.along.empty())
+				{
+					const size_t piece = (std::min)(static_cast<size_t>(at / stream.reached.back() * flow.along.size()), flow.along.size() - 1);
+					const float  warm = std::clamp((flow.along[piece] - look.low) / (look.high - look.low), 0.0f, 1.0f);
+					const size_t shade = static_cast<size_t>(std::lround(warm * (stream.shades.size() - 1)));
+					bead->SetMesh(stream.shades[shade]);
+					bead->SetMaterial(look.materials[shade]);
+				}
 			}
 			at += kBeadPitch;
 		}

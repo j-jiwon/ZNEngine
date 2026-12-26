@@ -67,6 +67,10 @@ protected:
     void AddWireLook(const char* look, ZNFramework::ZNVector4 off, bool shadow = true);
     // The water in pipes with this look: see ZNWorldView::SetBeads.
     void AddWaterBeads(const char* look, ZNFramework::ZNVector4 color, ZNFramework::ZNVector3 shine);
+    // The same, colored by how warm the water is: blue, green, yellow, red.
+    void AddWarmthBeads(std::initializer_list<const char*> looks);
+    static ZNFramework::ZNVector3 WarmthColor(float degrees);
+    static void RenderDegrees(float degrees);   // in that color, in the panel
     // The water at taps, basins, showers and toilets: see ZNWorldView::SetFixtureWater.
     void AddFixtureWater(ZNFramework::ZNVector4 color);
     void AddBallLook(const char* look);   // striped, so that rolling shows

@@ -155,6 +155,7 @@ namespace ZNSim
 		enum class Type
 		{
 			Main,      // from the street, with a steady pressure of `bar` at `to`
+			Heater,    // warms the water on its way from `from` to `to` while enough of it is drawn
 			Pipe,      // along `path`. As a drain it carries what taps and cisterns let go to a sewer
 			Tap,       // open while its control is on: water from `from` falls into the basin or drain at `to`
 			Cistern,   // of a toilet: fills by itself, and empties when its control is turned on
@@ -166,14 +167,18 @@ namespace ZNSim
 		Type        type = Type::Pipe;
 		std::string from, to;
 		float       bar = 0.0f;       // more than the air outside
+		float       degrees = 12.0f;  // Celsius. Main: of its water. Heater: how warm it tries to make it
+		float       watts = 0.0f;     // Heater: the most it can give to the water
+		std::vector<std::string> runs;   // Heater: controls it turns on while water is drawn, each with the
+		                                 // name of an object. It only heats while all of those have power
 		std::vector<ZNVector3> path;  // middle of the pipe, from `from` to `to`
 		float       radius = 0.0f;    // inside, m
 		int         bends = 0;        // elbows and such, each costs some pressure
 		bool        drain = false;
 		float       flow = 0.0f;      // Tap, Cistern: l/s when fully open, with 3 bar in front of it
-		float       liters = 0.0f;    // Cistern: how much it holds
+		float       liters = 0.0f;    // Cistern, Heater: how much it holds
 		ZNVector3   position;         // Tap, Cistern: where the water comes out. Basin: its deepest point
-		std::string control;          // Basin: takes the plug out. It is in at first
+		std::string control;          // Basin: takes the plug out. It is in at first. Heater: turns it off
 		bool        sprays = false;   // Tap: a shower, the middle of which lands on `landing`
 		ZNVector3   landing;
 
@@ -205,11 +210,18 @@ namespace ZNSim
 		float  held = 0.0f;     // Basin: litres in it. `liters` is what leaves
 		float  depth = 0.0f;    // Basin: of the water, m
 		bool   sucking = false; // Basin with a trap: being emptied
+
+		// From HeatRule, Celsius.
+		float  degrees = 0.0f;       // Tap: of the water in front of it. Basin, Heater: of the water in it
+		std::vector<float> along;    // Pipe: in equal pieces from `from` to `to`
+		float  watts = 0.0f;         // Heater: into the water
+		double joules = 0.0;         // the same since the start
 	};
 
 	struct Environment
 	{
 		ZNVector3 gravity = ZNVector3(0.0f, -9.81f, 0.0f);
+		float     air = 20.0f;   // Celsius
 	};
 
 	// The initial placement: what a world file describes.
