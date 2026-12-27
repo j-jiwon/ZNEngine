@@ -1,4 +1,5 @@
 #include "ZNBloom.h"
+#include "ZNFramework.h"
 #include "ZNFramework/Graphics/ZNPipeline.h"
 #include "ZNFramework/Graphics/ZNRenderCommands.h"
 #include "ZNFramework/Graphics/ZNRenderTexture.h"

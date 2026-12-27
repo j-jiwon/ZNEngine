@@ -1,4 +1,6 @@
 #pragma once
+#include "ZNMatrix2.h"
+#include "ZNVector2.h"
 
 namespace ZNFramework
 {

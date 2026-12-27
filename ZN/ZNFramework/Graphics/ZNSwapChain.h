@@ -1,5 +1,5 @@
 #pragma once
-#include "../../ZN.h"
+#include <cstdint>
 
 namespace ZNFramework
 {

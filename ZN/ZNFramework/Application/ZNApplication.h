@@ -1,5 +1,4 @@
 #pragma once
-#include "../../ZNInclude.h"
 #include "ZNApplicationContext.h"
 
 namespace ZNFramework

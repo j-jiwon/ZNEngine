@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <string>
+#include "TextureType.h"
 #include "ZNMaterialParams.h"
 
 namespace ZNFramework
@@ -8,7 +9,6 @@ namespace ZNFramework
 	class ZNShader;
 	class ZNTexture;
 	class ZNRenderTexture;
-	enum class TextureType : unsigned char;
 
 	class ZNMaterial
 	{
@@ -36,7 +36,7 @@ namespace ZNFramework
 		bool ReadsScene() const;
 
 	protected:
-		static constexpr size_t kTextures = 4;   // TextureType::Count
+		static constexpr size_t kTextures = static_cast<size_t>(TextureType::Count);
 
 		ZNShader* shader = nullptr;
 		std::array<ZNTexture*, kTextures> textures = {};

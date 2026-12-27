@@ -1,7 +1,7 @@
 #pragma once
 #ifdef _WIN32
 #include "ZNFramework/Application/ZNApplicationContext.h"
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
 
 
 namespace ZNFramework

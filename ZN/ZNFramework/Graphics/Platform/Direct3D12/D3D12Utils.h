@@ -11,7 +11,7 @@
 #include "DirectXTex/DirectXTex.h"
 #include "DirectXTex/DirectXTex.inl"
 
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Graphics/TextureFormat.h"
 
 //#include <DirectXMath.h>

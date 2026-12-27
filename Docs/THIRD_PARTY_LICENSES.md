@@ -156,7 +156,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Jolt Physics 5.7.0
 
-- Files: `ZNSim/ThirdParty/Jolt` (unmodified)
+- Files: `ZN/ZNFramework/ThirdParty/Jolt` (unmodified)
 - Project: [Jolt Physics](https://github.com/jrouwe/JoltPhysics)
 - License: MIT
 - Copyright: Copyright 2021 Jorrit Rouwe
@@ -165,9 +165,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 - Files:
   - `Library/Include/DirectXTex`, `Library/Lib/Debug/DirectXTex.lib`, `Library/Lib/Release/DirectXTex.lib`
-  - `ZN/ZNFramework/Graphics/Platform/Direct3D12/DDSTextureLoader12.h`
-  - `ZN/ZNFramework/Graphics/Platform/Direct3D12/DDSTextureLoader12.cpp`
-  - `ZN/ZNFramework/Graphics/Platform/Direct3D12/d3dx12.h`
+  - `ZN/ZNFramework/ThirdParty/DirectX/DDSTextureLoader12.h`
+  - `ZN/ZNFramework/ThirdParty/DirectX/DDSTextureLoader12.cpp`
+  - `ZN/ZNFramework/ThirdParty/DirectX/d3dx12.h`
 - Projects: [DirectXTex](https://github.com/microsoft/DirectXTex),
   [DirectX Headers](https://github.com/microsoft/DirectX-Headers)
 - License: MIT

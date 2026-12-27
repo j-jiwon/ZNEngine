@@ -10,6 +10,8 @@
 #include "imgui_impl_win32.h"
 using namespace ZNFramework;
 
+namespace { constexpr wchar_t CLASS_NAME[] = L"ZNWindow Class"; }
+
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 Window::Window()

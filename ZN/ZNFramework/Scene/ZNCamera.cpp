@@ -1,6 +1,6 @@
 #include "ZNCamera.h"
 #include "ZNFramework/Window/ZNInputDef.h"
-#include <math.h>
+#include <cmath>
 
 using namespace ZNFramework;
 

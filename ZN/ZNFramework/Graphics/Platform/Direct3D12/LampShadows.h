@@ -1,5 +1,6 @@
 #pragma once
 #include "D3D12Utils.h"
+#include "ZNFramework/Math/ZNVector3.h"
 #include <functional>
 #include <vector>
 

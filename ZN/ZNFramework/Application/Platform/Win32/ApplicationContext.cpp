@@ -11,6 +11,7 @@
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/LampShadows.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/Mesh.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/RendererSetup.h"
 #include "ZNFramework/Scene/ZNScene.h"

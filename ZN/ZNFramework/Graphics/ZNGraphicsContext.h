@@ -14,6 +14,7 @@ namespace ZNFramework
     class ZNCamera;
     class ZNSpotLight;
     class ZNPointLight;
+    class ZNDirectionalLight;
 
     // A "disco source" is a small facet-covered mirror body (the ball, the monster's mirror
     // tiles) that scatters each spotlight's light onto the room. The deferred lighting pass

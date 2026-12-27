@@ -1,5 +1,6 @@
 #include "Texture.h"
 #import <MetalKit/MetalKit.h>
+#include <filesystem>
 #include <stdexcept>
 
 using namespace ZNFramework;

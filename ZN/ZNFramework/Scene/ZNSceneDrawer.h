@@ -1,5 +1,4 @@
 #pragma once
-#include "ZNFramework.h"
 #include <memory>
 #include <vector>
 
@@ -8,6 +7,8 @@ namespace ZNFramework
 	class ZNPipeline;
 	class ZNRenderCommands;
 	class ZNRenderTexture;
+	class ZNScene;
+	class ZNTexture;
 
 	// Draws a scene in one go, with nothing but the common layer: the sun, some light from all around and
 	// the lamps. No shadows, no reflections, no sky. For platforms without the whole renderer (Metal).

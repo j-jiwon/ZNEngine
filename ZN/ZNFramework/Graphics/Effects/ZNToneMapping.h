@@ -1,5 +1,4 @@
 #pragma once
-#include "ZNFramework.h"
 #include <memory>
 
 namespace ZNFramework

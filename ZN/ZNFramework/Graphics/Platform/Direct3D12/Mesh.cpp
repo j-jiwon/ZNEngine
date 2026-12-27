@@ -1,4 +1,5 @@
 #include "Mesh.h"
+#include "ZNFramework.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
 #include "ConstantBuffer.h"

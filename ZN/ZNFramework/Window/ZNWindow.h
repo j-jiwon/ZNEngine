@@ -1,5 +1,5 @@
 #pragma once
-#include "../../ZN.h"
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Core/ZNTimer.h"
 #include <map>
 #include <functional>

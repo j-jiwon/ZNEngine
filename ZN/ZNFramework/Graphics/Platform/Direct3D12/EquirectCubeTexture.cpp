@@ -1,4 +1,5 @@
 #include "EquirectCubeTexture.h"
+#include "ZNFramework.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"

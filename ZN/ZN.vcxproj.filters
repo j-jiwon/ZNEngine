@@ -76,7 +76,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="claude.md" />
-    <ClInclude Include="ZN.h" />
     <ClInclude Include="ZNFramework.h" />
     <ClInclude Include="ZNFramework\Application\Platform\ApplicationPlatform.h">
       <Filter>Application\Platform</Filter>
@@ -111,10 +110,19 @@
     <ClInclude Include="ZNFramework\Core\ZNLog.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClCompile Include="ZNFramework\Core\ZNPaths.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Core\ZNPaths.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClCompile Include="ZNFramework\Core\ZNTimer.cpp">
       <Filter>Core</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Core\ZNTimer.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Core\ZNTypes.h">
       <Filter>Core</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\AssimpLoader.cpp">
@@ -164,6 +172,9 @@
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Lights\SpotLight.h">
       <Filter>Graphics\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ModelData.h">
+      <Filter>Graphics</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp">
       <Filter>Graphics\Platform\Direct3D12</Filter>
@@ -360,13 +371,13 @@
     <ClInclude Include="ZNFramework\Graphics\TextureFormat.h">
       <Filter>Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\ViewMode.h">
+    <ClInclude Include="ZNFramework\Graphics\TextureType.h">
       <Filter>Graphics</Filter>
     </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\ZNColor.cpp">
+    <ClInclude Include="ZNFramework\Graphics\Vertex.h">
       <Filter>Graphics</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\ZNColor.h">
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ViewMode.h">
       <Filter>Graphics</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h">
@@ -615,6 +626,5 @@
     <ClInclude Include="ZNFramework\Window\ZNWindow.h">
       <Filter>Window</Filter>
     </ClInclude>
-    <ClInclude Include="ZNInclude.h" />
   </ItemGroup>
 </Project>

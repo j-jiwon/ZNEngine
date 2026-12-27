@@ -1,6 +1,7 @@
 #pragma once
 #include "ZNFramework/Graphics/ZNMesh.h"
 #include "D3D12Utils.h"
+#include "ZNFramework/Math/ZNTransform.h"
 
 using namespace std;
 
@@ -8,6 +9,14 @@ namespace ZNFramework
 {
 	class Texture;
 	class Material;
+	// Transform matrices for shader (cbTransform : register(b0))
+	struct TransformMatrices
+	{
+		ZNMatrix4 world;
+		ZNMatrix4 view;
+		ZNMatrix4 projection;
+	};
+
 	class Mesh : public ZNMesh
 	{
 	public:

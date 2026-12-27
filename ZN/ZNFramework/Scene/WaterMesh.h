@@ -1,5 +1,5 @@
 #pragma once
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Simulation/World.h"
 #include <vector>
 

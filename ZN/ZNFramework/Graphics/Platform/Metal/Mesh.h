@@ -1,5 +1,5 @@
 #pragma once
-#include "ZNFramework.h"
+#include "ZNFramework/Graphics/ZNMesh.h"
 #include "MetalUtils.h"
 
 namespace ZNFramework

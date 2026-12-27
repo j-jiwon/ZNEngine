@@ -2,7 +2,6 @@
 // perspective
 // view matrix
 // projection matrix -- perspective projection, parallel projection
-#include "../ZNInclude.h"
 #include "ZNFramework/Math/ZNMatrix4.h"
 
 namespace ZNFramework

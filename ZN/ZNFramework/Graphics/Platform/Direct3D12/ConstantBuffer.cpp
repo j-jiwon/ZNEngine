@@ -1,4 +1,5 @@
 #include "ConstantBuffer.h"
+#include "ZNFramework.h"
 #include "CommandQueue.h"
 #include "GraphicsDevice.h"
 #include "ZNFramework/Core/ZNLog.h"
