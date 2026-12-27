@@ -15,7 +15,8 @@ namespace ZNFramework::Platform
 		ZNShader* CreateShader();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
-		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height);
+		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
+		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
@@ -56,9 +57,13 @@ namespace ZNFramework::Platform
 	{
 		return Direct3D::CreateTexture();
 	}
-	inline ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height)
+	inline ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format = TextureFormat::RGBA8, bool depth = true)
 	{
-		return Direct3D::CreateRenderTexture(width, height);
+		return Direct3D::CreateRenderTexture(width, height, format, depth);
+	}
+	inline ZNPipeline* CreatePipeline(const PipelineDesc& desc)
+	{
+		return Direct3D::CreatePipeline(desc);
 	}
 	// From a panorama picture. The same picture at the same size is loaded once and shared.
 	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb)

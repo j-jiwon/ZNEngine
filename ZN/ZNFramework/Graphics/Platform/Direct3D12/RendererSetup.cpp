@@ -5,7 +5,7 @@
 #include "CommandQueue.h"
 #include "GBufferManager.h"
 #include "RenderTexture.h"
-#include "BloomChain.h"
+#include "Graphics/Effects/ZNBloom.h"
 #include "IBLBaker.h"
 #include "SkyboxRenderer.h"
 #include "DeferredLightingPass.h"
@@ -101,9 +101,7 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     targets.picture = createTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
     queue.SetScreenTargets(targets);
 
-    BloomChain* bloom = new BloomChain();
-    bloom->Init(width, height);
-    queue.SetBloomChain(bloom);
+    queue.SetBloom(new ZNBloom(width, height));
 
     // Fixed small resolutions independent of window size, so no resize needed.
     IBLBaker* ibl = new IBLBaker();
@@ -138,9 +136,9 @@ void RendererSetup::ResizeResources(CommandQueue& queue, uint32 width, uint32 he
         queue.ImportScreenTargets();
     }
 
-    if (BloomChain* bloom = queue.GetBloomChain())
+    if (ZNBloom* bloom = queue.GetBloom())
     {
         bloom->Resize(width, height);
-        queue.RefreshBloomChainResource();
+        queue.RefreshBloomResource();
     }
 }

@@ -6,10 +6,10 @@ using namespace ZNFramework;
 
 namespace ZNFramework::Platform::Direct3D
 {
-    ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height)
+    ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth)
     {
         auto* texture = new RenderTexture();
-        texture->Init(width, height);
+        texture->Init(width, height, ToDXGI(format), depth ? DXGI_FORMAT_D32_FLOAT : DXGI_FORMAT_UNKNOWN);
         return texture;
     }
 }
@@ -68,6 +68,7 @@ void RenderTexture::CreateColorResource()
         &heapProps, D3D12_HEAP_FLAG_NONE, &desc,
         D3D12_RESOURCE_STATE_RENDER_TARGET, &clearValue,
         IID_PPV_ARGS(&colorResource)));
+    state = D3D12_RESOURCE_STATE_RENDER_TARGET;
 }
 
 void RenderTexture::CreateDepthResource()

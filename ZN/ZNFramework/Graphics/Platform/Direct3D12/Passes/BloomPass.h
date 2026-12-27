@@ -1,30 +1,21 @@
 #pragma once
-#include "PostProcessPass.h"
-#include "../BloomChain.h"
-#include "../RenderTexture.h"
+#include "../RenderGraph.h"
+#include "Graphics/Effects/ZNBloom.h"
 
 namespace ZNFramework {
 
-// Thin RenderGraph wrapper around BloomChain: reads the HDR "SceneColor" resource
-// and writes the "Bloom" resource (BloomChain's mip0), which ToneMappingPass then
-// reads and adds back onto SceneColor before tone mapping.
-class BloomPass : public PostProcessPass {
+// Puts ZNBloom into the render graph: from "SceneColor" to "Bloom", for ToneMappingPass.
+class BloomPass : public RenderPass {
 public:
-    BloomPass(RenderTexture* sceneColor, BloomChain* bloomChain)
-        : PostProcessPass("Bloom", { "SceneColor" }, "Bloom")
-        , sceneColor(sceneColor), bloomChain(bloomChain)
-    {}
+    BloomPass(ZNRenderCommands& commands, ZNRenderTexture& sceneColor, ZNBloom& bloom)
+        : RenderPass("Bloom"), commands(commands), sceneColor(sceneColor), bloom(bloom) {}
 
-protected:
-    void Draw(ID3D12GraphicsCommandList* cmd, RenderGraph& rg,
-             const std::vector<RGResource*>& inputs, RGResource* output) override {
-        if (bloomChain)
-            bloomChain->Render(sceneColor, cmd);
-    }
+    void Execute(ID3D12GraphicsCommandList*, RenderGraph&) override { bloom.Draw(commands, sceneColor); }
 
 private:
-    RenderTexture* sceneColor;
-    BloomChain*    bloomChain;
+    ZNRenderCommands& commands;
+    ZNRenderTexture&  sceneColor;
+    ZNBloom&          bloom;
 };
 
 } // namespace ZNFramework

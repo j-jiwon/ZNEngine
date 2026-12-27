@@ -1,6 +1,7 @@
 #pragma once
 #include "Graphics/ZNCommandQueue.h"
 #include "D3D12Utils.h"
+#include "RenderCommands.h"
 #include "RenderGraph.h"
 #include "RenderTexture.h"
 #include "CubeRenderTexture.h"
@@ -17,7 +18,7 @@ class GBufferManager;
 class DeferredLightingPass;
 class ShadowMap;
 class LampShadows;
-class BloomChain;
+class ZNBloom;
 class ToneMappingPass;
 class IBLBaker;
 class SkyboxRenderer;
@@ -57,7 +58,7 @@ public:
     ShadowMap*            GetShadowMap()         { return shadowMap; }
     LampShadows*          GetLampShadows()       { return lampShadows; }
     RenderTexture*        GetSceneColorRT()      { return sceneColorRT; }
-    BloomChain*           GetBloomChain()        { return bloomChain; }
+    ZNBloom*              GetBloom()             { return bloom; }
     IBLBaker*             GetIBLBaker()          { return iblBaker; }
     SkyboxRenderer*       GetSkyboxRenderer()    { return skyboxRenderer; }
 
@@ -68,14 +69,14 @@ public:
     void SetSceneColorRT(RenderTexture* rt)                    { sceneColorRT = rt; }
     void SetScreenTargets(const ScreenTargets& targets)        { screenTargets = targets; }
     const ScreenTargets& GetScreenTargets() const              { return screenTargets; }
-    void SetBloomChain(BloomChain* chain)                      { bloomChain = chain; }
+    void SetBloom(ZNBloom* inBloom)                            { bloom = inBloom; }
     void SetIBLBaker(IBLBaker* baker)                          { iblBaker = baker; }
     void SetSkyboxRenderer(SkyboxRenderer* renderer)           { skyboxRenderer = renderer; }
-    // Bloom tuning — forwards to bloomChain (bright-pass cutoff) and toneMappingPass (how much
+    // Bloom tuning — forwards to bloom (bright-pass cutoff) and toneMappingPass (how much
     // of the chain is added back). ZNScene::ApplyBloom pushes these on scene switch, which
     // happens before the render graph builds toneMappingPass, so the intensity is cached here
     // and applied once that pass exists.
-    bool  HasBloomControls() const  override { return bloomChain != nullptr; }
+    bool  HasBloomControls() const  override { return bloom != nullptr; }
     float GetBloomThreshold() const override;
     void  SetBloomThreshold(float t) override;
     float GetBloomIntensity() const override;
@@ -95,8 +96,8 @@ public:
     // call of a frame, so scenes without such a shader do not pay for it.
     D3D12_CPU_DESCRIPTOR_HANDLE CopySceneForReading();
 
-    // Re-import Bloom's (mip0) resource pointer after a resize (resource is recreated)
-    void RefreshBloomChainResource();
+    // Re-import Bloom's resource pointer after a resize (resource is recreated)
+    void RefreshBloomResource();
 
     bool IsForwardPass() const { return isForwardPass; }
 
@@ -172,7 +173,7 @@ private:
     RenderTexture*         sceneColorRT          = nullptr;
     ScreenTargets          screenTargets;
     bool                   sceneCopied           = false;   // in this frame
-    BloomChain*            bloomChain            = nullptr;
+    ZNBloom*               bloom                 = nullptr;
     ToneMappingPass*       toneMappingPass       = nullptr; // owned by renderGraph; borrowed for bloom tuning
     float                  bloomIntensity        = 0.35f;   // cached until toneMappingPass exists
     IBLBaker*              iblBaker              = nullptr;
@@ -214,6 +215,7 @@ private:
     bool renderGraphBuilt = false;
     bool isFirstFrame     = true;
 
+    RenderCommands commands;
     RenderGraph renderGraph;
 
     // GPU timestamp query (whole frame)

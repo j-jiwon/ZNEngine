@@ -40,7 +40,7 @@ void ConstantBuffer::Clear()
 	currentIndex = 0;
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE ConstantBuffer::PushData(int32 inRootParamIndex, void* inBuffer, uint32 inSize)
+D3D12_CPU_DESCRIPTOR_HANDLE ConstantBuffer::PushData(int32 inRootParamIndex, const void* inBuffer, uint32 inSize)
 {
 	// currentIndex is a rotating per-frame pool index (see Init()). A hard assert() here
 	// aborts the process with no console output (MSVC debug asserts show a modal dialog,

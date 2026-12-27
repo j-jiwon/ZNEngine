@@ -1,5 +1,4 @@
 #include "ScreenEffect.h"
-#include "CommandQueue.h"
 #include "GraphicsDevice.h"
 #include "Shader.h"
 #include "ZNFramework.h"
@@ -59,11 +58,7 @@ void ScreenEffect::Draw(ID3D12GraphicsCommandList* cmd, D3D12_CPU_DESCRIPTOR_HAN
     cmd->OMSetRenderTargets(1, &target, FALSE, nullptr);
 
     // Filled, also while the scene is shown as wires.
-    CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-    const ViewMode shown = queue->GetViewMode();
-    queue->SetViewMode(ViewMode::Lit);
-    shader->Bind();
-    queue->SetViewMode(shown);
+    cmd->SetPipelineState(shader->GetFilledState());
 
     ID3D12DescriptorHeap* heaps[] = { descriptorHeap.Get() };
     cmd->SetDescriptorHeaps(1, heaps);

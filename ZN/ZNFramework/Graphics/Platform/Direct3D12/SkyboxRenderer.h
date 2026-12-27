@@ -72,7 +72,7 @@ namespace ZNFramework
         // Background: one CB/heap per face. All six draws happen within the same
         // recorded command list before any of it runs on the GPU, so a shared CB/heap
         // would corrupt earlier faces once the CPU overwrites it for a later one (same
-        // reasoning as BloomChain/IBLBaker's per-draw heaps).
+        // reasoning as IBLBaker's per-draw heaps).
         ComPtr<ID3D12Resource>       backgroundCB[6];
         void*                        mappedBackgroundCB[6] = {};
         ComPtr<ID3D12DescriptorHeap> backgroundHeaps[6];

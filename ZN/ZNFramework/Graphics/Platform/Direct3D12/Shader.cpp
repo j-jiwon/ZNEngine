@@ -131,6 +131,13 @@ void Shader::Bind()
 	queue->CommandList()->SetPipelineState(pso);
 }
 
+ID3D12PipelineState* Shader::GetFilledState()
+{
+	if (!pipelineState)
+		RebuildPSO();
+	return pipelineState.Get();
+}
+
 ComPtr<ID3D12PipelineState> Shader::CreateWireframePSO()
 {
 	// Depth-only pipelines (shadow maps) have 0 render targets and must not respond

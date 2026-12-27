@@ -10,7 +10,9 @@ namespace ZNFramework
 	public:
 		virtual ~ZNRenderTexture() = default;
 
-		virtual void Resize(uint32 width, uint32 height) = 0;
+		virtual void   Resize(uint32 width, uint32 height) = 0;
+		virtual uint32 GetWidth() const = 0;
+		virtual uint32 GetHeight() const = 0;
 
 		// What is there before anything is drawn. Black at first; a scene can set it to the color of its
 		// surroundings (e.g. a uniform grey studio).

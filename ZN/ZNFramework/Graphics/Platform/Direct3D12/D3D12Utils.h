@@ -12,6 +12,7 @@
 #include "DirectXTex/DirectXTex.inl"
 
 #include "ZNFramework.h"
+#include "Graphics/TextureFormat.h"
 
 //#include <DirectXMath.h>
 //#include <DirectXCollision.h>
@@ -27,6 +28,16 @@ inline void ThrowIfFailed(HRESULT hr)
 		printf("RESULT: 0x%08X\n", hr);
         throw std::exception(msg.c_str());
     }
+}
+
+inline DXGI_FORMAT ToDXGI(ZNFramework::TextureFormat format)
+{
+	switch (format)
+	{
+	case ZNFramework::TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+	case ZNFramework::TextureFormat::RG8:     return DXGI_FORMAT_R8G8_UNORM;
+	default:                                  return DXGI_FORMAT_R8G8B8A8_UNORM;
+	}
 }
 
 enum class CBV_REGISTER : uint8
@@ -65,12 +76,12 @@ enum
 	// lamp shadows. The visible
 	// skybox (SkyboxPass/SkyboxRenderer) is NOT in this global set — it uses its own
 	// dedicated per-pass descriptor heap (t0/t1 local to that shader), same as
-	// BloomChain/ToneMappingPass/IBLBaker's own internal textures.
+	// ScreenEffect/IBLBaker's own internal textures.
 	GLOBAL_SRV_COUNT = 7,
 
 	// Total descriptor count for a heap laid out to match the root signature's single
 	// descriptor table (b0~b4 CBVs, then t0~t5 GBuffer + GLOBAL_SRV_COUNT global SRVs).
-	// Every dedicated per-pass descriptor heap (DeferredLightingPass, BloomChain,
+	// Every dedicated per-pass descriptor heap (DeferredLightingPass,
 	// ScreenEffect, IBLBaker) is sized off this so they can never drift out of sync
 	// with the root signature.
 	TOTAL_DESCRIPTOR_TABLE_SIZE = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT + GLOBAL_SRV_COUNT,

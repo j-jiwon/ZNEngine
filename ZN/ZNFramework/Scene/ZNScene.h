@@ -249,7 +249,7 @@ namespace ZNFramework
 		// Scenes with the same panorama share the texture.
 		std::shared_ptr<ZNCubeTexture> skybox;
 
-		// Bloom grade (see SetBloom). Defaults mirror BloomChain/ToneMappingPass's own.
+		// Bloom grade (see SetBloom). Defaults mirror ZNBloom/ToneMappingPass's own.
 		float bloomThreshold = 1.6f;
 		float bloomIntensity = 0.35f;
 

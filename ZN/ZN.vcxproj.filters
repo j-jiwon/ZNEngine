@@ -28,7 +28,7 @@
     <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\BloomChain.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp" />
@@ -47,6 +47,8 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ToneMappingPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp" />
     <ClCompile Include="ZNFramework\ZNLog.cpp" />
@@ -59,6 +61,8 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\SkyboxPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h" />
@@ -120,6 +124,9 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNRenderTexture.h" />
+    <ClInclude Include="ZNFramework\Graphics\ZNPipeline.h" />
+    <ClInclude Include="ZNFramework\Graphics\ZNRenderCommands.h" />
+    <ClInclude Include="ZNFramework\Graphics\TextureFormat.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNCubeTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DDSTextureLoader12.h" />
@@ -154,7 +161,7 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\DeferredLightingRenderPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\PostProcessPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ToneMappingPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\BloomChain.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h" />

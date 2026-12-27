@@ -11,6 +11,8 @@ namespace ZNFramework
 	public:
 		void Load(const wstring& path) override;
 		void Bind() override;
+		// The one that is never shown as wires.
+		ID3D12PipelineState* GetFilledState();
 
 		void SetRenderTargetFormats(uint32 numRenderTargets, const DXGI_FORMAT* formats);
 		void DisableDepthTest() override;

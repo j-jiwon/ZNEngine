@@ -7,11 +7,14 @@
 
 namespace ZNFramework {
 
+class RenderTexture;
+
 // Tracks a D3D12 resource and its current resource state across passes
 struct RGResource {
     std::string           name;
     ID3D12Resource*       resource = nullptr;
-    D3D12_RESOURCE_STATES state    = D3D12_RESOURCE_STATE_COMMON;
+    D3D12_RESOURCE_STATES ownState = D3D12_RESOURCE_STATE_COMMON;
+    D3D12_RESOURCE_STATES* state   = nullptr;   // ownState, or that of the RenderTexture
 };
 
 class RenderGraph;
@@ -38,6 +41,9 @@ class RenderGraph {
 public:
     // Register/update an external resource. Calling Import again resets the tracked state.
     RGResource* Import(const std::string& name, ID3D12Resource* res, D3D12_RESOURCE_STATES state);
+
+    // A RenderTexture knows its own state.
+    RGResource* Import(const std::string& name, RenderTexture& texture);
 
     // Update only the resource pointer (e.g. swap chain back buffer changes each frame)
     void UpdateResource(const std::string& name, ID3D12Resource* res);

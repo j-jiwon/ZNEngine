@@ -18,9 +18,12 @@ public:
     D3D12_CPU_DESCRIPTOR_HANDLE GetSRVCpuHandle() const { return srvHandle; }
     D3D12_CPU_DESCRIPTOR_HANDLE GetDSV()          const { return dsvHandle; }
 
-    uint32       GetWidth()       const { return width; }
-    uint32       GetHeight()      const { return height; }
+    uint32       GetWidth()       const override { return width; }
+    uint32       GetHeight()      const override { return height; }
     DXGI_FORMAT  GetColorFormat() const { return colorFormat; }
+
+    // What the graphics card uses it for right now. The render graph and RenderCommands share this.
+    D3D12_RESOURCE_STATES& State() { return state; }
 
     // Background/clear colour used when this RT is the target of an offscreen pass. Defaults to
     // black; a scene can set it (e.g. to match a uniform-grey studio environment) so offscreen
@@ -46,6 +49,7 @@ private:
     D3D12_CPU_DESCRIPTOR_HANDLE srvHandle = {};
     D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = {};
 
+    D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_RENDER_TARGET;
     uint32      width       = 0;
     uint32      height      = 0;
     DXGI_FORMAT colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM;

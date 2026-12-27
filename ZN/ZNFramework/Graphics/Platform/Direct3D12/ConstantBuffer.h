@@ -12,7 +12,7 @@ namespace ZNFramework
 		void Init(uint32 inSize, uint32 inCount) override;
 
 		void Clear();
-		D3D12_CPU_DESCRIPTOR_HANDLE PushData(int32 inRootParamIndex, void* inBuffer, uint32 inSize);
+		D3D12_CPU_DESCRIPTOR_HANDLE PushData(int32 inRootParamIndex, const void* inBuffer, uint32 inSize);
 		D3D12_GPU_VIRTUAL_ADDRESS GetGpuVirtualAddress(uint32 index);
 		D3D12_CPU_DESCRIPTOR_HANDLE GetCpuHandle(uint32 index);
 

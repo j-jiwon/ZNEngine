@@ -86,7 +86,7 @@ namespace ZNFramework
         // prefilter face/mip draws, 1 BRDF LUT draw) — the whole frame is recorded before any
         // of it runs on the GPU, so heap-slot/CB reuse across sequential draws would corrupt
         // earlier draws once the CPU overwrites them for a later one (same reasoning as
-        // BloomChain's per-draw heaps).
+        // ScreenEffect's own heap).
         ComPtr<ID3D12Resource>       irradianceCB[6];
         void*                        mappedIrradianceCB[6] = {};
         ComPtr<ID3D12DescriptorHeap> irradianceHeaps[6];

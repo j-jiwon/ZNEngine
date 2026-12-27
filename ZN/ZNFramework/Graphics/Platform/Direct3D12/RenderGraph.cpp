@@ -1,4 +1,5 @@
 #include "RenderGraph.h"
+#include "RenderTexture.h"
 #include "d3dx12.h"
 #include <algorithm>
 
@@ -8,8 +9,15 @@ RGResource* RenderGraph::Import(const std::string& name, ID3D12Resource* res, D3
     auto& r  = resources[name];
     r.name   = name;
     r.resource = res;
-    r.state  = state;
+    r.ownState = state;
+    r.state = &r.ownState;
     return &r;
+}
+
+RGResource* RenderGraph::Import(const std::string& name, RenderTexture& texture) {
+    RGResource* r = Import(name, texture.GetResource(), texture.State());
+    r->state = &texture.State();
+    return r;
 }
 
 void RenderGraph::UpdateResource(const std::string& name, ID3D12Resource* res) {
@@ -24,10 +32,10 @@ RGResource* RenderGraph::GetResource(const std::string& name) {
 }
 
 void RenderGraph::Transition(ID3D12GraphicsCommandList* cmd, RGResource* res, D3D12_RESOURCE_STATES newState) {
-    if (!res || !res->resource || res->state == newState) return;
-    auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(res->resource, res->state, newState);
+    if (!res || !res->resource || *res->state == newState) return;
+    auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(res->resource, *res->state, newState);
     cmd->ResourceBarrier(1, &barrier);
-    res->state = newState;
+    *res->state = newState;
 }
 
 void RenderGraph::AddPass(std::unique_ptr<RenderPass> pass) {

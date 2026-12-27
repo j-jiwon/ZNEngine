@@ -8,7 +8,7 @@
 #include "GBufferManager.h"
 #include "DeferredLightingPass.h"
 #include "ShadowMap.h"
-#include "BloomChain.h"
+#include "Graphics/Effects/ZNBloom.h"
 #include "IBLBaker.h"
 #include "SkyboxRenderer.h"
 #include "Passes/ShadowPass.h"
@@ -47,6 +47,7 @@ void CommandQueue::Init(ZNSwapChain* inSwapChain)
     device->Device()->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&queue));
     device->Device()->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&commandAllocator));
     device->Device()->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, commandAllocator.Get(), nullptr, IID_PPV_ARGS(&commandList));
+    commands.Init(commandList.Get());
     commandList->Close();
 
     device->Device()->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&resourceCommandAllocator));
@@ -177,10 +178,10 @@ void CommandQueue::BuildRenderGraph()
     renderGraph.Import("BackBuffer", swapChain->GetBackRTVBuffer().Get(), D3D12_RESOURCE_STATE_PRESENT);
 
     if (sceneColorRT)
-        renderGraph.Import("SceneColor", sceneColorRT->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+        renderGraph.Import("SceneColor", *sceneColorRT);
 
-    if (bloomChain)
-        renderGraph.Import("Bloom", bloomChain->GetOutputResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    if (bloom)
+        renderGraph.Import("Bloom", static_cast<RenderTexture&>(bloom->GetResult()));
 
     ImportScreenTargets();
 
@@ -204,9 +205,7 @@ void CommandQueue::BuildRenderGraph()
 
     // --- Offscreen camera passes (shadow map is now in PIXEL_SHADER_RESOURCE state) ---
     for (auto& entry : offscreenCameras) {
-        // Start as RENDER_TARGET (the resource is created in that state)
-        renderGraph.Import(entry.resourceName, entry.output->GetResource(),
-                           D3D12_RESOURCE_STATE_RENDER_TARGET);
+        renderGraph.Import(entry.resourceName, *entry.output);
         renderGraph.AddPass(std::make_unique<OffscreenCameraPass>(
             entry.resourceName,
             entry.camera,
@@ -275,14 +274,14 @@ void CommandQueue::BuildRenderGraph()
     }
 
     // --- Bloom pass (bright-pass extract + downsample/upsample chain from SceneColor) ---
-    if (sceneColorRT && bloomChain) {
-        renderGraph.AddPass(std::make_unique<BloomPass>(sceneColorRT, bloomChain));
+    if (sceneColorRT && bloom) {
+        renderGraph.AddPass(std::make_unique<BloomPass>(commands, *sceneColorRT, *bloom));
     }
 
     // --- Tone mapping pass (HDR SceneColor + Bloom -> LDR picture, ACES + gamma) ---
-    if (sceneColorRT && bloomChain && gbufferManager && screenTargets.picture) {
+    if (sceneColorRT && bloom && gbufferManager && screenTargets.picture) {
         auto pass = std::make_unique<ToneMappingPass>(
-            sceneColorRT, bloomChain->GetOutputRT(), gbufferManager, screenTargets.picture);
+            sceneColorRT, static_cast<RenderTexture*>(&bloom->GetResult()), gbufferManager, screenTargets.picture);
         toneMappingPass = pass.get(); // borrowed for the Debug panel's bloom sliders
         // The active scene pushed its bloom grade during SetScene(), before this pass existed.
         toneMappingPass->SetBloomIntensity(bloomIntensity);
@@ -369,17 +368,17 @@ void CommandQueue::RefreshSceneColorResource()
     if (!sceneColorRT || !renderGraphBuilt) return;
 
     // After RenderTexture::Resize() the old D3D12 resource is released and a new one created.
-    renderGraph.Import("SceneColor", sceneColorRT->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    renderGraph.Import("SceneColor", *sceneColorRT);
 }
 
 void CommandQueue::ImportScreenTargets()
 {
     if (!screenTargets.picture)
         return;
-    renderGraph.Import("OcclusionRaw", screenTargets.occlusionRaw->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("Occlusion", screenTargets.occlusion->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("SceneCopy", screenTargets.sceneCopy->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("Picture", screenTargets.picture->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    renderGraph.Import("OcclusionRaw", *screenTargets.occlusionRaw);
+    renderGraph.Import("Occlusion", *screenTargets.occlusion);
+    renderGraph.Import("SceneCopy", *screenTargets.sceneCopy);
+    renderGraph.Import("Picture", *screenTargets.picture);
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()
@@ -399,12 +398,12 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()
     return screenTargets.sceneCopy->GetSRVCpuHandle();
 }
 
-void CommandQueue::RefreshBloomChainResource()
+void CommandQueue::RefreshBloomResource()
 {
-    if (!bloomChain || !renderGraphBuilt) return;
+    if (!bloom || !renderGraphBuilt) return;
 
-    // After BloomChain::Resize() mip0's old D3D12 resource is released and a new one created.
-    renderGraph.Import("Bloom", bloomChain->GetOutputResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    // After ZNBloom::Resize() the result's old D3D12 resource is released and a new one created.
+    renderGraph.Import("Bloom", static_cast<RenderTexture&>(bloom->GetResult()));
 }
 
 void CommandQueue::RenderBegin()
@@ -534,12 +533,12 @@ void CommandQueue::FlushResourceQueue()
 
 float CommandQueue::GetBloomThreshold() const
 {
-    return bloomChain ? bloomChain->GetThreshold() : 0.0f;
+    return bloom ? bloom->GetThreshold() : 0.0f;
 }
 
 void CommandQueue::SetBloomThreshold(float t)
 {
-    if (bloomChain) bloomChain->SetThreshold(t);
+    if (bloom) bloom->SetThreshold(t);
 }
 
 float CommandQueue::GetBloomIntensity() const
