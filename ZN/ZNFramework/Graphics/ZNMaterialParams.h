@@ -3,6 +3,10 @@
 
 namespace ZNFramework
 {
+	// What a surface is made of. Its details are computed in surface_patterns.hlsli, without textures;
+	// the numbers must match.
+	enum class SurfacePattern { Plain, Plaster, Wood, Planks, Tiles, Bricks, Concrete, Paving, Fabric, Brushed, Shingles };
+
 	struct MaterialParams
 	{
 		ZNVector4 albedoColor = ZNVector4(1.f, 0.f, 0.f, 1.f);
@@ -21,5 +25,8 @@ namespace ZNFramework
 		float roughnessScale = 1.0f;
 		float metallicScale  = 1.0f;
 		float useARMTexture  = 0.0f;
+		float surface        = 0.0f; // a SurfacePattern
+
+		void SetSurface(SurfacePattern pattern) { surface = static_cast<float>(pattern); }
 	};
 }

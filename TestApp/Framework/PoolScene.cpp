@@ -23,9 +23,9 @@ void PoolScene::Initialize()
 
     ZNDirectionalLight* light = Platform::CreateDirectionalLight();
     light->SetDirection(ZNVector3(-0.55f, -0.5f, 0.35f));
-    light->SetIntensity(2.0f);
+    light->SetIntensity(3.4f);
     light->SetColor(ZNVector3(1.0f, 0.98f, 0.94f));
-    light->SetAmbientIntensity(1.0f);
+    light->SetAmbientIntensity(0.55f);
     SetDirectionalLight(light);
     SetShadowArea(ZNVector3(0.0f, -1.0f, 0.0f), 13.0f, 60.0f);
     SetComparison(ZNVector3(0.0f, 0.0f, 14.0f), ZNVector3(-3.0f, 3.0f, -3.0f), "Near", "Far");
@@ -33,13 +33,13 @@ void PoolScene::Initialize()
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"qwantani_noon.jpg");
     SetSkyboxTexture(GetResourcePath() / L"Textures" / L"qwantani_noon.jpg");
 
-    AddLook("deck",  ZNVector4(0.62f, 0.57f, 0.50f, 1.0f), 0.85f);
-    AddLook("tile",  ZNVector4(0.45f, 0.72f, 0.78f, 1.0f), 0.45f);
-    AddLook("line",  ZNVector4(0.06f, 0.16f, 0.32f, 1.0f), 0.45f);
+    AddLook("deck",  ZNVector4(0.62f, 0.57f, 0.50f, 1.0f), 0.85f, 0.0f, SurfacePattern::Paving);
+    AddLook("tile",  ZNVector4(0.45f, 0.72f, 0.78f, 1.0f), 0.45f, 0.0f, SurfacePattern::Tiles);
+    AddLook("line",  ZNVector4(0.06f, 0.16f, 0.32f, 1.0f), 0.45f, 0.0f, SurfacePattern::Tiles);
     AddLook("board", ZNVector4(0.80f, 0.82f, 0.85f, 1.0f), 0.50f);
-    AddLook("post",  ZNVector4(0.40f, 0.43f, 0.47f, 1.0f), 0.60f);
-    AddLook("wood",  ZNVector4(0.62f, 0.42f, 0.22f, 1.0f), 0.70f);
-    AddLook("iron",  ZNVector4(0.35f, 0.36f, 0.38f, 1.0f), 0.40f, 1.0f);
+    AddLook("post",  ZNVector4(0.40f, 0.43f, 0.47f, 1.0f), 0.60f, 0.0f, SurfacePattern::Brushed);
+    AddLook("wood",  ZNVector4(0.62f, 0.42f, 0.22f, 1.0f), 0.70f, 0.0f, SurfacePattern::Wood);
+    AddLook("iron",  ZNVector4(0.35f, 0.36f, 0.38f, 1.0f), 0.40f, 1.0f, SurfacePattern::Brushed);
     AddBallLook("ball");
     AddWaterLook("water", ZNVector4(0.04f, 0.30f, 0.46f, 0.55f));
 

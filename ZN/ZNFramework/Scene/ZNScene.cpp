@@ -192,7 +192,10 @@ void ZNScene::RenderForward()
 {
 	// ZNGraphicsContext was already synced by Render() earlier this frame (GBufferPass precedes
 	// ForwardRenderPass, and nothing in between rebinds camera/lights), so no re-push here.
-	ForEachLiveObject(true, [](ZNGameObject* obj) { obj->Render(); });
+	// Water first: it reads what is behind it, and what is see-through can then be drawn over it.
+	const auto readsScene = [](const ZNGameObject* obj) { return obj->GetMaterial() && obj->GetMaterial()->ReadsScene(); };
+	ForEachLiveObject(true, [&](ZNGameObject* obj) { if (readsScene(obj)) obj->Render(); });
+	ForEachLiveObject(true, [&](ZNGameObject* obj) { if (!readsScene(obj)) obj->Render(); });
 }
 
 void ZNScene::RegisterDebugCamera(ZNCamera* cam, const std::string& name)

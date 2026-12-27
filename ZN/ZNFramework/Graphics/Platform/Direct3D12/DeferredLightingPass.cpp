@@ -5,6 +5,7 @@
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
 #include "IBLBaker.h"
+#include "RenderTexture.h"
 #include "DirectionalLight.h"
 #include "PointLight.h"
 #include "ZNFramework.h"
@@ -73,12 +74,6 @@ struct DeferredLightCB
     float viewPosition[3];
     int numSpotLights;
 
-    // Shadow mapping
-    float lightViewProj[16];
-    float shadowMapSize[2];
-    float shadowBias;
-    float shadowPCFRadius;
-
     // View mode
     int unlitMode;
     int numPointLights;
@@ -132,7 +127,7 @@ void DeferredLightingPass::Init()
     // Create descriptor heap for lighting pass
     D3D12_DESCRIPTOR_HEAP_DESC lightingHeapDesc = {};
     lightingHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    lightingHeapDesc.NumDescriptors = TOTAL_DESCRIPTOR_TABLE_SIZE; // b0~b4 (5) + t0~t9 (10: gbuffer x5, shadow map, env cube, IBL irradiance/prefiltered/BRDF LUT)
+    lightingHeapDesc.NumDescriptors = TOTAL_DESCRIPTOR_TABLE_SIZE; // b0~b4, t0~t11
     lightingHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     ThrowIfFailed(device->Device()->CreateDescriptorHeap(&lightingHeapDesc, IID_PPV_ARGS(&lightingDescriptorHeap)));
 
@@ -217,18 +212,6 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
         lightData.dirLightColor[1] = color.y;
         lightData.dirLightColor[2] = color.z;
         lightData.dirAmbientIntensity = dirLight->GetAmbientIntensity();
-
-        // Shadow mapping data
-        Platform::Direct3D::DirectionalLight* d3dDirLight = dynamic_cast<Platform::Direct3D::DirectionalLight*>(dirLight);
-        if (d3dDirLight && shadowMap)
-        {
-            ZNMatrix4 lightVP = d3dDirLight->GetLightViewProjectionMatrix();
-            memcpy(lightData.lightViewProj, lightVP.value, sizeof(float) * 16);
-            lightData.shadowMapSize[0] = static_cast<float>(shadowMap->GetWidth());
-            lightData.shadowMapSize[1] = static_cast<float>(shadowMap->GetHeight());
-            lightData.shadowBias = 0.005f;
-            lightData.shadowPCFRadius = 1.0f;
-        }
     }
 
     // Fill spotlight array
@@ -402,6 +385,11 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
         if (iblBaker)
             device->Device()->CopyDescriptorsSimple(1, cpuHandle, iblBaker->GetBRDFLUTSRV(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     }
+
+    // t11: what OcclusionPass found, the shadow of the sun included
+    cpuHandle.ptr += lightingDescSize;
+    if (RenderTexture* occlusion = queue->GetScreenTargets().occlusion)
+        device->Device()->CopyDescriptorsSimple(1, cpuHandle, occlusion->GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
     // Set descriptor heap
     ID3D12DescriptorHeap* heaps[] = { lightingDescriptorHeap.Get() };

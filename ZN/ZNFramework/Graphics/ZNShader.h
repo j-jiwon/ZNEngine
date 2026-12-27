@@ -19,5 +19,9 @@ namespace ZNFramework
 		virtual void HideBackFaces() {}
 		// For objects drawn in the forward pass, which goes into the HDR scene color.
 		virtual void TargetSceneColor() {}
+		// Also for the forward pass: gets the opaque scene drawn so far at t0, its world positions at t1 and
+		// the sky at t2, in place of the material's textures. Drawn before the others there.
+		virtual void ReadScene() {}
+		virtual bool ReadsScene() const { return false; }
 	};
 }

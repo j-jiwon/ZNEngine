@@ -62,11 +62,6 @@ ZNShader* RendererSetup::LoadShaders()
     frontInstanced->HideBackFaces();
     context.SetGBufferFrontShaders(front, frontInstanced);
 
-    // HDR SceneColor -> LDR BackBuffer (ACES + gamma)
-    ZNShader* toneMap = LoadShader(L"tonemap.hlsli");
-    toneMap->DisableDepthTest();
-    context.SetToneMapShader(toneMap);
-
     return shadowDepth;
 }
 
@@ -88,6 +83,18 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     RenderTexture* sceneColor = new RenderTexture();
     sceneColor->Init(width, height, DXGI_FORMAT_R16G16B16A16_FLOAT);
     queue.SetSceneColorRT(sceneColor);
+
+    const auto createTarget = [&](DXGI_FORMAT format) {
+        RenderTexture* target = new RenderTexture();
+        target->Init(width, height, format, DXGI_FORMAT_UNKNOWN);
+        return target;
+    };
+    ScreenTargets targets;
+    targets.occlusionRaw = createTarget(DXGI_FORMAT_R8G8_UNORM);
+    targets.occlusion = createTarget(DXGI_FORMAT_R8G8_UNORM);
+    targets.sceneCopy = createTarget(DXGI_FORMAT_R16G16B16A16_FLOAT);
+    targets.picture = createTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
+    queue.SetScreenTargets(targets);
 
     BloomChain* bloom = new BloomChain();
     bloom->Init(width, height);
@@ -116,6 +123,14 @@ void RendererSetup::ResizeResources(CommandQueue& queue, uint32 width, uint32 he
     {
         sceneColor->Resize(width, height);
         queue.RefreshSceneColorResource();
+    }
+
+    const ScreenTargets& targets = queue.GetScreenTargets();
+    if (targets.picture)
+    {
+        for (RenderTexture* target : { targets.occlusionRaw, targets.occlusion, targets.sceneCopy, targets.picture })
+            target->Resize(width, height);
+        queue.ImportScreenTargets();
     }
 
     if (BloomChain* bloom = queue.GetBloomChain())

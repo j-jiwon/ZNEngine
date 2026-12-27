@@ -1,141 +1,69 @@
 #include "ToneMappingPass.h"
-#include "../GraphicsDevice.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "../GBufferManager.h"
+#include "../RenderTexture.h"
+#include "ZNFramework.h"
 
 using namespace ZNFramework;
 
-namespace {
-    struct ToneMapVertex
-    {
-        float pos[3];
-        float color[4];
-        float uv[2];
-        float normal[3];
-    };
-
+namespace
+{
+    // Must match cbToneMapping in tonemap.hlsli.
     struct ToneMapCB
     {
         float bloomIntensity;
-        float pad[3];
+        float time;
+        float halfView[2];
+        float waterColor[3];
+        float waterDensity;
+        float cameraPosition[3];
+        float waterSurface;
+        float cameraRight[3];
+        float waterLight;
+        float cameraUp[3];
+        float padding0;
+        float cameraForward[3];
+        float padding1;
     };
+    static_assert(sizeof(ToneMapCB) == 96);
+
+    void Put(float (&to)[3], const ZNVector3& from)
+    {
+        to[0] = from.x;
+        to[1] = from.y;
+        to[2] = from.z;
+    }
 }
 
-ToneMappingPass::ToneMappingPass(RenderTexture* sceneColor, RenderTexture* bloom,
-                                 SwapChain* swapChain, ZNShader* toneMapShader)
-    : PostProcessPass("ToneMapping", { "SceneColor", "Bloom" }, "BackBuffer")
-    , sceneColor(sceneColor), bloom(bloom), swapChain(swapChain), toneMapShader(toneMapShader)
-{
-    CreateFullscreenQuad();
-    CreateConstantBuffer();
-    CreateDescriptorHeap();
-}
-
-void ToneMappingPass::CreateFullscreenQuad()
-{
-    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-
-    ToneMapVertex vertices[] = {
-        { {-1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
-        { { 1.0f,  1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f, 1.0f} },
-        { {-1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f, 1.0f} },
-        { { 1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 1.0f}, {0.0f, 0.0f, 1.0f} }
-    };
-
-    uint32 bufferSize = sizeof(vertices);
-
-    D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-    D3D12_RESOURCE_DESC bufferDesc = CD3DX12_RESOURCE_DESC::Buffer(bufferSize);
-
-    ThrowIfFailed(device->Device()->CreateCommittedResource(
-        &heapProps,
-        D3D12_HEAP_FLAG_NONE,
-        &bufferDesc,
-        D3D12_RESOURCE_STATE_GENERIC_READ,
-        nullptr,
-        IID_PPV_ARGS(&quadVertexBuffer)
-    ));
-
-    void* mappedData = nullptr;
-    quadVertexBuffer->Map(0, nullptr, &mappedData);
-    memcpy(mappedData, vertices, bufferSize);
-    quadVertexBuffer->Unmap(0, nullptr);
-
-    quadVertexBufferView.BufferLocation = quadVertexBuffer->GetGPUVirtualAddress();
-    quadVertexBufferView.SizeInBytes = bufferSize;
-    quadVertexBufferView.StrideInBytes = sizeof(ToneMapVertex);
-}
-
-void ToneMappingPass::CreateConstantBuffer()
-{
-    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-
-    D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-    uint32 bufferSize = (sizeof(ToneMapCB) + 255) & ~255;
-    D3D12_RESOURCE_DESC bufferDesc = CD3DX12_RESOURCE_DESC::Buffer(bufferSize);
-
-    ThrowIfFailed(device->Device()->CreateCommittedResource(
-        &heapProps, D3D12_HEAP_FLAG_NONE, &bufferDesc,
-        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-        IID_PPV_ARGS(&constantBuffer)));
-
-    constantBuffer->Map(0, nullptr, &mappedConstantBuffer);
-}
-
-void ToneMappingPass::CreateDescriptorHeap()
-{
-    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-
-    // Layout must match the root signature's single descriptor table (b0~b4, t0~t9):
-    // b0 = tone mapping CB, t0 = SceneColor, t1 = Bloom.
-    D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
-    heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    heapDesc.NumDescriptors = TOTAL_DESCRIPTOR_TABLE_SIZE;
-    heapDesc.Flags          = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-    ThrowIfFailed(device->Device()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&descriptorHeap)));
-}
+ToneMappingPass::ToneMappingPass(RenderTexture* sceneColor, RenderTexture* bloom, GBufferManager* gbuffer, RenderTexture* picture)
+    : PostProcessPass("ToneMapping", { "SceneColor", "Bloom" }, "Picture")
+    , sceneColor(sceneColor), bloom(bloom), gbuffer(gbuffer), picture(picture)
+    , effect(L"tonemap.hlsli", picture->GetColorFormat(), sizeof(ToneMapCB))
+{}
 
 void ToneMappingPass::Draw(ID3D12GraphicsCommandList* cmd, RenderGraph& rg,
                           const std::vector<RGResource*>& inputs, RGResource* output)
 {
-    uint32 w = swapChain->Width(), h = swapChain->Height();
-    D3D12_VIEWPORT viewport   = { 0, 0, static_cast<FLOAT>(w), static_cast<FLOAT>(h), 0.f, 1.f };
-    D3D12_RECT     scissorRect = { 0, 0, static_cast<LONG>(w), static_cast<LONG>(h) };
-    cmd->RSSetViewports(1, &viewport);
-    cmd->RSSetScissorRects(1, &scissorRect);
+    const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
+    ToneMapCB cb = {};
+    cb.bloomIntensity = bloomIntensity;
+    cb.time = context.GetWaterTime();
 
-    D3D12_CPU_DESCRIPTOR_HANDLE rtv = swapChain->GetBackRTV();
-    cmd->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
-
-    if (toneMapShader)
-        toneMapShader->Bind();
-
-    ToneMapCB cbData = {};
-    cbData.bloomIntensity = bloomIntensity;
-    memcpy(mappedConstantBuffer, &cbData, sizeof(ToneMapCB));
-
-    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-    uint32 descSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    D3D12_CPU_DESCRIPTOR_HANDLE heapStart = descriptorHeap->GetCPUDescriptorHandleForHeapStart();
-
-    // b0: tone mapping CB (bloom intensity)
-    D3D12_CONSTANT_BUFFER_VIEW_DESC cbvDesc = {};
-    cbvDesc.BufferLocation = constantBuffer->GetGPUVirtualAddress();
-    cbvDesc.SizeInBytes = static_cast<UINT>(constantBuffer->GetDesc().Width);
-    device->Device()->CreateConstantBufferView(&cbvDesc, heapStart);
-
-    // t0: SceneColor, t1: Bloom
-    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle = heapStart;
-    cpuHandle.ptr += static_cast<SIZE_T>(descSize) * CBV_REGISTER_COUNT;
-    device->Device()->CopyDescriptorsSimple(1, cpuHandle, sceneColor->GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
-    cpuHandle.ptr += descSize;
-    device->Device()->CopyDescriptorsSimple(1, cpuHandle, bloom->GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
-    ID3D12DescriptorHeap* heaps[] = { descriptorHeap.Get() };
-    cmd->SetDescriptorHeaps(1, heaps);
-    cmd->SetGraphicsRootDescriptorTable(0, descriptorHeap->GetGPUDescriptorHandleForHeapStart());
-
-    cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-    cmd->IASetVertexBuffers(0, 1, &quadVertexBufferView);
-    cmd->DrawInstanced(4, 1, 0, 0);
+    const UnderWater& water = context.GetUnderWater();
+    if (ZNCamera* camera = context.GetCamera(); camera && water.density > 0.0f)
+    {
+        const ZNMatrix4 projection = camera->ProjectionMatrix();
+        cb.halfView[0] = 1.0f / projection.value[0];
+        cb.halfView[1] = 1.0f / projection.value[5];
+        Put(cb.waterColor, water.color);
+        cb.waterDensity = water.density;
+        cb.waterSurface = water.surface;
+        Put(cb.cameraPosition, camera->GetPosition());
+        Put(cb.cameraRight, camera->GetRight());
+        Put(cb.cameraUp, camera->GetUp());
+        Put(cb.cameraForward, camera->GetForward());
+        if (ZNDirectionalLight* sun = context.GetDirectionalLight())
+            cb.waterLight = 0.6f * sun->GetAmbientIntensity() + 0.3183f * sun->GetIntensity() * (std::max)(0.0f, -sun->GetDirection().y);
+    }
+    effect.Draw(cmd, picture->GetRTV(), picture->GetWidth(), picture->GetHeight(),
+                { sceneColor->GetSRVCpuHandle(), bloom->GetSRVCpuHandle(), gbuffer->GetWorldPosSRV() }, &cb);
 }

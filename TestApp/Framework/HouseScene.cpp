@@ -176,16 +176,16 @@ void HouseScene::Initialize()
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
     ApplyDaylight();
 
-    AddLook("brick",    ZNVector4(0.55f, 0.30f, 0.22f, 1.0f), 0.90f);
-    AddLook("wall",     ZNVector4(0.78f, 0.75f, 0.69f, 1.0f), 0.90f);
-    AddLook("floor",    ZNVector4(0.45f, 0.32f, 0.21f, 1.0f), 0.65f);
-    AddLook("ceiling",  ZNVector4(0.80f, 0.79f, 0.76f, 1.0f), 0.95f);
-    AddLook("roof",     ZNVector4(0.22f, 0.22f, 0.24f, 1.0f), 0.90f);
-    AddLook("concrete", ZNVector4(0.45f, 0.45f, 0.44f, 1.0f), 0.90f);
-    AddLook("beam",     ZNVector4(0.35f, 0.37f, 0.40f, 1.0f), 0.45f, 1.0f);
-    AddLook("stairs",   ZNVector4(0.55f, 0.38f, 0.23f, 1.0f), 0.60f);
-    AddLook("door",     ZNVector4(0.40f, 0.24f, 0.13f, 1.0f), 0.55f);
-    AddLook("window",   ZNVector4(0.62f, 0.48f, 0.32f, 1.0f), 0.55f);
+    AddLook("brick",    ZNVector4(0.55f, 0.30f, 0.22f, 1.0f), 0.90f, 0.0f, SurfacePattern::Bricks);
+    AddLook("wall",     ZNVector4(0.78f, 0.75f, 0.69f, 1.0f), 0.90f, 0.0f, SurfacePattern::Plaster);
+    AddLook("floor",    ZNVector4(0.45f, 0.32f, 0.21f, 1.0f), 0.65f, 0.0f, SurfacePattern::Planks);
+    AddLook("ceiling",  ZNVector4(0.80f, 0.79f, 0.76f, 1.0f), 0.95f, 0.0f, SurfacePattern::Plaster);
+    AddLook("roof",     ZNVector4(0.22f, 0.22f, 0.24f, 1.0f), 0.90f, 0.0f, SurfacePattern::Shingles);
+    AddLook("concrete", ZNVector4(0.45f, 0.45f, 0.44f, 1.0f), 0.90f, 0.0f, SurfacePattern::Concrete);
+    AddLook("beam",     ZNVector4(0.35f, 0.37f, 0.40f, 1.0f), 0.45f, 1.0f, SurfacePattern::Brushed);
+    AddLook("stairs",   ZNVector4(0.55f, 0.38f, 0.23f, 1.0f), 0.60f, 0.0f, SurfacePattern::Wood);
+    AddLook("door",     ZNVector4(0.40f, 0.24f, 0.13f, 1.0f), 0.55f, 0.0f, SurfacePattern::Wood);
+    AddLook("window",   ZNVector4(0.62f, 0.48f, 0.32f, 1.0f), 0.55f, 0.0f, SurfacePattern::Wood);
     AddVolumeLook("glass", ZNVector4(0.45f, 0.68f, 0.78f, 0.16f));
 
     for (const Part& part : kParts)
@@ -195,13 +195,13 @@ void HouseScene::Initialize()
     AddLook("ceramic",   ZNVector4(0.88f, 0.88f, 0.86f, 1.0f), 0.20f);
     AddVolumeLook("shower",  ZNVector4(0.80f, 0.86f, 0.90f, 0.12f));   // else nobody sees the water in it
     AddLook("chrome",    ZNVector4(0.75f, 0.76f, 0.78f, 1.0f), 0.18f, 1.0f);
-    AddLook("steel",     ZNVector4(0.62f, 0.63f, 0.65f, 1.0f), 0.30f, 1.0f);
+    AddLook("steel",     ZNVector4(0.62f, 0.63f, 0.65f, 1.0f), 0.30f, 1.0f, SurfacePattern::Brushed);
     AddLook("panel",     ZNVector4(0.85f, 0.38f, 0.03f, 1.0f), 0.45f);
     AddLook("device",    ZNVector4(0.70f, 0.69f, 0.66f, 1.0f), 0.50f);
-    AddLook("cabinet",   ZNVector4(0.62f, 0.47f, 0.32f, 1.0f), 0.60f);
-    AddLook("counter",   ZNVector4(0.30f, 0.29f, 0.28f, 1.0f), 0.35f);
-    AddLook("cloth",     ZNVector4(0.28f, 0.36f, 0.48f, 1.0f), 0.95f);
-    AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f);
+    AddLook("cabinet",   ZNVector4(0.62f, 0.47f, 0.32f, 1.0f), 0.60f, 0.0f, SurfacePattern::Wood);
+    AddLook("counter",   ZNVector4(0.30f, 0.29f, 0.28f, 1.0f), 0.35f, 0.0f, SurfacePattern::Concrete);
+    AddLook("cloth",     ZNVector4(0.28f, 0.36f, 0.48f, 1.0f), 0.95f, 0.0f, SurfacePattern::Fabric);
+    AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f, 0.0f, SurfacePattern::Wood);
 
     AddWireLook("cable", ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), false);
     AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 2.5f, 6.0f);
@@ -212,7 +212,7 @@ void HouseScene::Initialize()
     HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
     AddWarmthBeads({ "pipe_cold", "pipe_hot" });
     AddWaterBeads("pipe_drain", ZNVector4(0.50f, 0.50f, 0.54f, 1.0f), ZNVector3(0.32f, 0.32f, 0.38f));
-    AddFixtureWater(ZNVector4(0.16f, 0.50f, 0.80f, 0.55f));
+    AddFixtureWater(ZNVector4(0.16f, 0.50f, 0.80f, 0.9995f));   // else a few centimetres would show no color
     MergeFixedMeshes(true);
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
@@ -337,9 +337,9 @@ void HouseScene::Update(float deltaTime)
 void HouseScene::ApplyDaylight()
 {
     ZNDirectionalLight* light = GetDirectionalLight();
-    light->SetIntensity(night ? 0.12f : 2.2f);
+    light->SetIntensity(night ? 0.12f : 3.6f);
     light->SetColor(night ? ZNVector3(0.55f, 0.70f, 1.0f) : ZNVector3(1.0f, 0.97f, 0.92f));
-    light->SetAmbientIntensity(night ? 0.12f : 1.0f);
+    light->SetAmbientIntensity(night ? 0.12f : 0.85f);
     SetSeeThroughLight(night ? 0.15f : 1.0f);
     if (night)
         SetSkyboxTexture(GetResourcePath() / L"Textures" / L"night_free_Bg.jpg", 2048);   // sizes that other scenes use, to share them

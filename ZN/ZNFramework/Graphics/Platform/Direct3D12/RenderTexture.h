@@ -5,6 +5,7 @@ namespace ZNFramework {
 
 class RenderTexture {
 public:
+    // With DXGI_FORMAT_UNKNOWN for depth there is none.
     void Init(uint32 width, uint32 height,
               DXGI_FORMAT colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM,
               DXGI_FORMAT depthFormat = DXGI_FORMAT_D32_FLOAT);

@@ -53,12 +53,6 @@ cbuffer cbLight : register(b0)
     float3 viewPosition;
     int numSpotLights;
 
-    // Shadow mapping
-    row_major float4x4 lightViewProj;
-    float2 shadowMapSize;
-    float shadowBias;
-    float shadowPCFRadius;
-
     // View mode
     int unlitMode;  // 1 = skip lighting, output baseColor directly (wireframe/unlit)
     int numPointLights;
@@ -83,14 +77,14 @@ Texture2D depthTexture : register(t2);
 Texture2D worldPosTexture : register(t3);
 Texture2D armTexture : register(t4);  // ARM: R=AO, G=Roughness, B=Metallic
 Texture2D emissiveTexture : register(t5);    // Self-illumination written by the GBuffer pass
-Texture2D shadowMap : register(t6);   // Shadow map depth texture
 TextureCube envCube : register(t7);   // Captured environment cubemap (static bake); IBLBaker's source, not sampled directly here
 TextureCube irradianceCube : register(t8);   // IBL diffuse irradiance (cosine-convolved envCube); black = not baked yet
 TextureCube prefilteredCube : register(t9);  // IBL specular, roughness-mip chain (GGX prefiltered envCube); black = not baked yet
 Texture2D brdfLUT : register(t10);           // Split-sum BRDF LUT (scale,bias in .rg)
 
+Texture2D occlusionTexture : register(t11);  // r: openness of the surroundings, g: sunlight that arrives
+
 SamplerState sampler0 : register(s0);
-SamplerComparisonState shadowSampler : register(s1);  // Comparison sampler for PCF
 
 struct VS_IN
 {
@@ -105,58 +99,6 @@ struct VS_OUT
     float4 pos : SV_Position;
     float2 uv : TEXCOORD;
 };
-
-// ============================================================================
-// Shadow Mapping Functions
-// ============================================================================
-
-// Calculate shadow factor using PCF (Percentage-Closer Filtering)
-float CalculateShadow(float3 worldPos, float3 normal, float3 lightDir)
-{
-    // Normal offset bias - move sample position along surface normal to reduce shadow acne
-    float normalOffsetScale = 0.05f;
-    float3 offsetWorldPos = worldPos + normal * normalOffsetScale;
-
-    // Transform world position to light clip space
-    float4 lightSpacePos = mul(float4(offsetWorldPos, 1.0f), lightViewProj);
-
-    // Perspective divide
-    float3 projCoords = lightSpacePos.xyz / lightSpacePos.w;
-
-    // Transform from [-1,1] to [0,1] UV space
-    projCoords.x = projCoords.x * 0.5f + 0.5f;
-    projCoords.y = projCoords.y * -0.5f + 0.5f;  // Flip Y for UV coordinates
-
-    // Outside shadow map bounds - fully lit
-    if (projCoords.x < 0.0f || projCoords.x > 1.0f ||
-        projCoords.y < 0.0f || projCoords.y > 1.0f ||
-        projCoords.z < 0.0f || projCoords.z > 1.0f)
-    {
-        return 1.0f;
-    }
-
-    // Slope-scale bias to reduce shadow acne
-    float bias = max(shadowBias * (1.0f - dot(normal, lightDir)), shadowBias * 0.1f);
-    float currentDepth = projCoords.z - bias;
-
-    // PCF 3x3 filtering
-    float shadow = 0.0f;
-    float2 texelSize = 1.0f / shadowMapSize;
-    int pcfRange = (int)shadowPCFRadius;
-    int sampleCount = 0;
-
-    for (int x = -pcfRange; x <= pcfRange; ++x)
-    {
-        for (int y = -pcfRange; y <= pcfRange; ++y)
-        {
-            float2 sampleUV = projCoords.xy + float2(x, y) * texelSize;
-            shadow += shadowMap.SampleCmpLevelZero(shadowSampler, sampleUV, currentDepth);
-            sampleCount++;
-        }
-    }
-
-    return shadow / float(sampleCount);
-}
 
 // ============================================================================
 // PBR Functions (Cook-Torrance BRDF)
@@ -403,53 +345,12 @@ float4 PS_Main(VS_OUT input) : SV_Target
 
     // DIRECTIONAL LIGHT (PBR) with Shadow
     float3 L_dir = normalize(-dirLightDirection);
-    float shadow = CalculateShadow(worldPos, N, L_dir);
-
-    // DEBUG: Visualize shadow projection values
-    // Comment out the debug lines you don't need
-    float4 debugLightSpacePos = mul(float4(worldPos, 1.0f), lightViewProj);
-    float3 debugProjCoords = debugLightSpacePos.xyz / debugLightSpacePos.w;
-    debugProjCoords.x = debugProjCoords.x * 0.5f + 0.5f;
-    debugProjCoords.y = debugProjCoords.y * -0.5f + 0.5f;
-
-    // DEBUG 0: Show world position (sanity check)
-    // Objects should show varying colors based on their world position
-    // return float4(worldPos * 0.1f + 0.5f, 1.0f);
-
-    // DEBUG 1: Show UV coordinates (should be 0-1 for visible objects)
-    // Red = U (0-1 left to right), Green = V (0-1 top to bottom)
-    // return float4(debugProjCoords.xy, 0.0f, 1.0f);
-
-    // DEBUG 1.5: Show raw light space position (before perspective divide)
-    // Also show W component in blue - should be 1.0 for orthographic
-    // return float4(debugLightSpacePos.xy * 0.5f + 0.5f, debugLightSpacePos.w, 1.0f);
-
-    // DEBUG MATRIX: Test if values are truly zero or just small
-    // If correct: R=1 (0][0]>0.01), G=1 ([1][1]>0.01), B=1 ([3][3]>0.9) = WHITE
-    // If zeros: R=0, G=0, B=1 = BLUE
-    // return float4(
-    //     lightViewProj[0][0] > 0.01f ? 1.0f : 0.0f,
-    //     lightViewProj[1][1] > 0.01f ? 1.0f : 0.0f,
-    //     lightViewProj[3][3] > 0.9f ? 1.0f : 0.0f,
-    //     1.0f
-    // );
-
-    // DEBUG 1.5: Show light space XY before perspective divide (raw clip space)
-    // return float4(debugLightSpacePos.xy * 0.1f + 0.5f, 0.0f, 1.0f);
-
-    // DEBUG 2: Show depth in light space (should be 0-1)
-    // return float4(debugProjCoords.z, debugProjCoords.z, debugProjCoords.z, 1.0f);
-
-    // DEBUG 3: Show shadow map sampled depth
-    // float2 debugUV = debugProjCoords.xy;
-    // float shadowMapDepth = shadowMap.SampleLevel(sampler0, debugUV, 0).r;
-    // return float4(shadowMapDepth, shadowMapDepth, shadowMapDepth, 1.0f);
-
-    // DEBUG 4: Show shadow factor
-    // return float4(shadow, shadow, shadow, 1.0f);
+    const float2 occlusion = occlusionTexture.Sample(sampler0, input.uv).rg;   // see occlusion.hlsli
+    const float shadow = occlusion.g;
+    ao *= occlusion.r;
 
     float3 radiance_dir = dirLightColor * dirLightIntensity * shadow;
-    Lo += CalculatePBR(N, V, L_dir, radiance_dir, albedo, metallic, roughness);
+    const float3 LoSun = CalculatePBR(N, V, L_dir, radiance_dir, albedo, metallic, roughness);
 
     // SPOT LIGHTS (PBR) - loop through all active spot lights
     for (int i = 0; i < numSpotLights; ++i)
@@ -496,6 +397,9 @@ float4 PS_Main(VS_OUT input) : SV_Target
         Lo += CalculatePBR(N, V, L_pt, radiance_pt, albedo, metallic, roughness);
     }
 
+    // Lamps cast no shadows, so at least corners and gaps get less of them.
+    Lo = lerp(Lo * ao, Lo, 0.45f) + LoSun;
+
     // Image-Based Lighting (split-sum approximation, Karis 2013): diffuse irradiance +
     // roughness-prefiltered specular + BRDF LUT. irradianceCube/prefilteredCube are
     // baked by IBLBaker from envCube (see ibl_irradiance.hlsli/ibl_prefilter.hlsli);
@@ -517,7 +421,9 @@ float4 PS_Main(VS_OUT input) : SV_Target
     float2 brdf = brdfLUT.Sample(sampler0, float2(NdotV, roughness)).rg;
     float3 specularIBL = prefilteredColor * (F0 * brdf.x + brdf.y);
 
-    float3 ambient = (kD * diffuseIBL + specularIBL) * ao * dirAmbientIntensity;
+    // Reflections see a narrower part of the surroundings than diffuse light does.
+    const float specularAo = saturate(pow(abs(NdotV + ao), exp2(-16.0f * roughness - 1.0f)) - 1.0f + ao);
+    float3 ambient = (kD * diffuseIBL * ao + specularIBL * specularAo) * dirAmbientIntensity;
 
     // Disco caustics: light scattered off mirror-facet bodies (ball, monster tiles) landing
     // on this pixel. Purely additive, tracks live spotlight color/intensity and body rotation.

@@ -25,15 +25,21 @@ WorldScene::WorldScene(std::string worldFile)
         return loaded;
     };
     volumeShader.reset(loadSeeThrough(L"volume.hlsli"));
-    waterShader.reset(loadSeeThrough(L"water.hlsli"));
+    waterShader.reset(Platform::CreateShader());
+    waterShader->Load(GetResourcePath() / L"Shaders" / L"water.hlsli");
+    waterShader->TargetSceneColor();
+    waterShader->ReadScene();
     view.SetFilter([this](const ZNSim::Object& object) { return !hiddenLooks.count(object.look) && !hiddenGroups.count(object.group); });
 }
 
 WorldScene::~WorldScene() = default;
 
-void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, float metallic)
+void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, float metallic, SurfacePattern pattern)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, metallic, roughness));
+    MaterialParams params = materials.back()->GetParams();
+    params.SetSurface(pattern);
+    materials.back()->SetParams(params);
     view.SetLook(look, materials.back().get());
     lookMaterials[look].solid = materials.back().get();
 }
@@ -121,9 +127,9 @@ void WorldScene::AddVolumeLook(const char* look, ZNVector4 color)
     lookMaterials[look].volume = materials.back().get();
 }
 
-void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
+void WorldScene::AddWaterLook(const char* look, ZNVector4 color, float ripples)
 {
-    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color));
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color, 0.0f, ripples));
     view.SetLook(look, materials.back().get());
     waterColors[look] = color;
 }
@@ -247,7 +253,7 @@ void WorldScene::AddWarmthBeads(std::initializer_list<const char*> looks)
 
 void WorldScene::AddFixtureWater(ZNVector4 color)
 {
-    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color));
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color, 0.0f, 0.4f));
     ZNMaterial* water = materials.back().get();
     ZNMaterial* drops = CreateShiningMaterial(ZNVector4(color.x, color.y, color.z, 1.0f));
     MaterialParams params = drops->GetParams();
@@ -443,6 +449,7 @@ void WorldScene::Update(float deltaTime)
         secondView->Sync(*second);
     }
     UpdateView(deltaTime);
+    ShowWater();
     PlayHits();
     ZNScene::Update(deltaTime);
 }
@@ -578,6 +585,26 @@ void WorldScene::UpdateView(float deltaTime)
     viewStarts = false;
 }
 
+// Tells the renderer what the water needs: the time, and whether the camera is in it.
+void WorldScene::ShowWater()
+{
+    ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
+    UnderWater under;
+    if (const ZNCamera* cam = GetCamera(); cam && simulation)
+    {
+        const ZNSim::World& world = simulation->GetWorld();
+        context.SetWaterTime(static_cast<float>(std::fmod(simulation->GetTime(), 3600.0)));
+        if (const ZNSim::Volume* water = ZNSim::WaterAt(world, cam->GetPosition()))
+        {
+            const ZNVector4 color = waterColors[water->look];
+            under.color = ZNVector3(color.x, color.y, color.z);
+            under.density = -std::log(1.0f - (std::min)(color.w, 0.9999f));
+            under.surface = water->pose.position.y + water->shape.halfExtents.y;
+        }
+    }
+    context.SetUnderWater(under);
+}
+
 void WorldScene::AddSound(const char* look, Sounds::Kind kind, float loud)
 {
     if (!sounds)
@@ -705,14 +732,6 @@ void WorldScene::RenderForward()
             ImGui::SliderFloat("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
         }
     };
-    // Under water everything is blue.
-    if (const ZNCamera* cam = GetCamera(); cam && simulation)
-        if (const ZNSim::Volume* water = ZNSim::WaterAt(simulation->GetWorld(), cam->GetPosition()))
-        {
-            const ZNVector4 color = waterColors[water->look];
-            const ImVec2 size = ImGui::GetIO().DisplaySize;
-            ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), size, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.38f)));
-        }
     if (ui.IsVisible())
         RenderScenePanel();
 }

@@ -31,16 +31,16 @@ void ElectricRoomScene::Initialize()
 
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
 
-    AddLook("wall",   ZNVector4(0.72f, 0.68f, 0.60f, 1.0f), 0.90f);
-    AddLook("floor",  ZNVector4(0.36f, 0.22f, 0.13f, 1.0f), 0.60f);
-    AddLook("wood",   ZNVector4(0.50f, 0.31f, 0.17f, 1.0f), 0.55f);
+    AddLook("wall",   ZNVector4(0.72f, 0.68f, 0.60f, 1.0f), 0.90f, 0.0f, SurfacePattern::Plaster);
+    AddLook("floor",  ZNVector4(0.36f, 0.22f, 0.13f, 1.0f), 0.60f, 0.0f, SurfacePattern::Planks);
+    AddLook("wood",   ZNVector4(0.50f, 0.31f, 0.17f, 1.0f), 0.55f, 0.0f, SurfacePattern::Wood);
     AddLook("shade",  ZNVector4(0.08f, 0.20f, 0.18f, 1.0f), 0.40f);
     AddLook("plastic", ZNVector4(0.88f, 0.88f, 0.85f, 1.0f), 0.35f);
-    AddLook("metal",  ZNVector4(0.45f, 0.47f, 0.50f, 1.0f), 0.40f, 1.0f);
+    AddLook("metal",  ZNVector4(0.45f, 0.47f, 0.50f, 1.0f), 0.40f, 1.0f, SurfacePattern::Brushed);
     AddWireLook("cable", ZNVector4(0.10f, 0.10f, 0.11f, 1.0f));
-    AddLook("cloth",  ZNVector4(0.14f, 0.24f, 0.42f, 1.0f), 0.95f);
+    AddLook("cloth",  ZNVector4(0.14f, 0.24f, 0.42f, 1.0f), 0.95f, 0.0f, SurfacePattern::Fabric);
     AddLampLook("bulb", ZNVector4(0.80f, 0.78f, 0.72f, 1.0f), ZNVector3(3.0f, 2.2f, 1.3f), 3.0f, 7.0f);
-    AddLook("steel",  ZNVector4(0.70f, 0.71f, 0.72f, 1.0f), 0.30f, 1.0f);
+    AddLook("steel",  ZNVector4(0.70f, 0.71f, 0.72f, 1.0f), 0.30f, 1.0f, SurfacePattern::Brushed);
     AddLook("dark",   ZNVector4(0.07f, 0.07f, 0.08f, 1.0f), 0.50f);
     AddLook("lever",  ZNVector4(0.90f, 0.35f, 0.05f, 1.0f), 0.40f);
     AddLampLook("hot",      ZNVector4(0.16f, 0.12f, 0.11f, 1.0f), ZNVector3(3.2f, 0.75f, 0.15f), 1.6f, 2.5f);

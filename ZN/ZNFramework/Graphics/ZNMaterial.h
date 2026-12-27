@@ -22,5 +22,7 @@ namespace ZNFramework
 		virtual void SetParams(const MaterialParams& params) = 0;
 		virtual const MaterialParams& GetParams() const = 0;
 		virtual void Bind() = 0;
+		// See ZNShader::ReadScene.
+		virtual bool ReadsScene() const { return false; }
 	};
 }

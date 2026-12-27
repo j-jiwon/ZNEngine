@@ -62,6 +62,8 @@ void RenderTexture::CreateColorResource()
 
 void RenderTexture::CreateDepthResource()
 {
+    if (depthFormat == DXGI_FORMAT_UNKNOWN)
+        return;
     GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
@@ -114,6 +116,8 @@ void RenderTexture::CreateSRV()
 
 void RenderTexture::CreateDSV()
 {
+    if (depthFormat == DXGI_FORMAT_UNKNOWN)
+        return;
     GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};

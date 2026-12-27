@@ -17,6 +17,8 @@
 #include "Passes/ForwardRenderPass.h"
 #include "Passes/BloomPass.h"
 #include "Passes/ToneMappingPass.h"
+#include "Passes/AntialiasPass.h"
+#include "Passes/OcclusionPass.h"
 #include "Passes/ImGuiRenderPass.h"
 #include "Passes/OffscreenCameraPass.h"
 #include "Passes/CubeCapturePass.h"
@@ -132,6 +134,8 @@ void CommandQueue::BuildRenderGraph()
     if (bloomChain)
         renderGraph.Import("Bloom", bloomChain->GetOutputResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
 
+    ImportScreenTargets();
+
     // Get concrete types needed by the passes
     auto* rootSig  = ZNGraphicsContext::GetInstance().GetAs<RootSignature>();
     auto* tdh      = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
@@ -189,6 +193,12 @@ void CommandQueue::BuildRenderGraph()
             [this]() { if (gbufferRenderCallback) gbufferRenderCallback(); }));
     }
 
+    // --- Occlusion pass (corners and the shadow of the sun, for the lighting pass) ---
+    if (gbufferManager && screenTargets.occlusion) {
+        renderGraph.AddPass(std::make_unique<OcclusionPass>(
+            gbufferManager, shadowMap, screenTargets.occlusionRaw, screenTargets.occlusion));
+    }
+
     // --- Deferred lighting pass (writes HDR SceneColor) ---
     if (deferredLightingPass && gbufferManager && sceneColorRT) {
         renderGraph.AddPass(std::make_unique<DeferredLightingRenderPass>(
@@ -216,15 +226,15 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.AddPass(std::make_unique<BloomPass>(sceneColorRT, bloomChain));
     }
 
-    // --- Tone mapping pass (HDR SceneColor + Bloom -> LDR BackBuffer, ACES + gamma) ---
-    if (sceneColorRT && bloomChain) {
-        ZNShader* toneMapShader = ZNGraphicsContext::GetInstance().GetToneMapShader();
+    // --- Tone mapping pass (HDR SceneColor + Bloom -> LDR picture, ACES + gamma) ---
+    if (sceneColorRT && bloomChain && gbufferManager && screenTargets.picture) {
         auto pass = std::make_unique<ToneMappingPass>(
-            sceneColorRT, bloomChain->GetOutputRT(), swapChain, toneMapShader);
+            sceneColorRT, bloomChain->GetOutputRT(), gbufferManager, screenTargets.picture);
         toneMappingPass = pass.get(); // borrowed for the Debug panel's bloom sliders
         // The active scene pushed its bloom grade during SetScene(), before this pass existed.
         toneMappingPass->SetBloomIntensity(bloomIntensity);
         renderGraph.AddPass(std::move(pass));
+        renderGraph.AddPass(std::make_unique<AntialiasPass>(screenTargets.picture, swapChain));
     }
 
     // --- ImGui pass ---
@@ -309,6 +319,33 @@ void CommandQueue::RefreshSceneColorResource()
     renderGraph.Import("SceneColor", sceneColorRT->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
+void CommandQueue::ImportScreenTargets()
+{
+    if (!screenTargets.picture)
+        return;
+    renderGraph.Import("OcclusionRaw", screenTargets.occlusionRaw->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    renderGraph.Import("Occlusion", screenTargets.occlusion->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    renderGraph.Import("SceneCopy", screenTargets.sceneCopy->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    renderGraph.Import("Picture", screenTargets.picture->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()
+{
+    if (!sceneCopied)
+    {
+        ID3D12GraphicsCommandList* cmd = commandList.Get();
+        RGResource* scene = renderGraph.GetResource("SceneColor");
+        RGResource* copy  = renderGraph.GetResource("SceneCopy");
+        renderGraph.Transition(cmd, scene, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        renderGraph.Transition(cmd, copy, D3D12_RESOURCE_STATE_COPY_DEST);
+        cmd->CopyResource(copy->resource, scene->resource);
+        renderGraph.Transition(cmd, scene, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        renderGraph.Transition(cmd, copy, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        sceneCopied = true;
+    }
+    return screenTargets.sceneCopy->GetSRVCpuHandle();
+}
+
 void CommandQueue::RefreshBloomChainResource()
 {
     if (!bloomChain || !renderGraphBuilt) return;
@@ -319,6 +356,8 @@ void CommandQueue::RefreshBloomChainResource()
 
 void CommandQueue::RenderBegin()
 {
+    sceneCopied = false;
+
     // Build the graph lazily on the first frame (all callbacks are set by then)
     if (!renderGraphBuilt) {
         BuildRenderGraph();

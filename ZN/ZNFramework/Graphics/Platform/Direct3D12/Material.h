@@ -20,6 +20,7 @@ namespace ZNFramework
 		void SetParams(const MaterialParams& params) override;
 		const MaterialParams& GetParams() const override { return params; }
 		void Bind() override;
+		bool ReadsScene() const override;
 
 		// Override t0 (albedo) slot with an externally managed SRV — e.g. a RenderTexture.
 		// The caller must keep the descriptor heap alive for the lifetime of this material.

@@ -148,6 +148,9 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ScreenEffect.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OcclusionPass.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\AntialiasPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h" />
@@ -247,6 +250,8 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ScreenEffect.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OcclusionPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">
       <!-- Runs over millions of pixels while loading: seconds without optimization -->

@@ -23,6 +23,15 @@ class ZNCamera;
 class ZNMatrix4;
 namespace Platform::Direct3D { class ImGuiLayer; }
 
+// Window-sized textures between the passes.
+struct ScreenTargets
+{
+    RenderTexture* occlusionRaw = nullptr;   // see OcclusionPass
+    RenderTexture* occlusion    = nullptr;
+    RenderTexture* sceneCopy    = nullptr;   // SceneColor before water is drawn into it
+    RenderTexture* picture      = nullptr;   // tone mapped, before AntialiasPass
+};
+
 class CommandQueue : public ZNCommandQueue
 {
 public:
@@ -53,6 +62,8 @@ public:
     void SetDeferredLightingPass(DeferredLightingPass* pass)   { deferredLightingPass = pass; }
     void SetShadowMap(ShadowMap* shadow)                       { shadowMap = shadow; }
     void SetSceneColorRT(RenderTexture* rt)                    { sceneColorRT = rt; }
+    void SetScreenTargets(const ScreenTargets& targets)        { screenTargets = targets; }
+    const ScreenTargets& GetScreenTargets() const              { return screenTargets; }
     void SetBloomChain(BloomChain* chain)                      { bloomChain = chain; }
     void SetIBLBaker(IBLBaker* baker)                          { iblBaker = baker; }
     void SetSkyboxRenderer(SkyboxRenderer* renderer)           { skyboxRenderer = renderer; }
@@ -71,6 +82,13 @@ public:
 
     // Re-import SceneColor's resource pointer after a resize (resource is recreated)
     void RefreshSceneColorResource();
+
+    // The same for the screen targets.
+    void ImportScreenTargets();
+
+    // For shaders that read the scene they are drawn into (ZNShader::ReadScene). Copies it at the first
+    // call of a frame, so scenes without such a shader do not pay for it.
+    D3D12_CPU_DESCRIPTOR_HANDLE CopySceneForReading();
 
     // Re-import Bloom's (mip0) resource pointer after a resize (resource is recreated)
     void RefreshBloomChainResource();
@@ -168,6 +186,8 @@ private:
     DeferredLightingPass*  deferredLightingPass  = nullptr;
     ShadowMap*             shadowMap             = nullptr;
     RenderTexture*         sceneColorRT          = nullptr;
+    ScreenTargets          screenTargets;
+    bool                   sceneCopied           = false;   // in this frame
     BloomChain*            bloomChain            = nullptr;
     ToneMappingPass*       toneMappingPass       = nullptr; // owned by renderGraph; borrowed for bloom tuning
     float                  bloomIntensity        = 0.35f;   // cached until toneMappingPass exists

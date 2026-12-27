@@ -68,7 +68,7 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 		float viewPos[3];  int   numSpots;       // 16
 		FwdSpot spots[2];                        // 128 (2 x 64)
 		float lightVP[16];                       // 64 (row-major 4x4)
-		float shadowBias;  float smW; float smH; float smPad; // 16
+		float shadowBias;  float smW; float smH; float time; // 16
 		// Total: 256 bytes
 	} fwdLight = {};
 	static_assert(sizeof(FwdLightCB) == 256, "FwdLightCB must be exactly 256 bytes");
@@ -120,6 +120,7 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 	if (IBLBaker* ibl = queue->GetIBLBaker())
 		tableDescHeap->SetSRV(ibl->GetIrradianceSRV(), SRV_REGISTER::t4);
 
+	fwdLight.time = ZNGraphicsContext::GetInstance().GetWaterTime();
 	ShadowMap* sm = queue->GetShadowMap();
 	if (sm)
 	{

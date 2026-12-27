@@ -20,9 +20,9 @@ void FallingBallScene::Initialize()
 
     ZNDirectionalLight* light = Platform::CreateDirectionalLight();
     light->SetDirection(ZNVector3(-0.5f, -0.6f, 0.6f));
-    light->SetIntensity(2.0f);
+    light->SetIntensity(3.4f);
     light->SetColor(ZNVector3(1.0f, 1.0f, 1.0f));
-    light->SetAmbientIntensity(1.0f);
+    light->SetAmbientIntensity(0.55f);
     SetDirectionalLight(light);
     SetShadowArea(ZNVector3(0.0f, 5.0f, 0.0f), 15.0f, 60.0f);
     SetComparison(ZNVector3(14.0f, 0.0f, 0.0f), ZNVector3(12.0f, 0.0f, -20.0f), "Left", "Right");
@@ -30,10 +30,10 @@ void FallingBallScene::Initialize()
     SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
     SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
 
-    AddLook("floor", ZNVector4(0.32f, 0.34f, 0.37f, 1.0f), 0.80f);
+    AddLook("floor", ZNVector4(0.32f, 0.34f, 0.37f, 1.0f), 0.80f, 0.0f, SurfacePattern::Concrete);
     AddLook("ramp", ZNVector4(0.20f, 0.42f, 0.55f, 1.0f), 0.60f);
-    AddLook("crate", ZNVector4(0.62f, 0.42f, 0.22f, 1.0f), 0.70f);
-    AddLook("pole", ZNVector4(0.25f, 0.27f, 0.30f, 1.0f), 0.60f);
+    AddLook("crate", ZNVector4(0.62f, 0.42f, 0.22f, 1.0f), 0.70f, 0.0f, SurfacePattern::Wood);
+    AddLook("pole", ZNVector4(0.25f, 0.27f, 0.30f, 1.0f), 0.60f, 0.0f, SurfacePattern::Brushed);
     AddLook("mark", ZNVector4(0.95f, 0.70f, 0.10f, 1.0f), 0.50f);
     AddBallLook("ball");
 

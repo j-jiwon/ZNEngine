@@ -61,16 +61,16 @@ enum
 
 	// Global SRV registers appended after the per-material t0~t5 GBuffer range in the
 	// shared root signature's descriptor table (see RootSignature.cpp): shadow map,
-	// env cube, IBL irradiance, IBL prefiltered specular, IBL BRDF LUT. The visible
+	// env cube, IBL irradiance, IBL prefiltered specular, IBL BRDF LUT, occlusion. The visible
 	// skybox (SkyboxPass/SkyboxRenderer) is NOT in this global set — it uses its own
 	// dedicated per-pass descriptor heap (t0/t1 local to that shader), same as
 	// BloomChain/ToneMappingPass/IBLBaker's own internal textures.
-	GLOBAL_SRV_COUNT = 5,
+	GLOBAL_SRV_COUNT = 6,
 
 	// Total descriptor count for a heap laid out to match the root signature's single
 	// descriptor table (b0~b4 CBVs, then t0~t5 GBuffer + GLOBAL_SRV_COUNT global SRVs).
 	// Every dedicated per-pass descriptor heap (DeferredLightingPass, BloomChain,
-	// ToneMappingPass, IBLBaker) is sized off this so they can never drift out of sync
+	// ScreenEffect, IBLBaker) is sized off this so they can never drift out of sync
 	// with the root signature.
 	TOTAL_DESCRIPTOR_TABLE_SIZE = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT + GLOBAL_SRV_COUNT,
 };

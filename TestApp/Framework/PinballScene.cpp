@@ -51,7 +51,7 @@ void PinballScene::Initialize()
     AddLook("kicker", ZNVector4(0.45f, 0.10f, 0.02f, 1.0f), 0.80f);
     AddLook("ramp", ZNVector4(0.16f, 0.08f, 0.36f, 1.0f), 0.80f);
     AddLook("gate", ZNVector4(0.08f, 0.30f, 0.10f, 1.0f), 0.80f);
-    AddWaterLook("water", ZNVector4(0.03f, 0.30f, 0.55f, 0.45f));
+    AddWaterLook("water", ZNVector4(0.03f, 0.30f, 0.55f, 0.96f));
     AddVolumeLook("light", ZNVector4(0.10f, 0.60f, 0.20f, 0.12f));
     AddVolumeLook("heavy", ZNVector4(0.80f, 0.25f, 0.05f, 0.12f));
 

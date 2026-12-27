@@ -191,6 +191,7 @@ void ApplicationContext::SetScene(ZNScene* scene)
         currentScene->ApplyEnvCubemap();
         currentScene->ApplySkybox();
         currentScene->ApplyBloom();
+        ZNGraphicsContext::GetInstance().SetUnderWater({});
     }
 
     if (commandQueue && currentScene)

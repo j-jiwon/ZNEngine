@@ -4,6 +4,8 @@
 #include "ConstantBuffer.h"
 #include "TableDescriptorHeap.h"
 #include "CommandQueue.h"
+#include "GBufferManager.h"
+#include "IBLBaker.h"
 #include "ZNFramework.h"
 #include "../../ZNLight.h"
 #include <algorithm>
@@ -107,6 +109,11 @@ void Material::CopyTexturesFrom(const ZNMaterial* other)
 void Material::SetParams(const MaterialParams& inParams)
 {
 	params = inParams;
+}
+
+bool Material::ReadsScene() const
+{
+	return shader && shader->ReadsScene();
 }
 
 void Material::Bind()
@@ -219,5 +226,12 @@ void Material::Bind()
 				: Platform::Direct3D::GetDefaultBlackTexture();
 			tableDescHeap->SetSRV(fallback->GetCpuHandle(), srvRegister);
 		}
+	}
+
+	if (isForwardPass && ReadsScene())
+	{
+		tableDescHeap->SetSRV(queue->CopySceneForReading(), SRV_REGISTER::t0);
+		tableDescHeap->SetSRV(queue->GetGBufferManager()->GetWorldPosSRV(), SRV_REGISTER::t1);
+		tableDescHeap->SetSRV(queue->HasSkybox() ? queue->GetSkyboxSRV() : queue->GetIBLBaker()->GetPrefilteredSRV(), SRV_REGISTER::t2);
 	}
 }

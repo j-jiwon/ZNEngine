@@ -17,6 +17,8 @@ namespace ZNFramework
 		void DisableDepthWrite() override;
 		void HideBackFaces() override;
 		void TargetSceneColor() override;
+		void ReadScene() override { readsScene = true; }
+		bool ReadsScene() const override { return readsScene; }
 		void EnableAlphaBlend() override;
 		// Pure additive (src + dst), ignoring alpha — used to combine bloom mip levels.
 		void EnableAdditiveBlend() override;
@@ -33,6 +35,7 @@ namespace ZNFramework
 		ComPtr<ID3D12PipelineState>	pipelineStateWireframe;
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineDesc = {};
 		std::string sourcePath;
+		bool readsScene = false;
 
 		// Store input layout descriptors to keep them valid
 		std::vector<D3D12_INPUT_ELEMENT_DESC> inputElementDescs;

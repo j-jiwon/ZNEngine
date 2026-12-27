@@ -81,9 +81,11 @@ protected:
     void SetShadowArea(ZNFramework::ZNVector3 middle, float size, float farPlane);
 
     void LoadWorldFile();
-    void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f);
+    void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f,
+                 ZNFramework::SurfacePattern pattern = ZNFramework::SurfacePattern::Plain);
     void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha. For glass as well
-    void AddWaterLook(const char* look, ZNFramework::ZNVector4 color);    // for volumes with waves
+    // For volumes with waves. Alpha is how much a metre of it hides; ripples: 0 is as smooth as slime.
+    void AddWaterLook(const char* look, ZNFramework::ZNVector4 color, float ripples = 1.0f);
     // What has this look is one LED that goes on when touched. `off` is its color without light.
     void AddLedLook(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
     // Sets rows of LEDs into the top of what has this look, which AddLook() gave it.
@@ -130,6 +132,7 @@ private:
     void StepAll();
     void RenderTopBar();
     void UpdateView(float deltaTime);
+    void ShowWater();
     void Walk();
     void PlayHits();
     void RenderScenePanel();

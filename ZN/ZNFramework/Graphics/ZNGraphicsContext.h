@@ -28,6 +28,14 @@ namespace ZNFramework
         float     brightness   = 1.f;   // overall intensity multiplier
     };
 
+    // The water the camera is in. Density: how much a metre of it hides; 0 when it is not in water.
+    struct UnderWater
+    {
+        ZNVector3 color;
+        float     density = 0.f;
+        float     surface = 0.f;   // height
+    };
+
     class ZNGraphicsContext
     {
     public:
@@ -146,8 +154,11 @@ namespace ZNFramework
         void SetInstancingEnabled(bool v) { instancingEnabled = v; }
         bool IsInstancingEnabled() const  { return instancingEnabled; }
 
-        void SetToneMapShader(ZNShader* inShader) { toneMapShader = inShader; }
-        ZNShader* GetToneMapShader() const { return toneMapShader; }
+        // Set by the scene every frame. The time, in seconds, moves ripples and the light below them.
+        void SetUnderWater(const UnderWater& water) { underWater = water; }
+        const UnderWater& GetUnderWater() const { return underWater; }
+        void  SetWaterTime(float seconds) { waterTime = seconds; }
+        float GetWaterTime() const { return waterTime; }
 
         // Whether the G-buffer strip is shown. The app's UI (SceneDebugUI) has the button for it, but
         // the strip is drawn from the engine's ImGui pass.
@@ -166,7 +177,8 @@ namespace ZNFramework
         ZNShader* gbufferFrontShader = nullptr;
         ZNShader* gbufferFrontInstancedShader = nullptr;
         ZNShader* shadowInstancedShader = nullptr;
-        ZNShader* toneMapShader = nullptr;
+        UnderWater underWater;
+        float waterTime = 0.f;
         bool instancingEnabled = true;
         bool tearingAllowed = false;
         ZNCamera* camera = nullptr;
