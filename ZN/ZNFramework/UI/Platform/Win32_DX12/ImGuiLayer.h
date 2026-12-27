@@ -25,6 +25,11 @@ namespace ZNFramework::Platform::Direct3D
 		ImTextureID SetGrayscaleTexture(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT format, int slot);
 
 	private:
+		// ImGui's own textures (the font) come and go at the end of the heap, behind the slots used by SetTexture().
+		static constexpr int kHeapSize = 64, kFirstOwn = 48;
+		bool ownUsed[kHeapSize - kFirstOwn] = {};
+		void ApplyLook();
+
 		ComPtr<ID3D12DescriptorHeap> srvHeap;
 		int nextTextureSlot = 1; // slot 0 is reserved for font texture
 	};

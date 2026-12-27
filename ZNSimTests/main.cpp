@@ -1626,6 +1626,17 @@ namespace
 			misplaced += std::fabs(p.x) > 6.0f || std::fabs(p.z) > 14.0f || p.y < -2.0f || p.y > 8.0f;
 		}
 		CHECK(misplaced == 0);
+		// Everything that has a switch or a tap is in a room. What stands in a wall is in the one it opens to.
+		std::map<std::string, std::string> rooms;
+		for (const ObjectDesc& d : desc.objects)
+			rooms[d.name] = d.room;
+		const World house(desc);
+		int homeless = 0;
+		for (const Object& o : house.GetObjects())
+			homeless += (o.look == "outlet" || o.look == "lamp" || o.look == "switch") && o.room.empty();
+		CHECK(homeless == 0);
+		CHECK(rooms["sink_1"] == "Kitchen" && rooms["bathtub_2"] == "Bathroom 2" && rooms["shower_1"] == "Bathroom 1");
+		CHECK(rooms["outlet_2"] == "Living room" && rooms["outlet_5"] == "Foyer" && rooms["boiler_1"] == "Utility" && rooms["wall_1"].empty());
 		CHECK(looks["pipe_cold"] > 100 && looks["pipe_hot"] > 100 && looks["pipe_drain"] > 100 && looks["outlet"] == 47 && looks["panel"] == 2);
 	}
 

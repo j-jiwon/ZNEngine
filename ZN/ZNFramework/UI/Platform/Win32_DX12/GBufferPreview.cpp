@@ -6,6 +6,7 @@
 #include "ZNFramework/Graphics/Platform/Direct3D12/GBufferManager.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/ShadowMap.h"
 #include "imgui.h"
+#include <algorithm>
 
 using namespace ZNFramework;
 
@@ -23,16 +24,25 @@ void Platform::Direct3D::DrawGBufferPreview(ImGuiLayer& layer, ID3D12Device* dev
     ImTextureID shadowTexId    = shadowMapPtr ? layer.SetGrayscaleTexture(device, shadowMapPtr->GetResource(), DXGI_FORMAT_R32_FLOAT, 6) : 0;
     ImTextureID emissiveTexId  = layer.SetTexture(device, gbufferMgr->GetEmissiveSRV(), 7);
 
-    // Pinned to the top-right corner (re-computed every frame, so it hugs the corner
-    // across window resize / maximize). Width matches the app's uniform panel width
-    // (UILayout::PanelWidth = 240; kept in sync by hand since this window is engine-drawn).
-    const float panelW = 240.0f;
-    AnchorNextWindow(UICorner::TopRight, ImVec2(panelW, 0.0f), 10.0f);
-    ImVec2 thumbSize(panelW - 40.0f, (panelW - 40.0f) * 9.0f / 16.0f);
-    ImGui::Begin("GBuffer Preview");
+    // A strip along the bottom, as wide as the window. The app keeps its panels above it, and
+    // finds it by its name.
+    constexpr float kMargin = 10.0f, kCount = 7.0f;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float room = ImGui::GetMainViewport()->WorkSize.x - 2.0f * (kMargin + style.WindowPadding.x) - (kCount - 1.0f) * style.ItemSpacing.x;
+    const float width = std::clamp(room / kCount, 40.0f, 240.0f);
+    const ImVec2 thumbSize(width, width * 9.0f / 16.0f);
+    AnchorNextWindow(UICorner::BottomLeft, ImVec2(0.0f, 0.0f), kMargin);
+    ImGui::Begin("G-buffer", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings
+        | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing);
+    bool first = true;
     auto thumb = [&](const char* label, ImTextureID tex) {
-        ImGui::Text("%s", label);
+        if (!first)
+            ImGui::SameLine();
+        first = false;
+        ImGui::BeginGroup();
+        ImGui::TextDisabled("%s", label);
         ImGui::Image(tex, thumbSize);
+        ImGui::EndGroup();
     };
     thumb("BaseColor", baseColorTexId);
     thumb("Normal",    normalTexId);

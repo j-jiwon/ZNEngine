@@ -1,32 +1,52 @@
 #pragma once
-#include "ZNFramework/UI/ImGuiAnchor.h"  // ZNFramework::AnchorNextWindow + UICorner (corner pinning)
+#include <string>
+#include <imgui.h>
+#include <initializer_list>
 
-// Central layout constants for the debug/editing UI (SceneDebugUI). Tweak the panel width,
-// positions and default heights HERE instead of hunting SetNextWindowPos/Size calls scattered
-// through the panels. All panels share one width so the UI reads as a single column/bar system.
+// Where the panels are and how their rows look, the same in every scene:
+//   a bar along the top      scene, playing, tools        SceneDebugUI::RenderTopBar
+//   one panel at the right   what the scene lets you set  BeginScenePanel
+//   a column at the left     the tools that are open      BeginTool
+//   a strip along the bottom the G-buffer, when open      drawn by the engine
+// Panels stay in their place when the window changes size, and cannot be moved.
 namespace UILayout
 {
-    constexpr float Margin     = 10.0f;    // gap from viewport edges and between panels
-    constexpr float PanelWidth = 240.0f;   // uniform width for every panel
+    constexpr float Margin     = 10.0f;    // from the edges of the window, and between panels
+    constexpr float BarHeight  = 42.0f;
+    constexpr float PanelWidth = 410.0f;
+    constexpr float ToolWidth  = 300.0f;
 
-    // Pin the next window to a viewport corner (re-anchored every frame, so it tracks window
-    // resize / maximize). Use for panels that should hug an edge instead of being placed once:
-    //   UILayout::Anchor(ZNFramework::UICorner::TopRight, ImVec2(UILayout::PanelWidth, 0.f));
-    inline void Anchor(ZNFramework::UICorner corner, const ImVec2& size, float margin = Margin)
-    {
-        ZNFramework::AnchorNextWindow(corner, size, margin);
-    }
+    // The space between the bar and the G-buffer strip.
+    float Top();
+    float Bottom();
 
-    // --- Left column (top -> bottom): Stats, then the merged Outliner/Inspector ---
-    constexpr float StatsX = Margin, StatsY = Margin;                   // top-left, auto height
-    constexpr float OutlinerX = Margin, OutlinerY = 220.0f;            // below Stats
-    constexpr float OutlinerHeight  = 560.0f;                          // merged panel default (resizable)
-    constexpr float HierarchyHeight = 300.0f;                          // scrollable tree area inside it
+    // As high as its content, and no higher than the window: then it scrolls. Always followed by ImGui::End().
+    void BeginScenePanel(const char* name);
 
-    // --- Top bar (left -> right, to the right of the left column): Scenes, Debug ---
-    constexpr float ScenesX = Margin + PanelWidth + Margin,          ScenesY = Margin;
-    constexpr float DebugX  = Margin + (PanelWidth + Margin) * 2.0f,  DebugY  = Margin;
+    // Below the tool before it. Without a height it is as high as its content. Followed by EndTool().
+    void StartTools();
+    void BeginTool(const char* name, float height = 0.0f);
+    void EndTool();
+    // "washbasin_5" is "Washbasin 5", without the number "Washbasin".
+    std::string Readable(const std::string& name, bool number = true);
 
-    // --- Right edge: GBuffer preview (engine-drawn; shares PanelWidth for uniformity) ---
-    constexpr float GBufferWidth = PanelWidth;
+    float ToolSpace(float needed = 0.0f);   // what is left below the last one; with less than needed, a new column starts
+
+    // A name on the left; what follows fills the rest of the row, or `width`.
+    void Label(const char* text, float width = -1.0f);
+    void Value(const char* label, const char* format, ...) IM_FMTARGS(2);
+    // A dim heading with a line above it.
+    void Section(const char* text);
+    // A dim remark that wraps.
+    void Hint(const char* text);
+
+    // Without a name of their own: for tables. `id` is not shown.
+    bool Bar(const char* id, float* value, float low, float high, const char* format, ImGuiSliderFlags flags = 0);
+    // The same after a Label().
+    bool Slider(const char* label, float* value, float low, float high, const char* format = "%.2f", ImGuiSliderFlags flags = 0);
+
+    // A button that stays lit while `on`.
+    bool Toggle(const char* label, bool on, const ImVec2& size = ImVec2(0.0f, 0.0f));
+    // One of several, side by side. Fills the row, or `width`. Colors, one each, are for the text.
+    bool Choose(const char* id, std::initializer_list<const char*> names, int& chosen, float width = 0.0f, const ImU32* colors = nullptr);
 }

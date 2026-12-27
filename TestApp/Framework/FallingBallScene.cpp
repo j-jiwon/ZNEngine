@@ -1,4 +1,5 @@
 #include "FallingBallScene.h"
+#include "UILayout.h"
 #include "ZNSim/PhysicsRule.h"
 #include <imgui.h>
 
@@ -48,18 +49,17 @@ bool FallingBallScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     // Written to both: the running world changes now, and Reset() keeps the new condition.
     float gravity = sim.GetWorld().GetEnvironment().gravity.y;
-    const bool changed = ImGui::SliderFloat("Gravity", &gravity, -25.0f, 5.0f, "%.2f m/s2");
+    const bool changed = UILayout::Slider("Gravity", &gravity, -25.0f, 5.0f, "%.2f m/s\xC2\xB2");
     if (changed)
     {
         sim.GetWorld().GetEnvironment().gravity.y = gravity;
         sim.GetInitial().environment.gravity.y = gravity;
     }
 
-    ImGui::Separator();
     if (const ZNSim::Object* ball = sim.GetWorld().Find("ball"))
     {
-        ImGui::Text("Height  %.3f m", ball->pose.position.y);
-        ImGui::Text("Speed   %.3f m/s", ball->velocity.Length());
+        UILayout::Value("Height", "%.3f m", ball->pose.position.y);
+        UILayout::Value("Speed", "%.3f m/s", ball->velocity.Length());
     }
     return changed;
 }

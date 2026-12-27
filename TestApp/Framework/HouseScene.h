@@ -25,10 +25,13 @@ private:
     bool OnClickRay(const ZNSim::World& world, const ZNFramework::ZNVector3& eye, const ZNFramework::ZNVector3& way) override;
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
     bool RenderCircuit(ZNSim::Simulation& simulation) override { return false; }   // see RenderPower()
+    void RenderBarExtras() override;
     void ShowHouse(Showing showing);
     void ShowPart(size_t index, bool shown);
     bool RenderWater(ZNSim::Simulation& simulation);
     bool RenderPower(ZNSim::Simulation& simulation);
+    void RenderView();
+    void ChooseFamily(const char* heading);
     void ClickPanel(const ZNSim::World& world, const std::string& family);
     void FindFamilies(const ZNSim::World& world);
     void ApplyDaylight();
@@ -36,7 +39,7 @@ private:
     // Something with taps, or a toilet. Indices into World::GetPlumbing(), -1 where there is none.
     struct Fixture
     {
-        std::string name;
+        std::string name, room, title;   // the last two are for people: "Bathroom 2", "Washbasin 1"
         int  main = -1;   // that its water comes from: one per family
         int  cold = -1, hot = -1, cistern = -1, basin = -1;
         ZNFramework::ZNVector3 position;   // where the water comes out
@@ -50,7 +53,13 @@ private:
         std::vector<int> sources, breakers;
         std::vector<int> ordinary;   // breakers of outlets and lights
         std::vector<int> plugged;    // loads that stand for what is put into an outlet
-        std::vector<std::pair<int, int>> switches;   // and the load each one works
+        struct Device
+        {
+            int control = -1, load = -1;   // the switch, and what it works
+            std::string room, title;
+        };
+        std::vector<Device> devices;
+        std::unordered_map<int, std::string> titles;   // of the breakers: the room that hangs on each, or the machine
     };
     // Found when a world is made: too slow for every frame, and the same for both worlds.
     std::vector<Fixture> fixtures;
@@ -58,6 +67,7 @@ private:
     std::unordered_map<std::string, std::string> automatic;   // {what a boiler turns on: the control that a click on it changes}
     std::vector<Family>  families;
 
+    int tab = 0, shownFamily = 0;   // in the panel
     Showing house = Showing::SeeThrough;
     std::vector<bool> storeysShown, partsShown;
     bool night = false, wantsDaylight = false;   // the light is changed before the next frame, not while one is drawn

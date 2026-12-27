@@ -4,7 +4,6 @@
 #include "ZNSim/ShapeMath.h"
 #include "ZNSim/WorldFile.h"
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -484,8 +483,14 @@ void WorldScene::OnMouseEvent(const MouseEvent& event)
 void WorldScene::RenderForward()
 {
     ZNScene::RenderForward();
-    if (SceneDebugUI::Get().IsVisible())
-        RenderSimulationPanel();
+    SceneDebugUI& ui = SceneDebugUI::Get();
+    ui.onTopBar = [this] { if (simulation) RenderTopBar(); };
+    ui.onToolsExtras = [this] {
+        if (ImGui::MenuItem("Reload world file"))
+            wantsReload = true;
+    };
+    if (ui.IsVisible())
+        RenderScenePanel();
 }
 
 // What one world is like: the scene's own controls, then each volume on or off and its values.
@@ -498,15 +503,18 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ZNSim::Volume& volume = volumes[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::Separator();
-        bool changed = ImGui::Checkbox(volume.name.c_str(), &volume.on);
+        bool changed = ImGui::Checkbox(UILayout::Readable(volume.name).c_str(), &volume.on);
         ImGui::BeginDisabled(!volume.on);
         if (volume.gravity)
-            changed |= ImGui::DragFloat3("Gravity", &volume.gravity->x, 0.1f, -200.0f, 200.0f, "%.1f");
+        {
+            UILayout::Label("Gravity");
+            changed |= ImGui::DragFloat3("##Gravity", &volume.gravity->x, 0.1f, -200.0f, 200.0f, "%.1f");
+        }
         if (volume.density)
-            changed |= ImGui::SliderFloat("Density", &*volume.density, 0.0f, 8000.0f, "%.0f kg/m3", ImGuiSliderFlags_AlwaysClamp);
+            changed |= UILayout::Slider("Density", &*volume.density, 0.0f, 8000.0f, "%.0f kg/m\xC2\xB3", ImGuiSliderFlags_AlwaysClamp);
         if (volume.viscosity)
-            changed |= ImGui::SliderFloat("Viscosity", &*volume.viscosity, 0.0f, 5000.0f, "%.3f Pa s",
-                                          ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            changed |= UILayout::Slider("Viscosity", &*volume.viscosity, 0.0f, 5000.0f, "%.3f Pa s",
+                                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::EndDisabled();
         if (changed)
             world.GetInitial().volumes[i] = volume;   // so that Reset() keeps it
@@ -520,6 +528,7 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
 // Every part of it, with its values.
 bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
 {
+    constexpr float kValues = 132.0f;   // in line with what follows the labels
     bool anyChanged = false;
     std::vector<ZNSim::CircuitPart>& circuit = world.GetWorld().GetCircuit();
     for (size_t i = 0; i < circuit.size(); ++i)
@@ -529,25 +538,30 @@ bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
         const ZNSim::CircuitFlow& flow = world.GetWorld().GetFlows()[i];
         ImGui::PushID(part.name.c_str());
         bool changed = false;
+        const float amps = std::fabs(flow.amps);
         if (part.type == Type::Source || part.type == Type::Load)
         {
-            ImGui::Separator();
-            ImGui::Text("%s   %.1f V   %.2f A   %.1f W", part.name.c_str(), std::fabs(flow.volts), std::fabs(flow.amps), std::fabs(flow.volts * flow.amps));
+            UILayout::Section(UILayout::Readable(part.name).c_str());
+            ImGui::SameLine(kValues);
+            ImGui::Text("%.0f V   %.1f A   %.0f W", std::fabs(flow.volts), amps, std::fabs(flow.volts * flow.amps));
         }
         else if (part.type == Type::Breaker)
         {
-            ImGui::Separator();
-            ImGui::Text("%s   %.1f A   %s", part.name.c_str(), std::fabs(flow.amps), world.GetWorld().IsControlOn(part.control) ? "OFF" : "on");
-            ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(ImGui::CalcItemWidth(), 0.0f), "");
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-            ImGui::Text("Heat %.0f %%", 100.0f * flow.heat);
-            changed = ImGui::Checkbox("Trips", &part.trips);
-            changed |= ImGui::SliderFloat("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            UILayout::Section(UILayout::Readable(part.name).c_str());
+            ImGui::SameLine(kValues);
+            ImGui::Text("%.1f A   %s", amps, world.GetWorld().IsControlOn(part.control) ? "off" : "on");
+            UILayout::Label("Heat");
+            char heat[16];
+            snprintf(heat, sizeof(heat), "%.0f %%", 100.0f * flow.heat);
+            ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(-1.0f, 0.0f), heat);
+            changed = UILayout::Slider("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            UILayout::Label("Can trip");
+            changed |= ImGui::Checkbox("##trips", &part.trips);
         }
         if (part.type == Type::Source)
-            changed = ImGui::SliderFloat("Volts", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
+            changed = UILayout::Slider("Voltage", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
         else if (part.type == Type::Load)
-            changed = ImGui::SliderFloat("Made for", &part.watts, 1.0f, 3000.0f, "%.0f W", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            changed = UILayout::Slider("Made for", &part.watts, 1.0f, 3000.0f, "%.0f W", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         if (changed)
             world.GetInitial().circuit[i] = part;
         anyChanged |= changed;
@@ -560,13 +574,15 @@ bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
         if (circuit[i].type != ZNSim::CircuitPart::Type::Wire || circuit[i].amps <= 0.0f)
             continue;
         if (first)
-            ImGui::SeparatorText("Wires");
+            UILayout::Section("Wires");
         first = false;
         const float amps = std::fabs(world.GetWorld().GetFlows()[i].amps);
         ImGui::PushID(circuit[i].name.c_str());
         RenderWireColor(amps / circuit[i].amps);
         ImGui::SameLine();
-        ImGui::Text("%5.2f A of %.0f   %s", amps, circuit[i].amps, circuit[i].name.c_str());
+        ImGui::TextUnformatted(UILayout::Readable(circuit[i].name).c_str());
+        ImGui::SameLine(kValues + 60.0f);
+        ImGui::Text("%.1f / %.0f A", amps, circuit[i].amps);
         ImGui::PopID();
     }
     return anyChanged;
@@ -576,14 +592,31 @@ void WorldScene::RenderDegrees(float degrees)
 {
     const ZNVector3 color = WarmthColor(degrees);
     const float most = (std::max)({ color.x, color.y, color.z });
-    ImGui::TextColored(ImVec4(0.3f + 0.7f * color.x / most, 0.3f + 0.7f * color.y / most, 0.3f + 0.7f * color.z / most, 1.0f), "%.0f C", degrees);
+    ImGui::TextColored(ImVec4(0.3f + 0.7f * color.x / most, 0.3f + 0.7f * color.y / most, 0.3f + 0.7f * color.z / most, 1.0f), "%.0f \xC2\xB0""C", degrees);
+}
+
+static ImVec4 WireColor(float load)
+{
+    const ZNVector3 color = WireGlow().ShadeAt(load);
+    const float most = (std::max)({ 1.0f, color.x, color.y, color.z });
+    return ImVec4(color.x / most, color.y / most, color.z / most, 1.0f);
+}
+
+void WorldScene::RenderLoad(float load)
+{
+    const ImVec2 size(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight());
+    ImVec2 corner = ImGui::GetCursorScreenPos();
+    corner.y += 0.5f * size.y - 5.0f;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_FrameBg), 4.0f);
+    if (load > 0.005f)
+        draw->AddRectFilled(corner, ImVec2(corner.x + size.x * std::clamp(load, 0.06f, 1.0f), corner.y + 10.0f), ImGui::GetColorU32(WireColor(load)), 4.0f);
+    ImGui::Dummy(size);
 }
 
 void WorldScene::RenderWireColor(float load)
 {
-    const ZNVector3 color = WireGlow().ShadeAt(load);
-    const float most = (std::max)({ 1.0f, color.x, color.y, color.z });
-    ImGui::ColorButton("##color", ImVec4(color.x / most, color.y / most, color.z / most, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
+    ImGui::ColorButton("##color", WireColor(load), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
                        ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()));
 }
 
@@ -614,7 +647,7 @@ namespace
             high += 0.005f;
         }
 
-        const ImVec2 size(300.0f, 90.0f), corner = ImGui::GetCursorScreenPos();
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, 100.0f), corner = ImGui::GetCursorScreenPos();
         const ImVec2 end(corner.x + size.x, corner.y + size.y);
         ImDrawList* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(corner, end, IM_COL32(20, 22, 28, 255));
@@ -645,37 +678,24 @@ void WorldScene::RenderComparison()
 
     ZNSim::Simulation* worlds[2] = { simulation.get(), second.get() };
     bool changed = false;
-    if (ImGui::BeginTabBar("Worlds"))
-    {
-        for (int i = 0; i < 2; ++i)
+    UILayout::Choose("worlds", { names[0], names[1] }, shownWorld, 0.0f, kColors);
+    changed |= RenderConditions(*worlds[shownWorld]);
+    for (ZNSim::ObjectDesc& desc : worlds[shownWorld]->GetInitial().objects)
+        if (desc.name == object)
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, kColors[i]);
-            const bool open = ImGui::BeginTabItem(names[i]);
-            ImGui::PopStyleColor();
-            if (!open)
-                continue;
-            changed |= RenderConditions(*worlds[i]);
-            for (ZNSim::ObjectDesc& desc : worlds[i]->GetInitial().objects)
-                if (desc.name == object)
-                {
-                    ImGui::SeparatorText(object.c_str());
-                    changed |= ImGui::SliderFloat("Density##object", &desc.density, 10.0f, 20000.0f, "%.0f kg/m3",
-                                                  ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
-                    changed |= ImGui::SliderFloat("Bounce##object", &desc.bounce, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-                    changed |= ImGui::SliderFloat("Friction##object", &desc.friction, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-                }
-            ImGui::EndTabItem();
+            UILayout::Section(object.c_str());
+            changed |= UILayout::Slider("Density", &desc.density, 10.0f, 20000.0f, "%.0f kg/m\xC2\xB3", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+            changed |= UILayout::Slider("Bounce", &desc.bounce, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            changed |= UILayout::Slider("Friction", &desc.friction, 0.0f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         }
-        ImGui::EndTabBar();
-    }
     if (changed)
         RestartKeepingControls();
 
-    ImGui::SeparatorText("Different");
+    UILayout::Section("Different");
     const std::vector<std::string> lines = ZNSim::DifferentConditions(simulation->GetInitial(), second->GetInitial());
     constexpr size_t kLinesShown = 8;
     for (size_t i = 0; i < (std::min)(lines.size(), kLinesShown); ++i)
-        ImGui::TextUnformatted(lines[i].c_str());
+        ImGui::TextWrapped("%s", lines[i].c_str());
     if (lines.size() > kLinesShown)
         ImGui::Text("and %d more", static_cast<int>(lines.size() - kLinesShown));
     if (lines.empty())
@@ -683,70 +703,68 @@ void WorldScene::RenderComparison()
 
     if (firstTracks.empty())
         return;
-    ImGui::SeparatorText("Result");
-    if (ImGui::BeginCombo("Object", object.c_str()))
+    UILayout::Section("Result");
+    UILayout::Label("Object");
+    if (ImGui::BeginCombo("##Object", object.c_str()))
     {
         for (int i = 0; i < static_cast<int>(firstTracks.size()); ++i)
             if (ImGui::Selectable(firstTracks[i].object.c_str(), i == followed))
                 followed = i;
         ImGui::EndCombo();
     }
-    ImGui::Combo("Graph", &quantity, "Speed, m/s\0Height, m\0X, m\0Z, m\0");
+    UILayout::Label("Graph");
+    ImGui::Combo("##Graph", &quantity, "Speed, m/s\0Height, m\0X, m\0Z, m\0");
     const ZNSim::RecordRule::Track* tracks[2] = { &firstTracks[followed], &records[1]->GetTracks()[followed] };
     DrawGraph(tracks, quantity);
     const size_t last = (std::min)(tracks[0]->samples.size(), tracks[1]->samples.size()) - 1;
-    ImGui::Text("Apart   %.2f m", (tracks[0]->samples[last].position - tracks[1]->samples[last].position).Length());
+    UILayout::Value("Apart", "%.2f m", (tracks[0]->samples[last].position - tracks[1]->samples[last].position).Length());
     if (const auto parted = ZNSim::FirstApart(*tracks[0], *tracks[1], 0.01f))
-        ImGui::Text("        1 cm after %.2f s", ZNSim::RecordRule::SecondsAt(*parted));
+        UILayout::Value("1 cm apart", "after %.2f s", ZNSim::RecordRule::SecondsAt(*parted));
 }
 
-void WorldScene::RenderSimulationPanel()
+void WorldScene::RenderTopBar()
 {
-    // Top-right, beside the engine's GBuffer Preview panel, which fills the height of the edge.
-    const ImGuiWindow* gbuffer = ImGui::FindWindowByName("GBuffer Preview");
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float right = gbuffer ? gbuffer->Pos.x : vp->WorkPos.x + vp->WorkSize.x;
-    ImGui::SetNextWindowPos(ImVec2(right - UILayout::Margin, vp->WorkPos.y + UILayout::Margin),
-                            ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::Begin("Simulation", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    if (ImGui::Button(simulation->IsPlaying() ? "Pause###play" : "Play###play", ImVec2(70.0f, 0.0f)))
+        TogglePlay();
+    ImGui::SetItemTooltip("P");
+    ImGui::SameLine();
+    if (ImGui::Button("Step"))
+        StepAll();
+    ImGui::SetItemTooltip("1/240 s   (N)");
+    ImGui::SameLine();
+    if (ImGui::Button("Reset"))
+        ResetAll();
+    ImGui::SetItemTooltip("R");
 
-    if (simulation)
-    {
-        if (ImGui::Button(simulation->IsPlaying() ? "Pause (P)" : "Play (P)", ImVec2(100.0f, 0.0f)))
-            TogglePlay();
-        ImGui::SameLine();
-        if (ImGui::Button("Step (N)"))
-            StepAll();
-        ImGui::SameLine();
-        if (ImGui::Button("Reset (R)"))
-            ResetAll();
+    float speed = static_cast<float>(simulation->GetSpeed());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(130.0f);
+    if (UILayout::Bar("##speed", &speed, 0.01f, GetTopSpeed(), "x%.2f", ImGuiSliderFlags_Logarithmic))
+        for (ZNSim::Simulation* world : { simulation.get(), second.get() })
+            if (world)
+                world->SetSpeed(speed);
+    ImGui::SetItemTooltip("How fast time goes");
 
-        float speed = static_cast<float>(simulation->GetSpeed());
-        if (ImGui::SliderFloat("Speed", &speed, 0.01f, GetTopSpeed(), "x%.2f", ImGuiSliderFlags_Logarithmic))
-        {
-            simulation->SetSpeed(speed);
-            if (second)
-                second->SetSpeed(speed);
-        }
+    ImGui::SameLine();
+    const float left = ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%.1f s", simulation->GetTime());
+    ImGui::SetItemTooltip("Step %llu", static_cast<unsigned long long>(simulation->GetStepCount()));
+    ImGui::SameLine(left + 70.0f);   // the same place, however long the number
+    if (UILayout::Toggle("Compare", second != nullptr))
+        wantsCompare = true;
+    ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    RenderBarExtras();
+}
 
-        ImGui::Separator();
-        ImGui::Text("Time    %.3f s  (step %llu)", simulation->GetTime(),
-                    static_cast<unsigned long long>(simulation->GetStepCount()));
-        bool comparing = second != nullptr;
-        if (ImGui::Checkbox("Compare two worlds (C)", &comparing))
-            wantsCompare = true;
-        ImGui::Separator();
-        if (second)
-            RenderComparison();
-        else
-            RenderConditions(*simulation);
-        ImGui::Separator();
-    }
-
-    if (ImGui::Button("Reload world file"))
-        wantsReload = true;
+void WorldScene::RenderScenePanel()
+{
+    UILayout::BeginScenePanel("World");
+    if (second)
+        RenderComparison();
+    else if (simulation)
+        RenderConditions(*simulation);
     if (!loadError.empty())
         ImGui::TextWrapped("%s: %s", worldFile.c_str(), loadError.c_str());
-
     ImGui::End();
 }

@@ -169,9 +169,8 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
 
     commandQueue->SetImGuiRenderCallback([guiLayer, gfxDevice, d3dCmdQueue]()
     {
-        // Hide together with the rest of the debug panels (the app's SceneDebugUI toggle
-        // mirrors its state onto ZNGraphicsContext since this window is engine-drawn).
-        if (ZNGraphicsContext::GetInstance().IsDebugOverlayVisible())
+        // Drawn here because it needs the engine's textures; the app's Tools menu says whether.
+        if (ZNGraphicsContext::GetInstance().IsGBufferShown())
             DrawGBufferPreview(*guiLayer, gfxDevice->Device().Get(), *d3dCmdQueue);
 
         guiLayer->EndFrame();

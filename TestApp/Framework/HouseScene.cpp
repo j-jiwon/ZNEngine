@@ -1,4 +1,5 @@
 #include "HouseScene.h"
+#include "UILayout.h"
 #include "ZNSim/CircuitRule.h"
 #include "ZNSim/HeatRule.h"
 #include "ZNSim/PlumbingRule.h"
@@ -38,6 +39,76 @@ namespace
         { "Wires",       ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), { "cable" } },
         { "Furniture",   ZNVector4(0, 0, 0, 0), { "cabinet", "counter", "cloth", "table" } },
     };
+
+    std::unordered_map<std::string, std::string> RoomsOf(const ZNSim::World& world)
+    {
+        std::unordered_map<std::string, std::string> rooms;
+        for (const ZNSim::Object& object : world.GetObjects())
+            if (!object.room.empty())
+                rooms[object.name] = object.room;
+        return rooms;
+    }
+
+    // "Outlet 1", "Outlet 2"... in every room. No number where there is only one. `nameOf` gives the name in the file.
+    template <typename T, typename NameOf> void NumberByRoom(std::vector<T*> things, NameOf nameOf)
+    {
+        std::map<std::pair<std::string, std::string>, int> count, given;
+        for (T* thing : things)
+            ++count[{ thing->room, UILayout::Readable(nameOf(*thing), false) }];
+        for (T* thing : things)
+        {
+            thing->title = UILayout::Readable(nameOf(*thing), false);
+            const std::pair key(thing->room, thing->title);
+            if (count[key] > 1)
+                thing->title += " " + std::to_string(++given[key]);
+        }
+    }
+
+    // The name of a room above what is in it, across a row of a table.
+    void RoomHeading(const std::string& room, std::string& before, int column = 0)
+    {
+        if (room == before)
+            return;
+        before = room;
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(column);
+        ImGui::TextDisabled("%s", room.c_str());
+        ImGui::TableNextRow();
+    }
+
+    // A table with a label and one column per family. Rows are filled by Row().
+    bool BeginFamilies(size_t count)
+    {
+        if (!ImGui::BeginTable("families", 1 + static_cast<int>(count)))
+            return false;
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 104.0f);
+        for (size_t i = 0; i < count; ++i)
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableNextColumn();
+        for (size_t i = 0; i < count; ++i)
+        {
+            ImGui::TableNextColumn();
+            ImGui::Text("Home %d", static_cast<int>(i) + 1);
+        }
+        return true;
+    }
+    void Row(const char* label, size_t count, const std::function<void(size_t)>& cell)
+    {
+        ImGui::PushID(label);
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", label);
+        for (size_t i = 0; i < count; ++i)
+        {
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::SetNextItemWidth(-1.0f);
+            cell(i);
+            ImGui::PopID();
+        }
+        ImGui::PopID();
+    }
 
     // Of its shape, in the world: meshes have their origin anywhere.
     ZNVector3 MiddleOf(const ZNSim::Object& object)
@@ -161,6 +232,11 @@ void HouseScene::FindFamilies(const ZNSim::World& world)
     using Type = ZNSim::CircuitPart::Type;
     const std::vector<ZNSim::CircuitPart>& parts = world.GetCircuit();
     const auto familyOf = FamiliesOf(world);
+    const auto rooms = RoomsOf(world);
+    const auto roomOf = [&](const std::string& name) {
+        const auto found = rooms.find(name);
+        return found == rooms.end() ? std::string("Elsewhere") : found->second;
+    };
     std::unordered_map<std::string, int> loads;
     for (size_t i = 0; i < parts.size(); ++i)
         if (parts[i].type == Type::Load)
@@ -181,7 +257,7 @@ void HouseScene::FindFamilies(const ZNSim::World& world)
         else if (part.type == Type::Load && part.name.starts_with("outlet_"))
             own.plugged.push_back(i);
         else if (part.type == Type::Switch && loads.count(part.control))
-            own.switches.push_back({ i, loads[part.control] });
+            own.devices.push_back({ i, loads[part.control], roomOf(part.control) });
         else if (part.type == Type::Breaker)
         {
             own.breakers.push_back(i);
@@ -189,9 +265,53 @@ void HouseScene::FindFamilies(const ZNSim::World& world)
                 own.ordinary.push_back(i);
         }
     }
+    // What hangs on a breaker: on along the wires and switches until something uses it up.
+    std::unordered_map<std::string, std::vector<int>> from;
+    for (size_t i = 0; i < parts.size(); ++i)
+        from[parts[i].from].push_back(static_cast<int>(i));
+    const auto titleOf = [&](const ZNSim::CircuitPart& breaker) {
+        if (breaker.name.starts_with("main_breaker_"))
+            return std::string(breaker.name.ends_with("_a") ? "Main, line 1" : "Main, line 2");
+        std::set<std::string> served, seen;
+        std::string machine;
+        std::vector<std::string> open = { breaker.to };
+        while (!open.empty())
+        {
+            const std::string point = open.back();
+            open.pop_back();
+            if (!seen.insert(point).second)
+                continue;
+            for (const int i : from[point])
+                if (parts[i].type == Type::Load)
+                {
+                    machine = parts[i].name;
+                    served.insert(roomOf(machine));
+                }
+                else
+                    open.push_back(parts[i].to);
+        }
+        if (!breaker.name.starts_with("breaker_"))   // its own
+            return UILayout::Readable(machine, false);
+        std::string title;
+        for (const std::string& room : served)
+            title += (title.empty() ? "" : ", ") + room;
+        return title;
+    };
     families.clear();
     for (auto& [name, family] : found)
+    {
+        for (const int i : family.breakers)
+            family.titles[i] = titleOf(parts[i]);
+        std::stable_sort(family.devices.begin(), family.devices.end(), [&](const Family::Device& a, const Family::Device& b) {
+            const auto kind = [&](const Family::Device& device) { return UILayout::Readable(parts[device.control].control, false); };
+            return std::make_pair(a.room, kind(a)) < std::make_pair(b.room, kind(b));
+        });
+        std::vector<Family::Device*> devices;
+        for (Family::Device& device : family.devices)
+            devices.push_back(&device);
+        NumberByRoom(devices, [&](const Family::Device& device) { return parts[device.control].control; });
         families.push_back(std::move(family));
+    }
 }
 
 void HouseScene::Update(float deltaTime)
@@ -219,7 +339,7 @@ void HouseScene::ApplyDaylight()
         SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
 }
 
-// By family, and from the top down.
+// By family and room.
 void HouseScene::FindFixtures(const ZNSim::World& world)
 {
     using Type = ZNSim::PipePart::Type;
@@ -268,17 +388,27 @@ void HouseScene::FindFixtures(const ZNSim::World& world)
         auto own = std::find_if(fixtures.begin(), fixtures.end(), [&](const Fixture& f) { return f.name == name; });
         if (own == fixtures.end())
         {
-            fixtures.push_back({ name, mainOf[part.from] });
+            fixtures.push_back({ .name = name, .main = mainOf[part.from] });
             own = fixtures.end() - 1;
             own->basin = basin == basinAt.end() ? -1 : basin->second;
         }
         own->position = part.position;
         (part.type == Type::Cistern ? own->cistern : part.name.ends_with("_hot") ? own->hot : own->cold) = static_cast<int>(i);
     }
-    const auto storey = [](const Fixture& f) { return f.position.y > 2.8f ? 0 : 1; };
+    const auto rooms = RoomsOf(world);
+    for (Fixture& fixture : fixtures)
+        if (const auto room = rooms.find(fixture.name); room != rooms.end())
+            fixture.room = room->second;
     std::sort(fixtures.begin(), fixtures.end(), [&](const Fixture& a, const Fixture& b) {
-        return std::make_tuple(a.main, storey(a), a.name) < std::make_tuple(b.main, storey(b), b.name);
+        return std::tie(a.main, a.room, a.name) < std::tie(b.main, b.room, b.name);
     });
+    for (size_t begin = 0; begin < fixtures.size();)   // every family for itself
+    {
+        std::vector<Fixture*> own;
+        for (const int main = fixtures[begin].main; begin < fixtures.size() && fixtures[begin].main == main; ++begin)
+            own.push_back(&fixtures[begin]);
+        NumberByRoom(own, [](const Fixture& f) { return f.name; });
+    }
 }
 
 // The thing closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
@@ -392,6 +522,26 @@ void HouseScene::OnKeyboardEvent(const KeyboardEvent& event)
         WorldScene::OnKeyboardEvent(event);
 }
 
+void HouseScene::RenderBarExtras()
+{
+    ImGui::SameLine();
+    if (UILayout::Toggle("Night", night))
+    {
+        night = !night;
+        wantsDaylight = true;
+    }
+    ImGui::SetItemTooltip("L");
+}
+
+// Whose taps or breakers are listed.
+void HouseScene::ChooseFamily(const char* heading)
+{
+    constexpr float kWidth = 170.0f;
+    UILayout::Section(heading);
+    ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - kWidth);
+    UILayout::Choose("family", { "Home 1", "Home 2" }, shownFamily, kWidth);
+}
+
 // How much every family gets, and what is open. Taps are the same in both worlds, the pressure is not.
 bool HouseScene::RenderWater(ZNSim::Simulation& sim)
 {
@@ -399,8 +549,48 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
     std::vector<ZNSim::PipePart>& parts = world.GetPlumbing();
     const std::vector<ZNSim::PipeFlow>& flows = world.GetPipeFlows();
     bool changed = false;
-    int  family = -1;
-    bool unfolded = false, open = false;   // the list of taps, and the table in it
+    std::vector<int> mains;   // sorted, as the fixtures are
+    for (const Fixture& fixture : fixtures)
+        if (mains.empty() || mains.back() != fixture.main)
+            mains.push_back(fixture.main);
+
+    const auto slider = [&](int index, float ZNSim::PipePart::* value, float low, float high, float unit, const char* format) {
+        float now = parts[index].*value / unit;
+        if (!UILayout::Bar("##value", &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
+            return;
+        parts[index].*value = now * unit;
+        sim.GetInitial().plumbing[index] = parts[index];
+        changed = true;
+    };
+    const auto row = [&](const char* label, const std::function<void(int)>& cell) { Row(label, mains.size(), [&](size_t i) { cell(mains[i]); }); };
+    // The same for the boiler that belongs to it.
+    const auto boilerRow = [&](const char* label, const std::function<void(int)>& cell) {
+        row(label, [&](int main) {
+            if (const auto found = boilers.find(main); found != boilers.end())
+                cell(found->second);
+        });
+    };
+    if (BeginFamilies(mains.size()))
+    {
+        row("Now", [&](int i) { ImGui::Text("%.2f l/s", flows[i].liters); });
+        row("Used", [&](int i) { ImGui::Text("%.1f l", flows[i].total); });
+        row("Pressure", [&](int i) { slider(i, &ZNSim::PipePart::bar, 0.1f, 6.0f, 1.0f, "%.1f bar"); });
+        row("Street water", [&](int i) { slider(i, &ZNSim::PipePart::degrees, 2.0f, 30.0f, 1.0f, "%.0f \xC2\xB0""C"); });
+        boilerRow("Boiler", [&](int i) {
+            bool on = !world.IsControlOn(parts[i].control);
+            if (ImGui::Checkbox("##on", &on))
+                SetControl(parts[i].control, !on);
+            ImGui::SameLine();
+            RenderDegrees(flows[i].degrees);
+        });
+        boilerRow("Heating with", [&](int i) { ImGui::Text("%.1f kW", flows[i].watts / 1000.0f); });
+        boilerRow("Heat used", [&](int i) { ImGui::Text("%.2f kWh", flows[i].joules / 3.6e6); });
+        boilerRow("Heats to", [&](int i) { slider(i, &ZNSim::PipePart::degrees, 30.0f, 70.0f, 1.0f, "%.0f \xC2\xB0""C"); });
+        boilerRow("Max. power", [&](int i) { slider(i, &ZNSim::PipePart::watts, 5.0f, 60.0f, 1000.0f, "%.0f kW"); });
+        ImGui::EndTable();
+    }
+
+    ChooseFamily("Taps");
     const auto tap = [&](const char* id, int part) {
         ImGui::TableNextColumn();
         if (part < 0)
@@ -409,110 +599,75 @@ bool HouseScene::RenderWater(ZNSim::Simulation& sim)
         if (ImGui::Checkbox(id, &on))
             SetControl(parts[part].control, on);
     };
-    const auto close = [&] {
-        if (open)
-            ImGui::EndTable();
-        if (unfolded)
-            ImGui::TreePop();
-        if (family >= 0)
-            ImGui::PopID();
-        unfolded = open = false;
-    };
-    for (const Fixture& fixture : fixtures)
+    if (ImGui::BeginTable("taps", 7, ImGuiTableFlags_SizingFixedFit))
     {
-        if (fixture.main != family)
-        {
-            close();
-            family = fixture.main;
-            ImGui::PushID(family);
-            ZNSim::PipePart& main = parts[family];
-            ImGui::Text("%s   %.2f l/s   %.1f l so far", main.name.c_str(), flows[family].liters, flows[family].total);
-            if (ImGui::SliderFloat("Pressure", &main.bar, 0.1f, 6.0f, "%.1f bar", ImGuiSliderFlags_AlwaysClamp))
-            {
-                sim.GetInitial().plumbing[family] = main;
-                changed = true;
-            }
-            if (const auto found = boilers.find(family); found != boilers.end())
-            {
-                ZNSim::PipePart& boiler = parts[found->second];
-                const ZNSim::PipeFlow& flow = flows[found->second];
-                const auto slider = [&](const char* label, ZNSim::PipePart& part, int index, float ZNSim::PipePart::* value, float low, float high, float unit, const char* format) {
-                    float now = part.*value / unit;
-                    if (!ImGui::SliderFloat(label, &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
-                        return;
-                    part.*value = now * unit;
-                    sim.GetInitial().plumbing[index] = part;
-                    changed = true;
-                };
-                slider("Street", main, family, &ZNSim::PipePart::degrees, 2.0f, 30.0f, 1.0f, "%.0f C");
-                bool on = !world.IsControlOn(boiler.control);
-                if (ImGui::Checkbox(boiler.name.c_str(), &on))
-                    SetControl(boiler.control, !on);
-                ImGui::SameLine();
-                RenderDegrees(flow.degrees);
-                ImGui::SameLine();
-                ImGui::Text("%.1f kW   %.2f kWh so far", flow.watts / 1000.0f, flow.joules / 3.6e6);
-                slider("Hot water", boiler, found->second, &ZNSim::PipePart::degrees, 30.0f, 70.0f, 1.0f, "%.0f C");
-                slider("Boiler", boiler, found->second, &ZNSim::PipePart::watts, 5.0f, 60.0f, 1000.0f, "%.0f kW");
-            }
-            unfolded = ImGui::TreeNode("Taps");
-            if (unfolded)
-            {
-                open = ImGui::BeginTable("taps", 8, ImGuiTableFlags_SizingFixedFit);
-                for (const char* title : { "", "Cold", "Hot", "Drain", "cm", "C", "l/s", "bar" })
-                    if (open)
-                        ImGui::TableSetupColumn(title);
-                if (open)
-                    ImGui::TableHeadersRow();
-            }
-        }
-        if (!open)
-            continue;
-        ImGui::PushID(fixture.name.c_str());
-        ImGui::TableNextColumn();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(fixture.name.c_str());
-        if (fixture.cistern >= 0)
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
+        for (const char* title : { "Cold", "Hot", "Drain", "cm", "\xC2\xB0""C", "l/s" })
+            ImGui::TableSetupColumn(title, ImGuiTableColumnFlags_WidthFixed, title[0] == 'l' || title[0] == 'c' || title[0] == '\xC2' ? 38.0f : 0.0f);
+        ImGui::TableNextRow();
+        for (int i = 0; i < 7; ++i)
         {
             ImGui::TableNextColumn();
-            if (ImGui::SmallButton("Flush"))
-                SetControl(parts[fixture.cistern].control, true);
-            ImGui::TableNextColumn();
-            ImGui::Text("%.0f %%", 100.0f * flows[fixture.cistern].level);
+            ImGui::TextDisabled("%s", ImGui::TableGetColumnName(i));
         }
-        else
+        std::string room;
+        for (const Fixture& fixture : fixtures)
         {
-            tap("##cold", fixture.cold);
-            tap("##hot", fixture.hot);
-        }
-        tap("##drain", fixture.cistern >= 0 ? -1 : fixture.basin);
-        ImGui::TableNextColumn();
-        if (fixture.basin >= 0)
-            ImGui::Text("%.1f", 100.0f * flows[fixture.basin].depth);
-        float liters = 0.0f, bar = 0.0f, warmth = 0.0f;
-        for (const int part : { fixture.cold, fixture.hot, fixture.cistern })
-            if (part >= 0)
+            if (shownFamily >= static_cast<int>(mains.size()) || fixture.main != mains[shownFamily])
+                continue;
+            RoomHeading(fixture.room, room);
+            ImGui::PushID(fixture.name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(fixture.title.c_str());
+            ImGui::SetItemTooltip("%s", fixture.name.c_str());   // as in the list of objects
+            if (fixture.cistern >= 0)
             {
-                liters += flows[part].liters;
-                warmth += flows[part].liters * flows[part].degrees;
-                bar = flows[part].bar;
+                ImGui::TableNextColumn();
+                if (ImGui::SmallButton("Flush"))
+                    SetControl(parts[fixture.cistern].control, true);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.0f%%", 100.0f * flows[fixture.cistern].level);
+                ImGui::SetItemTooltip("How full its tank is");
+                ImGui::TableNextColumn();
             }
-        ImGui::TableNextColumn();
-        if (fixture.basin >= 0 && flows[fixture.basin].held > 0.05f)
-            RenderDegrees(flows[fixture.basin].degrees);
-        else if (liters > 0.0f)
-            RenderDegrees(warmth / liters);
-        ImGui::TableNextColumn();
-        ImGui::Text("%.3f", liters);
-        ImGui::TableNextColumn();
-        ImGui::Text("%.2f", bar);
-        ImGui::PopID();
+            else
+            {
+                tap("##cold", fixture.cold);
+                tap("##hot", fixture.hot);
+                tap("##drain", fixture.basin);
+            }
+            ImGui::TableNextColumn();
+            if (fixture.basin >= 0 && flows[fixture.basin].depth > 0.0005f)
+                ImGui::Text("%.1f", 100.0f * flows[fixture.basin].depth);
+            float liters = 0.0f, bar = 0.0f, warmth = 0.0f;
+            for (const int part : { fixture.cold, fixture.hot, fixture.cistern })
+                if (part >= 0)
+                {
+                    liters += flows[part].liters;
+                    warmth += flows[part].liters * flows[part].degrees;
+                    bar = flows[part].bar;
+                }
+            ImGui::TableNextColumn();
+            if (fixture.basin >= 0 && flows[fixture.basin].held > 0.05f)
+                RenderDegrees(flows[fixture.basin].degrees);
+            else if (liters > 0.0f)
+                RenderDegrees(warmth / liters);
+            ImGui::TableNextColumn();
+            if (liters > 0.0f)
+                ImGui::Text("%.2f", liters);
+            else
+                ImGui::TextDisabled("-");
+            ImGui::SetItemTooltip("%.2f bar", bar);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
     }
-    close();
     if (ImGui::Button("Close all taps"))
         for (const ZNSim::PipePart& part : parts)
             if (part.type == ZNSim::PipePart::Type::Tap)
                 SetControl(part.control, false);
+    UILayout::Hint("In the house: click a tap, a basin (its plug), a toilet or a boiler.");
     return changed;
 }
 
@@ -525,11 +680,11 @@ bool HouseScene::RenderPower(ZNSim::Simulation& sim)
     const std::vector<ZNSim::CircuitFlow>& flows = world.GetFlows();
     bool changed = false;
     // One slider for the same value of several parts.
-    const auto slider = [&](const char* label, float ZNSim::CircuitPart::* value, float low, float high, const char* format, const std::vector<int>& own) {
+    const auto slider = [&](float ZNSim::CircuitPart::* value, float low, float high, const char* format, const std::vector<int>& own) {
         if (own.empty())
             return;
         float now = parts[own.front()].*value;
-        if (!ImGui::SliderFloat(label, &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
+        if (!UILayout::Bar("##value", &now, low, high, format, ImGuiSliderFlags_AlwaysClamp))
             return;
         for (const int i : own)
         {
@@ -538,64 +693,84 @@ bool HouseScene::RenderPower(ZNSim::Simulation& sim)
         }
         changed = true;
     };
-
-    for (const Family& family : families)
+    const auto row = [&](const char* label, const std::function<void(const Family&)>& cell) { Row(label, families.size(), [&](size_t i) { cell(families[i]); }); };
+    if (BeginFamilies(families.size()))
     {
-        float watts = 0.0f;
-        for (const int i : family.sources)
-            watts += std::fabs(parts[i].volts * flows[i].amps);
-        ImGui::PushID(family.name.c_str());
-        ImGui::Text("power_%s   %.0f W", family.name.c_str(), watts);
-        slider("Volts", &ZNSim::CircuitPart::volts, 60.0f, 150.0f, "%.0f V", family.sources);
-        slider("In outlets", &ZNSim::CircuitPart::watts, 50.0f, 3000.0f, "%.0f W each", family.plugged);
-        slider("Breakers", &ZNSim::CircuitPart::amps, 10.0f, 60.0f, "%.0f A", family.ordinary);
-        bool trips = !family.breakers.empty() && parts[family.breakers.front()].trips;
-        if (ImGui::Checkbox("Breakers let go", &trips))
-        {
+        row("Now", [&](const Family& family) {
+            float watts = 0.0f;
+            for (const int i : family.sources)
+                watts += std::fabs(parts[i].volts * flows[i].amps);
+            ImGui::Text("%.0f W", watts);
+        });
+        row("Voltage", [&](const Family& family) { slider(&ZNSim::CircuitPart::volts, 60.0f, 150.0f, "%.0f V", family.sources); });
+        row("Per outlet", [&](const Family& family) { slider(&ZNSim::CircuitPart::watts, 50.0f, 3000.0f, "%.0f W", family.plugged); });
+        row("Breakers", [&](const Family& family) { slider(&ZNSim::CircuitPart::amps, 10.0f, 60.0f, "%.0f A", family.ordinary); });
+        row("Can trip", [&](const Family& family) {
+            bool trips = !family.breakers.empty() && parts[family.breakers.front()].trips;
+            if (!ImGui::Checkbox("##trips", &trips))
+                return;
             for (const int i : family.breakers)
             {
                 parts[i].trips = trips;
                 sim.GetInitial().circuit[i] = parts[i];
             }
             changed = true;
-        }
-        if (ImGui::TreeNode("Breakers##list"))
+        });
+        ImGui::EndTable();
+    }
+
+    ChooseFamily("Breakers");
+    if (shownFamily < static_cast<int>(families.size()))
+    {
+        const Family& family = families[shownFamily];
+        ImGui::PushID(shownFamily);
+        if (ImGui::BeginTable("breakers", 4, ImGuiTableFlags_SizingFixedFit))
         {
-            if (ImGui::BeginTable("breakers", 5, ImGuiTableFlags_SizingFixedFit))
+            ImGui::TableSetupColumn("on");
+            ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("load", ImGuiTableColumnFlags_WidthFixed, 70.0f);
+            ImGui::TableSetupColumn("amps", ImGuiTableColumnFlags_WidthFixed, 88.0f);
+            std::set<std::string> seen;
+            for (const int i : family.breakers)
             {
-                std::set<std::string> seen;
-                for (const int i : family.breakers)
-                {
-                    const ZNSim::CircuitPart& part = parts[i];
-                    const bool second = !seen.insert(part.control).second;   // of a pair, for 240 V: they go together
-                    if (second && !part.name.starts_with("main_"))
-                        continue;
-                    ImGui::PushID(part.name.c_str());
-                    ImGui::TableNextColumn();
-                    bool on = !world.IsControlOn(part.control);
-                    if (ImGui::Checkbox("##on", &on))
-                        SetControl(part.control, !on);
-                    ImGui::TableNextColumn();
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted(part.name.c_str());
-                    ImGui::TableNextColumn();
-                    RenderWireColor(std::fabs(flows[i].amps) / part.amps);
-                    ImGui::TableNextColumn();
-                    ImGui::Text("%.1f A of %.0f", std::fabs(flows[i].amps), part.amps);
-                    ImGui::TableNextColumn();
-                    ImGui::Text("heat %.0f %%", 100.0f * flows[i].heat);
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
+                const ZNSim::CircuitPart& part = parts[i];
+                const bool second = !seen.insert(part.control).second;   // of a pair, for 240 V: they go together
+                if (second && !part.name.starts_with("main_"))
+                    continue;
+                ImGui::PushID(part.name.c_str());
+                ImGui::TableNextColumn();
+                bool on = !world.IsControlOn(part.control);
+                if (ImGui::Checkbox("##on", &on))
+                    SetControl(part.control, !on);
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(family.titles.at(i).c_str());
+                ImGui::SetItemTooltip("%s", part.name.c_str());
+                ImGui::TableNextColumn();
+                RenderLoad(std::fabs(flows[i].amps) / part.amps);
+                ImGui::TableNextColumn();
+                // Too much: how close it is to letting go.
+                if (flows[i].heat > 0.005f)
+                    ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "heat %.0f %%", 100.0f * flows[i].heat);
+                else
+                    ImGui::Text("%.1f / %.0f A", std::fabs(flows[i].amps), part.amps);
+                ImGui::SetItemTooltip("%.1f A of %.0f, heat %.0f %%", std::fabs(flows[i].amps), part.amps, 100.0f * flows[i].heat);
+                ImGui::PopID();
             }
-            ImGui::TreePop();
+            ImGui::EndTable();
         }
         if (ImGui::TreeNode("Devices"))
         {
             if (ImGui::BeginTable("devices", 3, ImGuiTableFlags_SizingFixedFit))
             {
-                for (const auto& [i, load] : family.switches)
+                ImGui::TableSetupColumn("on");
+                ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("use");
+                std::string room;
+                for (const Family::Device& device : family.devices)
                 {
+                    const int i = device.control, load = device.load;
+                    RoomHeading(device.room, room, 1);
                     ImGui::PushID(i);
                     ImGui::TableNextColumn();
                     bool on = world.IsControlOn(parts[i].control);
@@ -605,7 +780,8 @@ bool HouseScene::RenderPower(ZNSim::Simulation& sim)
                     ImGui::EndDisabled();
                     ImGui::TableNextColumn();
                     ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted(parts[i].control.c_str());
+                    ImGui::TextUnformatted(device.title.c_str());
+                    ImGui::SetItemTooltip("%s", parts[i].control.c_str());
                     ImGui::TableNextColumn();
                     ImGui::Text("%.0f V   %.0f W", std::fabs(flows[load].volts), std::fabs(flows[load].volts * flows[load].amps));
                     ImGui::PopID();
@@ -626,73 +802,65 @@ bool HouseScene::RenderPower(ZNSim::Simulation& sim)
         for (const ZNSim::CircuitPart& part : parts)
             if (part.type == Type::Switch)
                 SetControl(part.control, false);
-    ImGui::SameLine();
-    bool dark = night;
-    if (ImGui::Checkbox("Night (L)", &dark))
-    {
-        night = dark;
-        wantsDaylight = true;
-    }
+    UILayout::Hint("In the house: click a lamp, a switch, an outlet, a machine or a breaker panel.");
     return changed;
 }
 
-bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
+// What is shown, not a condition: the same for both worlds.
+void HouseScene::RenderView()
 {
-    bool changed = false;
-    if (ImGui::CollapsingHeader("Water", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        ImGui::TextUnformatted("Click a tap, a basin (plug), a toilet or a boiler:");
-        changed |= RenderWater(sim);
-    }
-    if (ImGui::CollapsingHeader("Electricity", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        ImGui::TextUnformatted("Click a lamp, switch, outlet or breaker panel:");
-        changed |= RenderPower(sim);
-    }
-
-    // What is shown, not a condition: the same for both worlds.
-    ImGui::Separator();
-    ImGui::TextUnformatted("Walls and floors (X)");
+    ImGui::TextDisabled("Walls and floors");
     int showing = static_cast<int>(house);
-    bool other = ImGui::RadioButton("Solid", &showing, static_cast<int>(Showing::Solid));
-    ImGui::SameLine();
-    other |= ImGui::RadioButton("See-through", &showing, static_cast<int>(Showing::SeeThrough));
-    ImGui::SameLine();
-    other |= ImGui::RadioButton("Hidden", &showing, static_cast<int>(Showing::Hidden));
-    if (other)
+    if (UILayout::Choose("walls", { "Solid", "See-through", "Hidden" }, showing))
         ShowHouse(static_cast<Showing>(showing));
-    if (house == Showing::SeeThrough)
+    ImGui::BeginDisabled(house != Showing::SeeThrough);
+    float percent = GetSeeThroughOpacity() * 100.0f;
+    if (UILayout::Slider("Opacity", &percent, 0.5f, 60.0f, "%.1f %%", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+        SetSeeThroughOpacity(percent / 100.0f);
+    ImGui::EndDisabled();
+
+    UILayout::Section("Storeys");
+    if (ImGui::BeginTable("storeys", 2, ImGuiTableFlags_SizingStretchSame))
     {
-        float percent = GetSeeThroughOpacity() * 100.0f;
-        if (ImGui::SliderFloat("Opacity", &percent, 0.5f, 60.0f, "%.1f %%", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
-            SetSeeThroughOpacity(percent / 100.0f);
+        for (size_t i = 0; i < std::size(kStoreys); ++i)
+        {
+            ImGui::TableNextColumn();
+            bool shown = storeysShown[i];
+            if (ImGui::Checkbox(kStoreys[i].name, &shown))
+            {
+                storeysShown[i] = shown;
+                SetGroupShown(kStoreys[i].group, shown);
+            }
+        }
+        ImGui::EndTable();
     }
 
-    ImGui::Separator();
-    for (size_t i = 0; i < std::size(kStoreys); ++i)
-    {
-        bool shown = storeysShown[i];
-        if (ImGui::Checkbox(kStoreys[i].name, &shown))
-        {
-            storeysShown[i] = shown;
-            SetGroupShown(kStoreys[i].group, shown);
-        }
-    }
-    ImGui::Separator();
+    UILayout::Section("Parts");
+    const float size = ImGui::GetFrameHeight();
     for (size_t i = 0; i < std::size(kParts); ++i)
     {
         const Part& part = kParts[i];
         ImGui::PushID(part.name);
-        const float size = ImGui::GetFrameHeight();
-        if (part.color.w > 0.0f)
-            ImGui::ColorButton("##color", ImVec4(part.color.x, part.color.y, part.color.z, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop, ImVec2(size, size));
-        else
-            ImGui::Dummy(ImVec2(size, size));
-        ImGui::SameLine();
         bool shown = partsShown[i];
         if (ImGui::Checkbox(part.name, &shown))
             ShowPart(i, shown);
+        if (part.color.w > 0.0f)
+        {
+            ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - size);
+            ImGui::ColorButton("##color", ImVec4(part.color.x, part.color.y, part.color.z, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop, ImVec2(size, size));
+        }
         ImGui::PopID();
     }
-    return changed;
+    UILayout::Hint("X: walls solid or see-through.");
+}
+
+bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
+{
+    UILayout::Choose("tab", { "Water", "Electricity", "View" }, tab);
+    if (tab == 0)
+        return RenderWater(sim);
+    if (tab == 1)
+        return RenderPower(sim);
+    RenderView();
+    return false;
 }

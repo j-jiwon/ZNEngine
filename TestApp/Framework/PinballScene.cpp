@@ -1,4 +1,5 @@
 #include "PinballScene.h"
+#include "UILayout.h"
 #include "ZNSim/DriveRule.h"
 #include "ZNSim/KickRule.h"
 #include "ZNSim/PhysicsRule.h"
@@ -115,8 +116,8 @@ bool PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
     ZNVector3 g = sim.GetWorld().GetEnvironment().gravity;
     float strength = g.Length();
     float tilt = ConvertRadiansToDegrees(std::atan2(-g.z, -g.y));
-    bool changed = ImGui::SliderFloat("Gravity", &strength, 1.0f, 200.0f, "%.1f m/s2");
-    changed |= ImGui::SliderFloat("Tilt", &tilt, 0.0f, 20.0f, "%.1f deg");
+    bool changed = UILayout::Slider("Gravity", &strength, 1.0f, 200.0f, "%.1f m/s\xC2\xB2");
+    changed |= UILayout::Slider("Tilt", &tilt, 0.0f, 20.0f, "%.1f\xC2\xB0");
     if (changed)
     {
         const float radians = ConvertDegreesToRadians(tilt);
@@ -125,10 +126,9 @@ bool PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
         sim.GetInitial().environment.gravity = g;
     }
 
-    ImGui::Separator();
     if (const ZNSim::Object* ball = sim.GetWorld().Find("ball"))
-        ImGui::Text("Ball    %.1f m/s", ball->velocity.Length());
-    ImGui::TextUnformatted("Z, /    flippers (or arrows)");
-    ImGui::TextUnformatted("Space   hold and release to launch");
+        UILayout::Value("Ball", "%.1f m/s", ball->velocity.Length());
+    UILayout::Value("Z, /", "flippers (or arrows)");
+    UILayout::Value("Space", "hold and release to launch");
     return changed;
 }

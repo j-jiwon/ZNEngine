@@ -30,10 +30,14 @@ protected:
     // Conditions of one world. Writes changes to the world and to its initial placement, and reports them.
     virtual bool RenderPanelControls(ZNSim::Simulation& simulation) { return false; }
 
+    // More buttons in the bar, each after a SameLine().
+    virtual void RenderBarExtras() {}
+
     // The electricity: conditions as well, and what flows.
     virtual bool RenderCircuit(ZNSim::Simulation& simulation);
     // A small square in the color of a wire that carries this much of what it was made for.
     static void RenderWireColor(float load);
+    static void RenderLoad(float load);   // the same as a bar, full at what it was made for
 
     // This object was clicked, in one of the worlds. Dragging turns the camera and is not a click.
     virtual void OnClick(const ZNSim::World& world, const ZNSim::Object& object) {}
@@ -101,7 +105,8 @@ private:
     std::vector<std::string> SwitchesOn() const;
     void RestartKeepingControls();
     void StepAll();
-    void RenderSimulationPanel();
+    void RenderTopBar();
+    void RenderScenePanel();
     bool RenderConditions(ZNSim::Simulation& world);
     void RenderComparison();
 
@@ -135,6 +140,7 @@ private:
     int  pressedX = -1, pressedY = -1;   // where the left button went down
     int  followed = 0;           // index into the tracks
     int  quantity = 0;           // what the graph shows
+    int  shownWorld = 0;         // whose conditions the panel shows
     // Asked for in the panel, done before the next frame: what it draws must not be deleted meanwhile.
     bool wantsReload = false, wantsCompare = false, wantsRebuild = false;
 };

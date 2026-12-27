@@ -130,6 +130,7 @@
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\PinballScene.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
+    <ClCompile Include="Framework\UILayout.cpp" />
     <ClCompile Include="Framework\SceneModels.cpp" />
     <ClCompile Include="Framework\TestGameScene.cpp" />
     <ClCompile Include="Framework\VehicleScene.cpp" />

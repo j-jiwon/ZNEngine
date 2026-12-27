@@ -204,8 +204,8 @@ void TestGameScene::RenderForward()
 {
     ZNScene::RenderForward();
 
-    // Scene-specific Debug panel: Grid toggle only (spot/cam indicators handled by SceneDebugUI)
-    SceneDebugUI::Get().onDebugExtras = [this]() {
+    // The only thing to set here, so it goes into the bar (spot/cam indicators: SceneDebugUI)
+    SceneDebugUI::Get().onTopBar = [this]() {
         if (ImGui::Checkbox("Grid", &debug.showGrid))
             if (debug.gridPlane) debug.gridPlane->SetVisible(debug.showGrid);
     };

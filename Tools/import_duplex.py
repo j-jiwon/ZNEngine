@@ -25,6 +25,8 @@ FEET = 0.3048
 
 # File, and what one unit of it is in metres after Assimp has read it.
 FILES = [("Duplex_A_20110907.ifc", 1.0), ("Duplex_Plumbing_20121113.ifc", 1.0), ("Duplex_Electrical_20121207.ifc", FEET)]
+ROOM_NAMES = {"Room": "Stairs", "Stair": "Stairs"}
+IN_ROOMS = {"outlet", "light", "light_switch", "thermostat", "toilet", "washbasin", "sink", "bathtub", "shower"}   # and all machines
 MIDDLE = (4.4, 0.0, 8.9)   # of the house, becomes x = z = 0
 UPPER_PIPES = 2.65         # height above which pipes belong to the upper floor: they lie under it
 
@@ -762,6 +764,82 @@ def plumbing(parts, links):
     return result
 
 
+# ---- Rooms --------------------------------------------------------------------------------------
+
+def read_rooms(lines):
+    """[(name, height of the floor, corners of the floor as x and z)], where the engine has them."""
+    def refs(number):
+        return re.findall(r"#(\d+)", lines[number])
+
+    def points(number):
+        if lines[number].startswith("IFCCARTESIANPOINT"):
+            yield numbers_in(lines[number])
+            return
+        for other in refs(number):
+            yield from points(other)
+
+    def moved_by(placement):
+        """Storeys and rooms are moved, but never turned."""
+        total = (0.0, 0.0, 0.0)
+        for other in refs(placement):
+            if lines[other].startswith("IFCLOCALPLACEMENT"):
+                total = add(total, moved_by(other))
+            elif len(refs(other)) > 1:
+                sys.exit("room placed in a way that is not understood")
+            else:
+                total = add(total, next(points(other)))
+        return total
+
+    rooms = []
+    for number, text in lines.items():
+        if not text.startswith("IFCSPACE("):
+            continue
+        _, placement, shape = refs(number)
+        name = text.split("'")[-2].capitalize()
+        body = refs(refs(shape)[0])[-1]
+        if lines[body].startswith("IFCEXTRUDEDAREASOLID"):
+            profile, place, _ = refs(body)
+            middle, *axes = refs(place)
+            up, right = [tuple(numbers_in(lines[a])) for a in axes] if axes else ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0))
+            side, middle, depth = cross(up, right), numbers_in(lines[middle]), numbers_in(lines[body])[-1]
+            if lines[profile].startswith("IFCRECTANGLEPROFILEDEF"):
+                (x, y), (a, b) = next(points(refs(profile)[0])), [v / 2 for v in numbers_in(lines[profile])[-2:]]
+                flat = [(x - a, y - b), (x + a, y - b), (x + a, y + b), (x - a, y + b)]
+                if numbers_in(lines[refs(refs(profile)[0])[-1]])[0] == 0.0:   # turned by 90 degrees
+                    flat = [(x - b, y - a), (x + b, y - a), (x + b, y + a), (x - b, y + a)]
+            else:
+                flat = list(points(refs(profile)[0]))
+            corners = [tuple(middle[i] + right[i] * p[0] + side[i] * p[1] + up[i] * d for i in range(3)) for d in (0.0, depth) for p in flat]
+            if abs(up[2]) > 0.9:
+                corners = corners[:len(flat)]
+            else:   # stairs: seen from the side
+                (x0, x1), (y0, y1), (z0, _) = ((min(c[i] for c in corners), max(c[i] for c in corners)) for i in range(3))
+                corners = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)]
+        else:   # its surface: the largest face at the bottom
+            loops = [[(*p, 0.0)[:3] for p in points(loop)] for faces in refs(body) for face in refs(faces) for loop in refs(face)]
+            low = min(p[2] for loop in loops for p in loop)
+            corners = max((loop for loop in loops if all(p[2] - low < 0.01 for p in loop)), key=len)
+        corners = [add(c, moved_by(placement)) for c in corners]
+        rooms.append((ROOM_NAMES.get(name, name), min(c[2] for c in corners), [(c[0] - MIDDLE[0], MIDDLE[2] + c[1]) for c in corners]))
+    return rooms
+
+
+def room_of(position, rooms):
+    """What stands in a wall belongs to the room that is nearest."""
+    x, y, z = position
+    def away(corners):
+        inside, nearest = False, math.inf
+        for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+            if (az > z) != (bz > z) and x < ax + (z - az) / (bz - az) * (bx - ax):
+                inside = not inside
+            long = (bx - ax) ** 2 + (bz - az) ** 2
+            t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long)) if long else 0.0
+            nearest = min(nearest, math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)))
+        return 0.0 if inside else nearest
+    far, name = min((away(corners), name) for name, floor, corners in rooms if floor - 0.3 < y < floor + 2.9)
+    return name if far < 0.4 else None
+
+
 # ---- Electricity --------------------------------------------------------------------------------
 
 # The file says which breaker (circuit number) every outlet, light and switch is on, but draws no wires.
@@ -941,6 +1019,8 @@ def main():
         properties, frames = read_properties(lines), read_frames(lines)
         if file_name.startswith("Duplex_Plumbing"):
             links = read_links(lines)
+        if file_name.startswith("Duplex_A"):
+            rooms = read_rooms(lines)
         nodes = scene["nodes"]
         parents = {child: i for i, node in enumerate(nodes) for child in node.get("children", [])}
 
@@ -1067,6 +1147,10 @@ def main():
                 entry["group"] = group
                 if look.startswith("pipe"):   # the file puts joints and the pipes between them on different storeys
                     entry["group"] = "level_2" if position[1] > UPPER_PIPES else "level_1"
+                if own in IN_ROOMS or own in MACHINES or own in PLUGGED:
+                    room = room_of(entry["position"], rooms)
+                    if room:
+                        entry["room"] = room
                 objects.append(entry)
 
     pipes = plumbing(water, [(water_names[a], water_names[b]) for a, b in links if a in water_names and b in water_names])

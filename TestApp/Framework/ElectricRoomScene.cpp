@@ -1,4 +1,5 @@
 #include "ElectricRoomScene.h"
+#include "UILayout.h"
 #include "ZNSim/CircuitRule.h"
 #include "ZNSim/DriveRule.h"
 #include <imgui.h>
@@ -81,15 +82,19 @@ void ElectricRoomScene::OnClick(const ZNSim::World& world, const ZNSim::Object& 
 bool ElectricRoomScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     using Type = ZNSim::CircuitPart::Type;
-    ImGui::TextUnformatted("Click things in the room, or here:");
+    UILayout::Hint("Click things in the room, or here:");
+    if (!ImGui::BeginTable("switches", 2, ImGuiTableFlags_SizingStretchSame))
+        return false;
     for (const ZNSim::CircuitPart& part : sim.GetWorld().GetCircuit())
     {
         if (part.type != Type::Switch && part.type != Type::Breaker)
             continue;
         const bool breaker = part.type == Type::Breaker;   // its control being on means that it is off
         bool on = sim.GetWorld().IsControlOn(part.control) != breaker;
-        if (ImGui::Checkbox(breaker ? part.name.c_str() : part.control.c_str(), &on))
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox(UILayout::Readable(breaker ? part.name : part.control).c_str(), &on))
             SetControl(part.control, on != breaker);
     }
+    ImGui::EndTable();
     return false;   // not a condition: both worlds are switched together
 }

@@ -1,5 +1,6 @@
 #include "CCTVScene.h"
 #include "SceneDebugUI.h"
+#include "UILayout.h"
 #include <imgui.h>
 #include <iostream>
 #include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
@@ -144,17 +145,17 @@ void CCTVScene::RenderForward()
     SceneDebugUI::Get().onInspectorExtras = [this](void* ptr) {
         ZNCamera* cam = static_cast<ZNCamera*>(ptr);
         ImGui::Text("Camera: CCTV Overhead");
-        ImGui::Separator();
-        ImGui::Text("Transform");
         ZNVector3 camPos = cam->GetPosition();
         float posArr[3] = { camPos.x, camPos.y, camPos.z };
-        if (ImGui::DragFloat3("Position", posArr, 0.05f))
+        UILayout::Label("Position");
+        if (ImGui::DragFloat3("##Position", posArr, 0.05f, 0.0f, 0.0f, "%.2f"))
             cam->SetPosition(ZNVector3(posArr[0], posArr[1], posArr[2]));
         const float RAD_TO_DEG = 180.0f / 3.14159265f;
         float pitchDeg = cam->GetPitch() * RAD_TO_DEG;
         float yawDeg   = cam->GetYaw()   * RAD_TO_DEG;
         float rot[2]   = { pitchDeg, yawDeg };
-        if (ImGui::DragFloat2("Pitch / Yaw", rot, 0.5f, -180.0f, 180.0f))
+        UILayout::Label("Pitch, yaw");
+        if (ImGui::DragFloat2("##Rotation", rot, 0.5f, -180.0f, 180.0f, "%.1f"))
             cam->SetRotation(rot[0], rot[1]);
     };
 

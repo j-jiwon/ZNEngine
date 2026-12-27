@@ -1,11 +1,11 @@
 #include "VehicleScene.h"
+#include "UILayout.h"
 #include "SceneDebugUI.h"
 #include "SceneModels.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
-#include "ZNFramework/UI/ImGuiAnchor.h"
 #include "ZNFramework/ZNLog.h"
 #include <imgui.h>
 #include <string>
@@ -593,132 +593,122 @@ void VehicleScene::RenderForward()
         }
     };
 
-    if (!SceneDebugUI::Get().IsVisible()) return;
-    RenderDataSourcePanel();
+    SceneDebugUI::Get().onTopBar = [this]() { RenderPlayback(); };
+    if (SceneDebugUI::Get().IsVisible())
+        RenderPanel();
 }
 
-void VehicleScene::RenderDataSourcePanel()
+void VehicleScene::RenderPlayback()
 {
     if (!dataSource) return;
+    const bool paused = dataSource->IsPaused();
+    if (ImGui::Button(paused ? "Play###play" : "Pause###play", ImVec2(70.0f, 0.0f)))
+        dataSource->SetPaused(!paused);
+    float speed = dataSource->GetSpeed();
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(130.0f);
+    if (UILayout::Bar("##speed", &speed, 0.25f, 4.0f, "x%.2f"))
+        dataSource->SetSpeed(speed);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%.1f s", dataSource->GetCurrentFrame().timestamp);
+}
 
-    // One merged panel (Surround View + DataSource), same "sections in one window" style as the
-    // Outliner/Inspector panel. Anchored top-right, stacked directly below the engine's GBuffer
-    // Preview panel (whatever its current height -- collapsed or expanded).
-    const float gbufferH = GetWindowHeightByName("GBuffer Preview");
-    const float topMargin = 10.0f + (gbufferH > 0.0f ? gbufferH + 10.0f : 0.0f);
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - 10.0f, vp->WorkPos.y + topMargin),
-                             ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(330.0f, 0.0f), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Vehicle");
+void VehicleScene::RenderPanel()
+{
+    if (!dataSource) return;
+    UILayout::BeginScenePanel("Vehicle");
+    UILayout::Choose("tab", { "Cameras", "Data", "Traffic" }, tab);
+    if (tab == 0)
+        RenderCameras();
+    else if (tab == 1)
+        RenderData();
+    else
+        RenderTraffic();
+    ImGui::End();
+}
 
-    // --- Class legend: color -> class, so a first-time viewer doesn't have to guess the code. ---
-    if (ImGui::CollapsingHeader("Legend", ImGuiTreeNodeFlags_DefaultOpen))
+// What the colors mean, and the five views around the car (multi-camera, stage 4).
+void VehicleScene::RenderCameras()
+{
+    const auto swatch = [](const char* label, ZNVector4 color)
     {
-        auto swatch = [](const char* label, ZNVector4 color)
-        {
-            ImGui::ColorButton((std::string("##") + label).c_str(), ImVec4(color.x, color.y, color.z, 1.0f),
-                                ImGuiColorEditFlags_NoTooltip, ImVec2(14.0f, 14.0f));
-            ImGui::SameLine();
-            ImGui::TextUnformatted(label);
-        };
-        swatch("Ego",        ZNVector4(0.75f, 0.06f, 0.05f, 1.0f)); ImGui::SameLine(0.0f, 20.0f);
-        swatch("Car",        ZNVector4(0.10f, 0.68f, 0.60f, 1.0f)); ImGui::SameLine(0.0f, 20.0f);
-        swatch("Pedestrian", ZNVector4(0.95f, 0.45f, 0.35f, 1.0f));
-        swatch("Cyclist",    ZNVector4(0.95f, 0.62f, 0.15f, 1.0f));
-    }
+        ImGui::ColorButton((std::string("##") + label).c_str(), ImVec4(color.x, color.y, color.z, 1.0f),
+                            ImGuiColorEditFlags_NoTooltip, ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()));
+        ImGui::SameLine(0.0f, 5.0f);
+        ImGui::TextUnformatted(label);
+    };
+    swatch("Ego",        ZNVector4(0.75f, 0.06f, 0.05f, 1.0f)); ImGui::SameLine(0.0f, 16.0f);
+    swatch("Car",        ZNVector4(0.10f, 0.68f, 0.60f, 1.0f)); ImGui::SameLine(0.0f, 16.0f);
+    swatch("Pedestrian", ZNVector4(0.95f, 0.45f, 0.35f, 1.0f)); ImGui::SameLine(0.0f, 16.0f);
+    swatch("Cyclist",    ZNVector4(0.95f, 0.62f, 0.15f, 1.0f));
 
-    // --- Surround View section (multi-camera, stage 4) ---
     // Turn each surround RT into an ImGui thumbnail via the shared ImGui layer (same machinery as
-    // the engine's GBuffer preview). Slots 1-7 are reserved for GBuffer channels, so start at 8.
-    if (!surroundViews.empty() &&
-        ImGui::CollapsingHeader("Surround View", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        auto* cq  = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-        auto* gui = cq ? cq->GetImGuiLayer() : nullptr;
-        auto* dev = static_cast<GraphicsDevice*>(ZNGraphicsContext::GetInstance().GetDevice());
-        if (gui && dev)
-        {
-            const float cell = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-            int slot = 8;
-            for (size_t i = 0; i < surroundViews.size(); ++i)
-            {
-                const SurroundView& sv = surroundViews[i];
-                ImTextureID tex = gui->SetTexture(dev->Device().Get(), sv.rt->GetSRVCpuHandle(), slot++);
-                ImGui::BeginGroup();
-                ImGui::TextUnformatted(sv.name.c_str());
-                ImGui::Image(tex, ImVec2(cell, cell));
-                ImGui::EndGroup();
-                const bool secondInRow = (i % 2 == 1);
-                const bool lastItem    = (i + 1 == surroundViews.size());
-                if (!secondInRow && !lastItem) ImGui::SameLine();
-            }
-        }
-    }
-
-    // --- DataSource section ---
-    if (!ImGui::CollapsingHeader("DataSource", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        ImGui::End();
+    // the engine's G-buffer strip). Slots 1-7 are reserved for its channels, so start at 8.
+    auto* cq  = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
+    auto* gui = cq ? cq->GetImGuiLayer() : nullptr;
+    auto* dev = static_cast<GraphicsDevice*>(ZNGraphicsContext::GetInstance().GetDevice());
+    if (!gui || !dev)
         return;
-    }
-
-    const Vehicle::FrameData& frame = dataSource->GetCurrentFrame();
-
-    // Source switch: Live synthetic vs recorded log — same seam, scene/binding unchanged (stage 5).
-    ImGui::Text("Source: %s", dataSource->GetName());
-    ImGui::SameLine();
-
-    const bool isLive = (dataSource == synthetic.get());
-
-    // Lock the source switches while recording so the capture isn't cut off mid-stream.
-    ImGui::BeginDisabled(recording);
-    if (ImGui::SmallButton("Live"))
-        UseSource(synthetic.get());
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Load Log"))
+    const float cell = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    int slot = 8;
+    for (size_t i = 0; i < surroundViews.size(); ++i)
     {
-        if (!logSource) logSource = std::make_unique<Vehicle::LogPlaybackSource>();
-        if (logSource->Load(GetResourcePath() / L"Logs" / L"scenario.json"))
-            UseSource(logSource.get());
+        const SurroundView& sv = surroundViews[i];
+        ImTextureID tex = gui->SetTexture(dev->Device().Get(), sv.rt->GetSRVCpuHandle(), slot++);
+        if (i % 2 == 1)
+            ImGui::SameLine();
+        ImGui::BeginGroup();
+        ImGui::TextDisabled("%s", sv.name.c_str());
+        ImGui::Image(tex, ImVec2(cell, cell));
+        ImGui::EndGroup();
+    }
+}
+
+// Where the data comes from, and how it is brought from the sensor's rate to the screen's.
+void VehicleScene::RenderData()
+{
+    // Source switch: Live synthetic vs recorded log — same seam, scene/binding unchanged (stage 5).
+    // Locked while recording so the capture isn't cut off mid-stream.
+    const bool isLive = (dataSource == synthetic.get());
+    int source = isLive ? 0 : 1;
+    ImGui::BeginDisabled(recording);
+    if (UILayout::Choose("source", { "Live", "Recorded" }, source))
+    {
+        if (source == 0)
+            UseSource(synthetic.get());
+        else
+        {
+            if (!logSource) logSource = std::make_unique<Vehicle::LogPlaybackSource>();
+            if (logSource->Load(GetResourcePath() / L"Logs" / L"scenario.json"))
+                UseSource(logSource.get());
+        }
     }
     ImGui::EndDisabled();
 
     // Record captures the LIVE stream forward from now (only meaningful on the synthetic source).
-    ImGui::SameLine();
     if (recording)
     {
         const float elapsed = recordBuffer.empty() ? 0.0f : (recordLastTs - recordFirstTs);
         char lbl[48];
-        std::snprintf(lbl, sizeof(lbl), "Stop %.1f/%.0fs###rec", elapsed, recordTarget);
-        if (ImGui::SmallButton(lbl))
+        std::snprintf(lbl, sizeof(lbl), "Stop recording  %.1f / %.0f s###rec", elapsed, recordTarget);
+        if (ImGui::Button(lbl, ImVec2(-1.0f, 0.0f)))
             FinishRecording();
     }
-    else
+    else if (isLive)
     {
-        ImGui::BeginDisabled(!isLive);
-        if (ImGui::SmallButton("Record 20s###rec"))
+        if (ImGui::Button("Record 20 s###rec", ImVec2(-1.0f, 0.0f)))
             StartRecording();
-        ImGui::EndDisabled();
     }
     if (!recordStatus.empty())
-        ImGui::TextDisabled("%s", recordStatus.c_str());
+        UILayout::Hint(recordStatus.c_str());
 
-    bool paused = dataSource->IsPaused();
-    if (ImGui::Button(paused ? "Play" : "Pause"))
-        dataSource->SetPaused(!paused);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(130.0f);
-    float spd = dataSource->GetSpeed();
-    if (ImGui::SliderFloat("Speed", &spd, 0.25f, 4.0f, "%.2fx"))
-        dataSource->SetSpeed(spd);
-
-    // Log timeline (seek) — deterministic scrubbing a procedural source can't give (mockup timeline).
+    // Log timeline (seek) — deterministic scrubbing a procedural source can't give.
     if (dataSource == logSource.get() && logSource && logSource->IsLoaded())
     {
         float ph = logSource->GetPlayhead();
         ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::SliderFloat("##timeline", &ph, 0.0f, logSource->GetDuration(), "t = %.2f s"))
+        if (UILayout::Bar("##timeline", &ph, 0.0f, logSource->GetDuration(), "%.2f s"))
         {
             logSource->SetPlayhead(ph);
             scrubbing = true;   // Update() shows this exact frame and resets the interpolator
@@ -726,81 +716,64 @@ void VehicleScene::RenderDataSourcePanel()
         bool lp = logSource->IsLoop();
         if (ImGui::Checkbox("Loop", &lp)) logSource->SetLoop(lp);
         ImGui::SameLine();
-        ImGui::Text("%d frames @ %.0f Hz", logSource->FrameCount(), logSource->GetSensorHz());
-    }
-    else
-    {
-        ImGui::Text("t = %.1f s", frame.timestamp);
+        ImGui::TextDisabled("%d frames at %.0f Hz", logSource->FrameCount(), logSource->GetSensorHz());
     }
 
-    ImGui::Separator();
-    ImGui::Text("Ego speed : %.1f m/s (%.0f km/h)", frame.ego.speed, frame.ego.speed * 3.6f);
-    ImGui::Text("Tracked   : %d", binding.LiveTrackCount());
-    ImGui::Text("Draw calls: %d", ZNGameObject::GetLastFrameDrawCalls());
-    ImGui::Text("Objects   : %d", static_cast<int>(GetGameObjects().size()));
-
-    // --- Instancing + stress (stage 6) ---
-    // The draw-call line above is the measurement. Toggling instancing here re-renders the SAME
-    // scene, camera and object count the un-batched way, so before/after is one click apart instead
-    // of two builds; the density steps push the object count far enough that the difference shows up
-    // in frame time and not just in the counter.
-    ImGui::Separator();
-    ImGui::TextUnformatted("Instancing / stress");
-
-    bool instOn = ZNFramework::ZNGraphicsContext::GetInstance().IsInstancingEnabled();
-    if (ImGui::Checkbox("Instanced draws", &instOn))
-        ZNFramework::ZNGraphicsContext::GetInstance().SetInstancingEnabled(instOn);
-    ImGui::SameLine();
-    ImGui::TextDisabled(instOn ? "(shared mesh -> 1 draw)" : "(1 draw per object)");
-
-    // Density only drives the synthetic generator; a log replays whatever was recorded.
-    ImGui::BeginDisabled(!isLive || !synthetic);
-    static const int kDensitySteps[] = { 1, 5, 20, 50 };
-    const int curDensity = synthetic ? synthetic->GetDensityMultiplier() : 1;
-    ImGui::TextUnformatted("Density");
-    for (int step : kDensitySteps)
-    {
-        ImGui::SameLine();
-        char lbl[8];
-        std::snprintf(lbl, sizeof(lbl), "x%d", step);
-        if (ImGui::RadioButton(lbl, curDensity == step) && synthetic)
-            synthetic->SetDensityMultiplier(step);
-    }
-    ImGui::EndDisabled();
-
-    // --- Temporal resample: discrete sensor -> render fps (stage 3) ---
-    ImGui::Separator();
-    ImGui::TextUnformatted("Temporal resample");
-
-    using Mode = Vehicle::FrameInterpolator::Mode;
-    int m = static_cast<int>(interpolator.GetMode());
-    const char* modes[] = { "Off (raw sensor rate)", "Interpolate", "Extrapolate" };
-    if (ImGui::Combo("Mode", &m, modes, IM_ARRAYSIZE(modes)))
-        interpolator.SetMode(static_cast<Mode>(m));
-
-    if (interpolator.GetMode() == Mode::Interpolate)
-    {
-        float d = interpolator.GetInterpDelayPeriods();
-        if (ImGui::SliderFloat("Interp delay", &d, 0.5f, 2.0f, "%.2f periods"))
-            interpolator.SetInterpDelayPeriods(d);
-    }
+    const Vehicle::FrameData& frame = dataSource->GetCurrentFrame();
+    UILayout::Value("Ego speed", "%.1f m/s (%.0f km/h)", frame.ego.speed, frame.ego.speed * 3.6f);
+    UILayout::Value("Tracked", "%d", binding.LiveTrackCount());
 
     // Sensor cadence + imperfections (lower Hz / raise dropout/jitter to make the modes diverge).
+    UILayout::Section("Sensor");
     float hz = interpolator.GetSensorHz();
-    if (ImGui::SliderFloat("Sensor Hz", &hz, 4.0f, 60.0f, "%.0f Hz"))
+    if (UILayout::Slider("Rate", &hz, 4.0f, 60.0f, "%.0f Hz"))
         interpolator.SetSensorHz(hz);
     float dropPct = interpolator.GetDropoutProb() * 100.0f;
-    if (ImGui::SliderFloat("Dropout", &dropPct, 0.0f, 60.0f, "%.0f%%"))
+    if (UILayout::Slider("Dropout", &dropPct, 0.0f, 60.0f, "%.0f %%"))
         interpolator.SetDropoutProb(dropPct * 0.01f);
     float jit = interpolator.GetJitterFrac();
-    if (ImGui::SliderFloat("Jitter", &jit, 0.0f, 0.9f, "%.2f period"))
+    if (UILayout::Slider("Jitter", &jit, 0.0f, 0.9f, "%.2f period"))
         interpolator.SetJitterFrac(jit);
 
-    ImGui::Text("Sensor    : %.0f Hz (%.1f ms/tick)",
-                interpolator.GetSensorHz(), 1000.0f / interpolator.GetSensorHz());
-    ImGui::Text("Buffered  : %d snapshots", interpolator.BufferedFrames());
-    ImGui::Text("Added lat.: %.1f ms", interpolator.EffectiveLatencyMs());
-    ImGui::Text("Stale     : %.0f ms (age of newest sample)", interpolator.StaleMs());
+    // Temporal resample: discrete sensor -> render fps (stage 3)
+    using Mode = Vehicle::FrameInterpolator::Mode;
+    UILayout::Section("Between two samples");
+    int m = static_cast<int>(interpolator.GetMode());
+    if (UILayout::Choose("mode", { "Nothing", "Interpolate", "Extrapolate" }, m))
+        interpolator.SetMode(static_cast<Mode>(m));
+    ImGui::BeginDisabled(interpolator.GetMode() != Mode::Interpolate);
+    float d = interpolator.GetInterpDelayPeriods();
+    if (UILayout::Slider("Delay", &d, 0.5f, 2.0f, "%.2f periods"))
+        interpolator.SetInterpDelayPeriods(d);
+    ImGui::EndDisabled();
+    UILayout::Value("Added delay", "%.1f ms", interpolator.EffectiveLatencyMs());
+    UILayout::Value("Newest is", "%.0f ms old", interpolator.StaleMs());
+    UILayout::Value("Buffered", "%d samples", interpolator.BufferedFrames());
+}
 
-    ImGui::End();
+// Instancing + stress (stage 6). The draw-call line is the measurement. Toggling instancing re-renders
+// the SAME scene, camera and object count the un-batched way, so before/after is one click apart instead
+// of two builds; the density steps push the object count far enough that the difference shows up in
+// frame time and not just in the counter.
+void VehicleScene::RenderTraffic()
+{
+    // Density only drives the synthetic generator; a log replays whatever was recorded.
+    static const int kDensitySteps[] = { 1, 5, 20, 50 };
+    int chosen = 0;
+    for (int i = 0; i < 4; ++i)
+        if (synthetic && synthetic->GetDensityMultiplier() == kDensitySteps[i])
+            chosen = i;
+    ImGui::TextDisabled("How much");
+    ImGui::BeginDisabled(!synthetic || dataSource != synthetic.get());
+    if (UILayout::Choose("density", { "x1", "x5", "x20", "x50" }, chosen))
+        synthetic->SetDensityMultiplier(kDensitySteps[chosen]);
+    ImGui::EndDisabled();
+
+    bool instOn = ZNGraphicsContext::GetInstance().IsInstancingEnabled();
+    if (ImGui::Checkbox("Instanced draws", &instOn))
+        ZNGraphicsContext::GetInstance().SetInstancingEnabled(instOn);
+    ImGui::SameLine();
+    ImGui::TextDisabled(instOn ? "one draw per mesh" : "one draw per object");
+    UILayout::Value("Draw calls", "%d", ZNGameObject::GetLastFrameDrawCalls());
+    UILayout::Value("Objects", "%d", static_cast<int>(GetGameObjects().size()));
 }

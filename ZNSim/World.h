@@ -80,6 +80,7 @@ namespace ZNSim
 		float       friction = 0.5f;      // 0 is ice. Two objects combine as sqrt(a * b)
 		std::string look;
 		std::string group;                // also only a name, to show or hide what belongs together
+		std::string room;                 // where it is, for people to read
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
 		std::optional<Portal>    portal;
@@ -249,6 +250,7 @@ namespace ZNSim
 		float       friction = 0.5f;
 		std::string look;
 		std::string group;
+		std::string room;
 		std::optional<Kick>      kick;
 		std::optional<ZNVector3> oneWay;
 		std::optional<Portal>    portal;

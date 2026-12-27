@@ -60,10 +60,10 @@ void TestApp::OnInitialize()
 
     // Eagerly initialise ALL scenes before the first frame so every scene's
     // AddOffscreenCamera() is registered before BuildRenderGraph() runs.
-    initializeScene("MirrorBall Scene", new MirrorBallScene());
-    initializeScene("Vehicle Scene", new VehicleScene());
-    initializeScene("Test Scene", new TestGameScene());
-    initializeScene("CCTV Scene", new CCTVScene());
+    initializeScene("Mirror Ball", new MirrorBallScene());
+    initializeScene("Vehicle", new VehicleScene());
+    initializeScene("Test", new TestGameScene());
+    initializeScene("CCTV", new CCTVScene());
     initializeScene("Falling Ball", new FallingBallScene());
     initializeScene("Pinball", new PinballScene());
     initializeScene("Volumes", new VolumeScene());
@@ -92,8 +92,7 @@ void TestApp::SwitchToScene(int index)
         return;
 
     // Reset scene-specific UI state from the previous scene.
-    SceneDebugUI::Get().onOutlinerExtras  = nullptr;
-    SceneDebugUI::Get().onInspectorExtras = nullptr;
+    SceneDebugUI::Get().ClearCallbacks();
     SceneDebugUI::Get().ClearSelection();
 
     context->SetScene(slots[index].instance);

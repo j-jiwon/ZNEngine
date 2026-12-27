@@ -6,10 +6,12 @@
 #include <ZNFramework/Graphics/ZNLight.h>
 #include <ZNFramework/Graphics/Platform/Direct3D12/Shader.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <Windows.h>
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 using namespace ZNFramework;
 
@@ -229,75 +231,128 @@ void SceneDebugUI::RenderDebugEntries()
     }
 }
 
-void SceneDebugUI::RenderDebugPanel(ZNScene* scene)
+// The scene, how it plays, and at the right end what is there in every scene.
+void SceneDebugUI::RenderTopBar()
 {
-    if (!visible) return;
+    if (ImGui::BeginViewportSideBar("##bar", ImGui::GetMainViewport(), ImGuiDir_Up, UILayout::BarHeight,
+                                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings))
+    {
+        const auto gap = [] {
+            ImGui::SameLine(0.0f, 14.0f);
+            ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
+            ImGui::SameLine(0.0f, 14.0f);
+        };
+        ImGui::SetCursorPosY(0.5f * (UILayout::BarHeight - ImGui::GetFrameHeight()));
 
-    ZNCommandQueue* cq = ZNGraphicsContext::GetInstance().GetCommandQueue();
-    // Top bar, right of the Scenes panel. Width fixed to the shared panel width; auto-fit height
-    // so added rows (camera info/sliders, scene extras) are never clipped by a stale imgui.ini size.
-    ImGui::SetNextWindowPos(ImVec2(UILayout::DebugX, UILayout::DebugY), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, 0.f), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Debug");
+        const auto& entries = SceneManager::Get().GetEntries();
+        const int current = SceneManager::Get().GetCurrentIndex();
+        ImGui::SetNextItemWidth(170.0f);
+        if (ImGui::BeginCombo("##scene", current >= 0 ? entries[current].name.c_str() : "", ImGuiComboFlags_HeightLargest))
+        {
+            for (int i = 0; i < static_cast<int>(entries.size()); ++i)
+                if (ImGui::Selectable(entries[i].name.c_str(), i == current))
+                    wantedScene = i;
+            ImGui::EndCombo();
+        }
+        if (onTopBar)
+        {
+            gap();
+            onTopBar();
+        }
 
-    // Wireframe (common to all scenes)
+        // From the right edge: the frame rate keeps its width, so that nothing moves with it.
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const auto wide = [&](const char* text) { return ImGui::CalcTextSize(text).x + 2.0f * style.FramePadding.x; };
+        char rate[32];
+        snprintf(rate, sizeof(rate), "%.0f FPS", fpsDisplay);
+        const float right = ImGui::GetWindowWidth() - style.WindowPadding.x - wide("Tools") - wide("Hide UI") - style.ItemSpacing.x;
+        ImGui::SameLine(right - 12.0f - ImGui::CalcTextSize(rate).x);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", rate);
+        ImGui::SameLine(right);
+        if (UILayout::Toggle("Tools", showObjects || showStatistics || showRendering || showGBuffer))
+            ImGui::OpenPopup("tools");
+        const float left = ImGui::GetItemRectMin().x;
+        ImGui::SameLine();
+        if (ImGui::Button("Hide UI"))
+            visible = false;
+        ImGui::SetItemTooltip("F2");
+
+        ImGui::SetNextWindowPos(ImVec2(left, UILayout::Top() - UILayout::Margin + 4.0f));
+        if (ImGui::BeginPopup("tools"))
+        {
+            ImGui::Checkbox("Objects", &showObjects);
+            ImGui::Checkbox("Statistics", &showStatistics);
+            ImGui::Checkbox("Rendering", &showRendering);
+            ImGui::Checkbox("G-buffer", &showGBuffer);
+            if (onToolsExtras)
+            {
+                ImGui::Separator();
+                onToolsExtras();
+            }
+            ImGui::EndPopup();
+        }
+    }
+    ImGui::End();
+}
+
+// How things are drawn, in every scene.
+void SceneDebugUI::RenderRendering(ZNScene* scene)
+{
+    ZNGraphicsContext& gctx = ZNGraphicsContext::GetInstance();
+    ZNCommandQueue* cq = gctx.GetCommandQueue();
+    UILayout::BeginTool("Rendering");
+
     bool wireframe = (cq->GetViewMode() == ViewMode::Wireframe);
     if (ImGui::Checkbox("Wireframe", &wireframe))
         cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
 
     // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
-    ImGui::SameLine();
-    bool tearing = ZNGraphicsContext::GetInstance().IsTearingAllowed();
+    bool tearing = gctx.IsTearingAllowed();
     if (ImGui::Checkbox("Allow Tearing", &tearing))
-        ZNGraphicsContext::GetInstance().SetTearingAllowed(tearing);
+        gctx.SetTearingAllowed(tearing);
 
-    // Instanced draws (common to all scenes). Off = every object issues its own draw, i.e. the
-    // pre-instancing behaviour, so the Stats panel's Draw Calls / frame time can be read before and
-    // after on an otherwise identical frame. Forced off in wireframe, which needs per-object
-    // material overrides for the selection highlight (see ZNScene::InstancingUsable).
-    ZNGraphicsContext& gctx = ZNGraphicsContext::GetInstance();
+    // Off = every object issues its own draw, so that Statistics can be read before and after on an
+    // otherwise identical frame. Forced off in wireframe, which needs per-object material overrides
+    // for the selection highlight (see ZNScene::InstancingUsable).
     bool instanced = gctx.IsInstancingEnabled();
     ImGui::BeginDisabled(wireframe);
     if (ImGui::Checkbox("Instanced Draws", &instanced))
         gctx.SetInstancingEnabled(instanced);
     ImGui::EndDisabled();
 
-    // Spotlight indicators (shown only when scene has spotlights)
+    // Only where the scene has any.
     if (!spotEntries.empty())
         ImGui::Checkbox("Spotlight Indicators", &showSpotIndicators);
-
-    // Camera indicators (shown only when scene has registered debug cameras)
     if (!camEntries.empty())
         ImGui::Checkbox("Camera Indicators", &showCamIndicators);
+    if (onDebugExtras)
+        onDebugExtras();
 
-    // Bloom — bright-pass cutoff + how much of the chain is added back before ACES. Edited on
-    // the scene, not the CommandQueue, since the grade is per-scene (see ZNScene::SetBloom).
+    // Bright-pass cutoff + how much of the chain is added back before ACES. Edited on the scene,
+    // not the CommandQueue, since the grade is per-scene (see ZNScene::SetBloom).
     if (scene && cq->HasBloomControls())
     {
-        ImGui::Separator();
-        ImGui::Text("Bloom");
+        UILayout::Section("Bloom");
         float threshold = scene->GetBloomThreshold();
         float intensity = scene->GetBloomIntensity();
-        bool  changed   = false;
-        if (ImGui::SliderFloat("Thresh.", &threshold, 0.f, 5.f)) changed = true;
-        if (ImGui::SliderFloat("Amount",  &intensity, 0.f, 2.f)) changed = true;
+        bool changed = UILayout::Slider("Threshold", &threshold, 0.0f, 5.0f);
+        changed |= UILayout::Slider("Amount", &intensity, 0.0f, 2.0f);
         if (changed)
             scene->SetBloom(threshold, intensity);
     }
 
-    // Camera — read-out (Pos/Rot moved here from Stats) + runtime tuning of the frame-based movement.
-    if (scene && scene->GetCamera())
+    if (ZNCamera* cam = scene ? scene->GetCamera() : nullptr)
     {
-        ZNCamera* cam = scene->GetCamera();
-        ImGui::Separator();
-        ImGui::Text("Camera");
-
-        ZNVector3 camPos = cam->GetPosition();
-        const float RAD_TO_DEG = 180.0f / 3.14159265f;
-        float pitchDeg = cam->GetPitch() * RAD_TO_DEG;
-        float yawDeg   = cam->GetYaw()   * RAD_TO_DEG;
-        ImGui::Text("Pos  %.2f, %.2f, %.2f", camPos.x, camPos.y, camPos.z);
-        ImGui::Text("Rot  pitch %.1f, yaw %.1f", pitchDeg, yawDeg);
+        UILayout::Section("Camera");
+        const ZNVector3 camPos = cam->GetPosition();
+        const float pitchDeg = cam->GetPitch() * 180.0f / kPI;
+        const float yawDeg   = cam->GetYaw()   * 180.0f / kPI;
+        UILayout::Value("Position", "%.1f, %.1f, %.1f", camPos.x, camPos.y, camPos.z);
+        UILayout::Value("Pitch, yaw", "%.1f, %.1f", pitchDeg, yawDeg);
+        CameraControlConfig& cfg = cam->ControlConfig();
+        UILayout::Slider("Speed", &cfg.moveSpeed, 0.1f, 20.0f, "%.1f");
+        UILayout::Slider("Turning", &cfg.sensitivity, 0.0005f, 0.01f, "%.4f");
         if (ImGui::Button("Copy as code", ImVec2(-1, 0)))
         {
             char buf[256];
@@ -306,21 +361,8 @@ void SceneDebugUI::RenderDebugPanel(ZNScene* scene)
                 camPos.x, camPos.y, camPos.z, pitchDeg, yawDeg);
             ImGui::SetClipboardText(buf);
         }
-
-        CameraControlConfig& cfg = cam->ControlConfig();
-        // Short labels so they aren't clipped at the uniform panel width.
-        ImGui::SliderFloat("Speed", &cfg.moveSpeed,   0.1f, 20.0f);
-        ImGui::SliderFloat("Sens.", &cfg.sensitivity, 0.0005f, 0.01f, "%.4f");
     }
-
-    // Scene-specific extras (grid toggle, turntable, etc.)
-    if (onDebugExtras)
-    {
-        ImGui::Separator();
-        onDebugExtras();
-    }
-
-    ImGui::End();
+    UILayout::EndTool();
 }
 
 void SceneDebugUI::RenderLogPanel()
@@ -332,7 +374,7 @@ void SceneDebugUI::RenderLogPanel()
     ImGui::SetNextWindowPos(
         ImVec2(vp->WorkPos.x + UILayout::Margin,
                vp->WorkPos.y + vp->WorkSize.y - 210.f - UILayout::Margin), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth * 2.6f, 210.f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(620.f, 210.f), ImGuiCond_FirstUseEver);
     ImGui::Begin("Log");
 
     // Level threshold (channels below it are dropped at the source).
@@ -433,12 +475,30 @@ void SceneDebugUI::Render(ZNScene* scene)
     // Render indicator game objects directly (forward pass context is active)
     RenderDebugEntries();
 
-    // Mirror visibility onto ZNGraphicsContext so the engine-drawn GBuffer preview hides with us.
-    ZNGraphicsContext::GetInstance().SetDebugOverlayVisible(visible);
+    // The G-buffer strip is drawn by the engine.
+    ZNGraphicsContext::GetInstance().SetGBufferShown(visible && showGBuffer);
 
     if (!visible) return;
 
-    // --- Stats ---
+    RenderTopBar();
+    UILayout::StartTools();
+    if (showStatistics)
+        RenderStatistics(scene);
+    if (showRendering)
+        RenderRendering(scene);
+    if (showObjects)
+        RenderObjects(scene);
+
+    // --- Log console (ZNLog) ---
+    // RenderLogPanel();
+
+    // Last: from here on `scene` is not the current one.
+    if (wantedScene >= 0)
+        SceneManager::Get().SwitchTo(std::exchange(wantedScene, -1));
+}
+
+void SceneDebugUI::RenderStatistics(ZNScene* scene)
+{
     const float cpuMs        = fpsDisplay > 0.f ? 1000.f / fpsDisplay : 0.f;
     const float gpuMs        = ZNGraphicsContext::GetInstance().GetCommandQueue()
                              ? ZNGraphicsContext::GetInstance().GetCommandQueue()->GetGpuFrameTimeMs()
@@ -460,149 +520,159 @@ void SceneDebugUI::Render(ZNScene* scene)
         }
     }
 
-    // --- Stats (left column, top) ---
-    ImGui::SetNextWindowPos(ImVec2(UILayout::StatsX, UILayout::StatsY), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, 0.f), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Stats");
-
-    ImGui::Text("FPS        %.1f",  fpsDisplay);
-    ImGui::Text("CPU        %.2f ms", cpuMs);
-    ImGui::Text("CPU Use    %.1f%%", cpuUsage);
-    ImGui::Text("GPU        %.2f ms", gpuMs);
+    UILayout::BeginTool("Statistics");
+    UILayout::Value("Frame", "%.2f ms", cpuMs);
+    UILayout::Value("GPU", "%.2f ms", gpuMs);
+    UILayout::Value("CPU load", "%.0f %%", cpuUsage);
+    UILayout::Value("GPU memory", "%.0f of %.0f MB", gpuMemUsedMB, gpuMemBudgMB);
+    UILayout::Value("Draw calls", "%d", ZNGameObject::GetLastFrameDrawCalls());
+    UILayout::Value("Objects", "%d of %d", visibleObjs, totalObjs);
+    UILayout::Value("Triangles", "%d", ZNGameObject::GetLastFrameTriangles());
+    UILayout::Value("Vertices", "%d", ZNGameObject::GetLastFrameVertices());
     if (ImGui::TreeNode("GPU Passes"))
     {
-        ZNCommandQueue* cmdQueue = ZNGraphicsContext::GetInstance().GetCommandQueue();
-        if (cmdQueue)
-        {
+        if (ZNCommandQueue* cmdQueue = ZNGraphicsContext::GetInstance().GetCommandQueue())
             for (const GpuPassTiming& pass : cmdQueue->GetGpuPassTimings())
-                ImGui::Text("%-22s %.3f ms", pass.name.c_str(), pass.ms);
-        }
+            {
+                ImGui::TextUnformatted(pass.name.c_str());
+                ImGui::SameLine(UILayout::ToolWidth - 85.0f);
+                ImGui::Text("%.2f ms", pass.ms);
+            }
         ImGui::TreePop();
     }
-    ImGui::Separator();
-    ImGui::Text("Draw Calls %d",    ZNGameObject::GetLastFrameDrawCalls());
-    ImGui::Text("Objects    %d / %d", visibleObjs, totalObjs);
-    ImGui::Separator();
-    ImGui::Text("GPU Mem    %.0f / %.0f MB", gpuMemUsedMB, gpuMemBudgMB);
-    ImGui::Text("Triangles  %d",    ZNGameObject::GetLastFrameTriangles());
-    ImGui::Text("Vertices   %d",    ZNGameObject::GetLastFrameVertices());
-    // (Cam Pos/Rot moved to the Debug panel's Camera section.)
+    UILayout::EndTool();
+}
 
-    ImGui::End();
+// What is in the scene, and below it the values of what is selected there.
+void SceneDebugUI::RenderObjects(ZNScene* scene)
+{
+    // The list scrolls by itself, so that what is selected stays in view below it.
+    const float space = std::clamp(UILayout::ToolSpace(500.0f), 260.0f, 760.0f);
+    UILayout::BeginTool("Objects", space);
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::InputTextWithHint("##search", "Search", objectFilter.InputBuf, IM_ARRAYSIZE(objectFilter.InputBuf)))
+        objectFilter.Build();
+    ImGui::BeginChild("Hierarchy", ImVec2(0.f, 0.45f * space));
 
-    // --- Outliner + Inspector (left column, below Stats; merged into one panel) ---
-    ImGui::SetNextWindowPos(ImVec2(UILayout::OutlinerX, UILayout::OutlinerY), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, UILayout::OutlinerHeight), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Outliner");
-
-    // Hierarchy lives in a fixed-height scrollable region so the Inspector below it stays visible
-    // no matter how many objects the scene has.
-    ImGui::BeginChild("Hierarchy", ImVec2(0.f, UILayout::HierarchyHeight), true /*border*/);
-
-    if (ImGui::TreeNodeEx("GameObjects", ImGuiTreeNodeFlags_DefaultOpen))
+    if (objectFilter.IsActive())
     {
+        // Everything that fits, without the tree around it.
+        const auto offer = [&](ZNGameObject* obj) {
+            if (obj->GetTag() == "Debug" || !objectFilter.PassFilter(obj->GetName().c_str()))
+                return;
+            ImGui::PushID(obj);
+            if (ImGui::Selectable(obj->GetName().c_str(), selection.type == SelectionType::GameObject && selection.ptr == obj))
+                selection = { SelectionType::GameObject, obj };
+            ImGui::PopID();
+        };
         if (scene)
         {
-            auto selectObj = [&](ZNGameObject* obj) {
-                selection.type = SelectionType::GameObject;
-                selection.ptr  = obj;
-            };
+            for (auto* obj : scene->GetGameObjects())        offer(obj);
+            for (auto* obj : scene->GetForwardGameObjects()) offer(obj);
+        }
+    }
+    else
+    {
+        if (ImGui::TreeNodeEx("GameObjects", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (scene)
+            {
+                auto selectObj = [&](ZNGameObject* obj) {
+                    selection.type = SelectionType::GameObject;
+                    selection.ptr  = obj;
+                };
 
-            // Recursive node drawer: parents become collapsible tree nodes, leaves are selectable.
-            std::function<void(ZNGameObject*)> drawNode = [&](ZNGameObject* obj) {
-                if (obj->GetTag() == "Debug") return;
-                bool isSelected = (selection.type == SelectionType::GameObject && selection.ptr == obj);
+                // Recursive node drawer: parents become collapsible tree nodes, leaves are selectable.
+                std::function<void(ZNGameObject*)> drawNode = [&](ZNGameObject* obj) {
+                    if (obj->GetTag() == "Debug") return;
+                    bool isSelected = (selection.type == SelectionType::GameObject && selection.ptr == obj);
 
-                // Distinct ImGui id per object so same-named objects don't collide (label = id).
-                ImGui::PushID(obj);
-                if (obj->HasChildren())
-                {
-                    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
-                                             | ImGuiTreeNodeFlags_SpanAvailWidth;
-                    if (isSelected) flags |= ImGuiTreeNodeFlags_Selected;
-                    bool open = ImGui::TreeNodeEx(obj->GetName().c_str(), flags);
-                    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
-                        selectObj(obj);
-                    if (open)
+                    // Distinct ImGui id per object so same-named objects don't collide (label = id).
+                    ImGui::PushID(obj);
+                    if (obj->HasChildren())
                     {
-                        for (auto* child : obj->GetChildren())
-                            drawNode(child);
-                        ImGui::TreePop();
+                        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow
+                                                 | ImGuiTreeNodeFlags_SpanAvailWidth;
+                        if (isSelected) flags |= ImGuiTreeNodeFlags_Selected;
+                        bool open = ImGui::TreeNodeEx(obj->GetName().c_str(), flags);
+                        if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+                            selectObj(obj);
+                        if (open)
+                        {
+                            for (auto* child : obj->GetChildren())
+                                drawNode(child);
+                            ImGui::TreePop();
+                        }
+                    }
+                    else
+                    {
+                        if (ImGui::Selectable(obj->GetName().c_str(), isSelected))
+                            selectObj(obj);
+                    }
+                    ImGui::PopID();
+                };
+
+                // Enter only from root-level nodes; children are reached via recursion, so nothing
+                // is listed twice even though child parts also live in the flat render lists.
+                // Legacy hide of flat "Room" parts stays at the TOP level only — un-converted scenes
+                // (e.g. CCTVScene, which groups Room via its own Outliner extra) keep their behavior,
+                // while a converted model root is untagged and shows its parts under the tree.
+                auto drawTop = [&](ZNGameObject* obj) {
+                    if (!obj->IsRootLevel()) return;
+                    const auto& tag = obj->GetTag();
+                    if (tag == "Debug" || tag == "Room" || tag == "Lane") return;  // decorative scenery
+                    drawNode(obj);
+                };
+                for (auto* obj : scene->GetGameObjects())        drawTop(obj);
+                for (auto* obj : scene->GetForwardGameObjects()) drawTop(obj);
+            }
+            ImGui::TreePop();
+        }
+
+        if (onOutlinerExtras)
+            onOutlinerExtras();
+
+        if (ImGui::TreeNodeEx("Lights", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (scene)
+            {
+                const auto& spots = scene->GetSpotLights();
+                for (int i = 0; i < (int)spots.size(); ++i)
+                {
+                    std::string label = "SpotLight " + std::to_string(i);
+                    bool isSelected = (selection.type == SelectionType::SpotLight && selection.ptr == spots[i]);
+                    if (ImGui::Selectable(label.c_str(), isSelected))
+                    {
+                        selection.type = SelectionType::SpotLight;
+                        selection.ptr  = spots[i];
                     }
                 }
-                else
+                const auto& points = scene->GetPointLights();
+                for (int i = 0; i < (int)points.size(); ++i)
                 {
-                    if (ImGui::Selectable(obj->GetName().c_str(), isSelected))
-                        selectObj(obj);
+                    std::string label = "PointLight " + std::to_string(i);
+                    bool isSelected = (selection.type == SelectionType::PointLight && selection.ptr == points[i]);
+                    if (ImGui::Selectable(label.c_str(), isSelected))
+                    {
+                        selection.type = SelectionType::PointLight;
+                        selection.ptr  = points[i];
+                    }
                 }
-                ImGui::PopID();
-            };
-
-            // Enter only from root-level nodes; children are reached via recursion, so nothing
-            // is listed twice even though child parts also live in the flat render lists.
-            // Legacy hide of flat "Room" parts stays at the TOP level only — un-converted scenes
-            // (e.g. CCTVScene, which groups Room via its own Outliner extra) keep their behavior,
-            // while a converted model root is untagged and shows its parts under the tree.
-            auto drawTop = [&](ZNGameObject* obj) {
-                if (!obj->IsRootLevel()) return;
-                const auto& tag = obj->GetTag();
-                if (tag == "Debug" || tag == "Room" || tag == "Lane") return;  // decorative scenery
-                drawNode(obj);
-            };
-            for (auto* obj : scene->GetGameObjects())        drawTop(obj);
-            for (auto* obj : scene->GetForwardGameObjects()) drawTop(obj);
+                ZNDirectionalLight* dl = scene->GetDirectionalLight();
+                if (dl)
+                {
+                    bool isSelected = (selection.type == SelectionType::DirectionalLight && selection.ptr == dl);
+                    if (ImGui::Selectable("DirectionalLight", isSelected))
+                    {
+                        selection.type = SelectionType::DirectionalLight;
+                        selection.ptr  = dl;
+                    }
+                }
+            }
+            ImGui::TreePop();
         }
-        ImGui::TreePop();
     }
-
-    if (onOutlinerExtras)
-        onOutlinerExtras();
-
-    if (ImGui::TreeNodeEx("Lights", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        if (scene)
-        {
-            const auto& spots = scene->GetSpotLights();
-            for (int i = 0; i < (int)spots.size(); ++i)
-            {
-                std::string label = "SpotLight " + std::to_string(i);
-                bool isSelected = (selection.type == SelectionType::SpotLight && selection.ptr == spots[i]);
-                if (ImGui::Selectable(label.c_str(), isSelected))
-                {
-                    selection.type = SelectionType::SpotLight;
-                    selection.ptr  = spots[i];
-                }
-            }
-            const auto& points = scene->GetPointLights();
-            for (int i = 0; i < (int)points.size(); ++i)
-            {
-                std::string label = "PointLight " + std::to_string(i);
-                bool isSelected = (selection.type == SelectionType::PointLight && selection.ptr == points[i]);
-                if (ImGui::Selectable(label.c_str(), isSelected))
-                {
-                    selection.type = SelectionType::PointLight;
-                    selection.ptr  = points[i];
-                }
-            }
-            ZNDirectionalLight* dl = scene->GetDirectionalLight();
-            if (dl)
-            {
-                bool isSelected = (selection.type == SelectionType::DirectionalLight && selection.ptr == dl);
-                if (ImGui::Selectable("DirectionalLight", isSelected))
-                {
-                    selection.type = SelectionType::DirectionalLight;
-                    selection.ptr  = dl;
-                }
-            }
-        }
-        ImGui::TreePop();
-    }
-
-    ImGui::EndChild(); // end the Hierarchy scroll region
-
-    // Inspector section — details of the current Outliner selection, in the same panel.
-    ImGui::Separator();
-    ImGui::TextDisabled("INSPECTOR");
+    ImGui::EndChild();
     ImGui::Separator();
 
     switch (selection.type)
@@ -610,42 +680,44 @@ void SceneDebugUI::Render(ZNScene* scene)
     case SelectionType::GameObject:
     {
         ZNGameObject* obj = static_cast<ZNGameObject*>(selection.ptr);
-        ImGui::Text("GameObject: %s", obj->GetName().c_str());
-        ImGui::Separator();
-        ImGui::Text("Transform");
+        ImGui::TextUnformatted(obj->GetName().c_str());
         Transform& t = obj->GetTransform();
         float pos[3] = { t.position.x, t.position.y, t.position.z };
-        if (ImGui::DragFloat3("Position", pos, 0.01f))
+        UILayout::Label("Position");
+        if (ImGui::DragFloat3("##Position", pos, 0.01f, 0.0f, 0.0f, "%.2f"))
             t.position = ZNVector3(pos[0], pos[1], pos[2]);
         float rot[3] = { t.rotation.x, t.rotation.y, t.rotation.z };
-        if (ImGui::DragFloat3("Rotation", rot, 0.5f))
+        UILayout::Label("Rotation");
+        if (ImGui::DragFloat3("##Rotation", rot, 0.5f, 0.0f, 0.0f, "%.2f"))
             t.rotation = ZNVector3(rot[0], rot[1], rot[2]);
         float sc[3] = { t.scale.x, t.scale.y, t.scale.z };
-        if (ImGui::DragFloat3("Scale", sc, 0.001f, 0.001f, 100.f))
+        UILayout::Label("Scale");
+        if (ImGui::DragFloat3("##Scale", sc, 0.001f, 0.001f, 100.f))
             t.scale = ZNVector3(sc[0], sc[1], sc[2]);
         ZNMaterial* mat = obj->GetMaterial();
         if (mat)
         {
-            ImGui::Separator();
-            ImGui::Text("Material");
+            UILayout::Section("Material");
             MaterialParams p = mat->GetParams();
             bool changed = false;
             float col[4] = { p.albedoColor.x, p.albedoColor.y, p.albedoColor.z, p.albedoColor.w };
-            if (ImGui::ColorEdit4("Albedo", col))
+            UILayout::Label("Albedo");
+            if (ImGui::ColorEdit4("##Albedo", col, ImGuiColorEditFlags_NoInputs))
             {
                 p.albedoColor = ZNVector4(col[0], col[1], col[2], col[3]);
                 changed = true;
             }
             // Base values — ignored on any material that has an ARM texture (see gbuffer.hlsli).
-            if (ImGui::SliderFloat("Metallic",  &p.metallic,  0.f, 1.f)) changed = true;
-            if (ImGui::SliderFloat("Roughness", &p.roughness, 0.f, 1.f)) changed = true;
+            if (UILayout::Slider("Metallic", &p.metallic, 0.f, 1.f)) changed = true;
+            if (UILayout::Slider("Roughness", &p.roughness, 0.f, 1.f)) changed = true;
             // Multipliers on the final value — the working controls on a textured model.
             // Short labels to fit the uniform panel width.
-            if (ImGui::SliderFloat("Rough x", &p.roughnessScale, 0.f, 4.f)) changed = true;
-            if (ImGui::SliderFloat("Metal x", &p.metallicScale,  0.f, 2.f)) changed = true;
+            if (UILayout::Slider("Rough x", &p.roughnessScale, 0.f, 4.f)) changed = true;
+            if (UILayout::Slider("Metal x", &p.metallicScale, 0.f, 2.f)) changed = true;
             // glTF emissiveFactor — multiplies the emissive map, so only materials with one respond.
             float emi[3] = { p.emissiveColor.x, p.emissiveColor.y, p.emissiveColor.z };
-            if (ImGui::ColorEdit3("Emissive", emi))
+            UILayout::Label("Emissive");
+            if (ImGui::ColorEdit3("##Emissive", emi, ImGuiColorEditFlags_NoInputs))
             {
                 p.emissiveColor = ZNVector4(emi[0], emi[1], emi[2], 1.f);
                 changed = true;
@@ -657,22 +729,24 @@ void SceneDebugUI::Render(ZNScene* scene)
     case SelectionType::SpotLight:
     {
         ZNSpotLight* light = static_cast<ZNSpotLight*>(selection.ptr);
-        ImGui::Text("SpotLight");
-        ImGui::Separator();
+        ImGui::TextUnformatted("SpotLight");
         ZNVector3 col = light->GetColor();
         float color[3] = { col.x, col.y, col.z };
-        if (ImGui::ColorEdit3("Color", color))
+        UILayout::Label("Color");
+        if (ImGui::ColorEdit3("##Color", color, ImGuiColorEditFlags_NoInputs))
             light->SetColor(ZNVector3(color[0], color[1], color[2]));
         float intensity = light->GetIntensity();
-        if (ImGui::SliderFloat("Intensity", &intensity, 0.f, 10.f))
+        if (UILayout::Slider("Intensity", &intensity, 0.f, 10.f))
             light->SetIntensity(intensity);
         ZNVector3 pos = light->GetPosition();
         float posArr[3] = { pos.x, pos.y, pos.z };
-        if (ImGui::DragFloat3("Position", posArr, 0.05f))
+        UILayout::Label("Position");
+        if (ImGui::DragFloat3("##Position", posArr, 0.05f, 0.0f, 0.0f, "%.2f"))
             light->SetPosition(ZNVector3(posArr[0], posArr[1], posArr[2]));
         ZNVector3 dir = light->GetDirection();
         float dirArr[3] = { dir.x, dir.y, dir.z };
-        if (ImGui::DragFloat3("Direction", dirArr, 0.01f, -1.f, 1.f))
+        UILayout::Label("Direction");
+        if (ImGui::DragFloat3("##Direction", dirArr, 0.01f, -1.f, 1.f))
         {
             ZNVector3 newDir(dirArr[0], dirArr[1], dirArr[2]);
             newDir.Normalize();
@@ -681,47 +755,49 @@ void SceneDebugUI::Render(ZNScene* scene)
         float innerAngle = light->GetInnerCutoffAngle();
         float outerAngle = light->GetOuterCutoffAngle();
         bool cutoffChanged = false;
-        if (ImGui::SliderFloat("Inner Angle", &innerAngle, 0.f, 89.f)) cutoffChanged = true;
-        if (ImGui::SliderFloat("Outer Angle", &outerAngle, 0.f, 89.f)) cutoffChanged = true;
+        if (UILayout::Slider("Inner Angle", &innerAngle, 0.f, 89.f)) cutoffChanged = true;
+        if (UILayout::Slider("Outer Angle", &outerAngle, 0.f, 89.f)) cutoffChanged = true;
         if (cutoffChanged) light->SetCutoffAngle(innerAngle, outerAngle);
         break;
     }
     case SelectionType::PointLight:
     {
         ZNPointLight* light = static_cast<ZNPointLight*>(selection.ptr);
-        ImGui::Text("PointLight");
-        ImGui::Separator();
+        ImGui::TextUnformatted("PointLight");
         ZNVector3 col = light->GetColor();
         float color[3] = { col.x, col.y, col.z };
-        if (ImGui::ColorEdit3("Color", color))
+        UILayout::Label("Color");
+        if (ImGui::ColorEdit3("##Color", color, ImGuiColorEditFlags_NoInputs))
             light->SetColor(ZNVector3(color[0], color[1], color[2]));
         float intensity = light->GetIntensity();
-        if (ImGui::SliderFloat("Intensity", &intensity, 0.f, 30.f))
+        if (UILayout::Slider("Intensity", &intensity, 0.f, 30.f))
             light->SetIntensity(intensity);
         ZNVector3 pos = light->GetPosition();
         float posArr[3] = { pos.x, pos.y, pos.z };
-        if (ImGui::DragFloat3("Position", posArr, 0.05f))
+        UILayout::Label("Position");
+        if (ImGui::DragFloat3("##Position", posArr, 0.05f, 0.0f, 0.0f, "%.2f"))
             light->SetPosition(ZNVector3(posArr[0], posArr[1], posArr[2]));
         float radius = light->GetRadius();
-        if (ImGui::SliderFloat("Radius", &radius, 0.1f, 30.f))
+        if (UILayout::Slider("Radius", &radius, 0.1f, 30.f))
             light->SetRadius(radius);
         break;
     }
     case SelectionType::DirectionalLight:
     {
         ZNDirectionalLight* dl = static_cast<ZNDirectionalLight*>(selection.ptr);
-        ImGui::Text("DirectionalLight");
-        ImGui::Separator();
+        ImGui::TextUnformatted("DirectionalLight");
         ZNVector3 col = dl->GetColor();
         float color[3] = { col.x, col.y, col.z };
-        if (ImGui::ColorEdit3("Color", color))
+        UILayout::Label("Color");
+        if (ImGui::ColorEdit3("##Color", color, ImGuiColorEditFlags_NoInputs))
             dl->SetColor(ZNVector3(color[0], color[1], color[2]));
         float intensity = dl->GetIntensity();
-        if (ImGui::SliderFloat("Intensity", &intensity, 0.f, 20.f))
+        if (UILayout::Slider("Intensity", &intensity, 0.f, 20.f))
             dl->SetIntensity(intensity);
         ZNVector3 ddir = dl->GetDirection();
         float dirArr[3] = { ddir.x, ddir.y, ddir.z };
-        if (ImGui::SliderFloat3("Direction", dirArr, -1.f, 1.f))
+        UILayout::Label("Direction");
+        if (ImGui::SliderFloat3("##Direction", dirArr, -1.f, 1.f))
             dl->SetDirection(ZNVector3(dirArr[0], dirArr[1], dirArr[2]).Normalize());
         break;
     }
@@ -734,59 +810,24 @@ void SceneDebugUI::Render(ZNScene* scene)
         break;
     }
 
-    ImGui::End();
-
-    // --- Scenes (top bar) ---
-    ImGui::SetNextWindowPos(ImVec2(UILayout::ScenesX, UILayout::ScenesY), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(UILayout::PanelWidth, 0.f), ImGuiCond_Always);   // always fits every button
-    ImGui::Begin("Scenes");
-    const auto& entries = SceneManager::Get().GetEntries();
-    int current = SceneManager::Get().GetCurrentIndex();
-    for (int i = 0; i < (int)entries.size(); i++)
-    {
-        bool isActive = (i == current);
-        if (isActive)
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.55f, 0.15f, 1.f));
-        if (ImGui::Button(entries[i].name.c_str(), ImVec2(-1, 0)))
-            SceneManager::Get().SwitchTo(i);
-        if (isActive)
-            ImGui::PopStyleColor();
-    }
-    ImGui::End();
-
-    // --- Debug (common + scene-specific) ---
-    RenderDebugPanel(scene);
-
-    // --- Log console (ZNLog) ---
-    // RenderLogPanel();
+    UILayout::EndTool();
 }
 
 void SceneDebugUI::RenderToggle()
 {
     if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
         visible = !visible;
+    if (visible)
+        return;   // the bar has a button for it
 
-    auto& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 58.f, 10.f), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(48.f, 30.f), ImGuiCond_Always);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.f, 4.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.f, 0.f));
-    ImGui::Begin("##ui_toggle", nullptr,
-        ImGuiWindowFlags_NoTitleBar      | ImGuiWindowFlags_NoResize    |
-        ImGuiWindowFlags_NoScrollbar     | ImGuiWindowFlags_NoMove      |
-        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-    ImVec4 btnColor = visible
-        ? ImVec4(0.15f, 0.50f, 0.15f, 1.f)
-        : ImVec4(0.45f, 0.15f, 0.15f, 1.f);
-    ImVec4 hoverColor(btnColor.x + 0.1f, btnColor.y + 0.1f, btnColor.z + 0.1f, 1.f);
-    ImGui::PushStyleColor(ImGuiCol_Button,        btnColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoverColor);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  hoverColor);
-    if (ImGui::Button(visible ? " UI " : " -- ", ImVec2(40.f, 22.f)))
-        visible = !visible;
-    ImGui::PopStyleColor(3);
-
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x - UILayout::Margin, viewport->Pos.y + UILayout::Margin), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::Begin("##ui_toggle", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    if (ImGui::Button("Show UI"))
+        visible = true;
+    ImGui::SetItemTooltip("F2");
     ImGui::End();
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar();
 }

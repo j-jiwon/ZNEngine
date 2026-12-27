@@ -239,11 +239,3 @@ void MirrorBallScene::Render()
 
     ZNScene::Render();
 }
-
-void MirrorBallScene::RenderForward()
-{
-    ZNScene::RenderForward();
-
-    // No scene-specific debug extras — spotlight indicators handled by SceneDebugUI
-    SceneDebugUI::Get().onDebugExtras = nullptr;
-}

@@ -69,7 +69,12 @@ private:
     // single shared mesh gets a different colour.
     void ApplyEgoPaint();
     void UpdateLaneDashes(float scrollDelta);
-    void RenderDataSourcePanel(); // mockup: bottom DataSource bar + tracked/latency stats
+    void RenderPlayback();   // in the bar
+    void RenderPanel();
+    void RenderCameras();
+    void RenderData();
+    void RenderTraffic();
+    int  tab = 0;
     void UseSource(Vehicle::IDataSource* src); // swap active source + re-init the interpolator
 
     // Live recording: capture the synthetic sensor stream to JSON, starting now (stage 5).

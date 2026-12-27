@@ -407,7 +407,7 @@ namespace
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look", "group", "kick", "oneWay", "portal", "solid" });
+			"density", "bounce", "friction", "look", "group", "room", "kick", "oneWay", "portal", "solid" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -421,6 +421,7 @@ namespace
 			Fail(where + ": a mesh cannot move");
 		d.look  = j.value("look", std::string());
 		d.group = j.value("group", std::string());
+		d.room  = j.value("room", std::string());
 		if (j.contains("drive"))
 		{
 			if (d.moves)
