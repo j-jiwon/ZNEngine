@@ -1,11 +1,38 @@
 #pragma once
+#include "ZNFramework/Math/ZNMatrix4.h"
+#include "ZNFramework/Math/ZNVector3.h"
 
 namespace ZNFramework
 {
-	// Forward declarations
-	class ZNVector3;
-	class ZNMatrix4;
-	struct LightData;
+	// Light data for shader (cbLight : register(b2))
+	struct LightData
+	{
+		// Primary light (can be any type)
+		ZNVector3 position = ZNVector3(0.0f, 0.0f, 0.0f); // Light position (for point/spot)
+		int lightType = 0; // 0=Directional, 1=Point, 2=Spot
+
+		ZNVector3 direction = ZNVector3(0.0f, -1.0f, 0.0f); // Light direction (world space)
+		float intensity = 1.0f;
+
+		ZNVector3 color = ZNVector3(1.0f, 1.0f, 1.0f); // Light color
+		float ambientIntensity = 0.2f; // Ambient light intensity
+
+		ZNVector3 cameraPos = ZNVector3(0.0f, 0.0f, 0.0f); // Camera position for specular
+		float cutoffAngle = 0.0f; // Spot light inner cutoff angle (cosine)
+
+		// Attenuation for point/spot lights
+		float constant = 1.0f;
+		float linear = 0.09f;
+		float quadratic = 0.032f;
+		float outerCutoffAngle = 0.0f; // Spot light outer cutoff angle (cosine)
+
+		// Secondary directional light (always active)
+		ZNVector3 dirLightDirection = ZNVector3(0.0f, -1.0f, 0.0f); // Directional light direction
+		float dirLightIntensity = 0.0f; // 0 = disabled
+
+		ZNVector3 dirLightColor = ZNVector3(1.0f, 1.0f, 1.0f); // Directional light color
+		float dirLightPadding = 0.0f; // Padding for 16-byte alignment
+	};
 
 	enum class LightType
 	{

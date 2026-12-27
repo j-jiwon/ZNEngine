@@ -1,4 +1,5 @@
 #include "Mesh.h"
+#include "ZNFramework.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
 #include "ConstantBuffer.h"
@@ -8,7 +9,7 @@
 #include "Shader.h"
 #include "ShadowMap.h"
 #include "IBLBaker.h"
-#include "Graphics/ZNLight.h"
+#include "ZNFramework/Graphics/ZNLight.h"
 
 using namespace ZNFramework;
 

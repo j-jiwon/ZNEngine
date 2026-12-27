@@ -1,5 +1,5 @@
 #pragma once
-#include "../RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
 #include <d3d12.h>
 #include <functional>
 

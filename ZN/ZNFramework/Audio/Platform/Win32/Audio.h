@@ -1,5 +1,5 @@
 #pragma once
-#include "../../ZNAudio.h"
+#include "ZNFramework/Audio/ZNAudio.h"
 #include <array>
 #include <memory>
 #include <wrl/client.h>

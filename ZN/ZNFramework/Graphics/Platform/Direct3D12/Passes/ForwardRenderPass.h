@@ -1,7 +1,7 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../DepthStencilBuffer.h"
-#include "../RenderTexture.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/DepthStencilBuffer.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
 #include <d3d12.h>
 #include <functional>
 

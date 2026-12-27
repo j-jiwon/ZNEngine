@@ -1,6 +1,6 @@
 #pragma once
 #include "D3D12Utils.h"
-#include "ZNFramework.h"
+#include "ZNFramework/Graphics/ZNConstantBuffer.h"
 
 namespace ZNFramework
 {

@@ -1,6 +1,6 @@
 #pragma once
-#include "../ZNApplicationContext.h"
-#include "Win32/ApplicationContext.h"
+#include "ZNFramework/Application/ZNApplicationContext.h"
+#include "ZNFramework/Application/Platform/Win32/ApplicationContext.h"
 
 using namespace ZNFramework;
 

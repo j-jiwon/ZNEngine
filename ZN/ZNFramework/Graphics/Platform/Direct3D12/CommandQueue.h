@@ -1,5 +1,5 @@
 #pragma once
-#include "Graphics/ZNCommandQueue.h"
+#include "ZNFramework/Graphics/ZNCommandQueue.h"
 #include "D3D12Utils.h"
 #include "RenderCommands.h"
 #include "RenderGraph.h"

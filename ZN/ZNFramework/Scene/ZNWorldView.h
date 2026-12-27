@@ -1,6 +1,6 @@
 #pragma once
 #include "ZNObjectHandle.h"
-#include "ZNSim/World.h"
+#include "ZNFramework/Simulation/World.h"
 #include <deque>
 #include <functional>
 #include <map>

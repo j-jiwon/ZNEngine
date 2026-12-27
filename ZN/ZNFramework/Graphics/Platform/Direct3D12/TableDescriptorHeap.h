@@ -1,6 +1,6 @@
 #pragma once
 #include "D3D12Utils.h"
-#include "Graphics/ZNTableDescriptorHeap.h"
+#include "ZNFramework/Graphics/ZNTableDescriptorHeap.h"
 
 namespace ZNFramework
 {

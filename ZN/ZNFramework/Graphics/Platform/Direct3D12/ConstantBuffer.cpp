@@ -1,7 +1,8 @@
 #include "ConstantBuffer.h"
+#include "ZNFramework.h"
 #include "CommandQueue.h"
 #include "GraphicsDevice.h"
-#include "ZNLog.h"
+#include "ZNFramework/Core/ZNLog.h"
 #include <iostream>
 
 using namespace ZNFramework;

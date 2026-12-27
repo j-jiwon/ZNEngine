@@ -1,6 +1,8 @@
 #pragma once
 #include <vector>
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
+#include "ZNFramework/Math/ZNMatrix4.h"
+#include "Vertex.h"
 
 namespace ZNFramework
 {

@@ -1,182 +1,630 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
-    <ClCompile Include="ZNFramework\ZNCamera.cpp" />
-    <ClCompile Include="ZNFramework\ZNColor.cpp" />
-    <ClCompile Include="ZNFramework\ZNTimer.cpp" />
-    <ClCompile Include="ZNFramework\Application\ZNApplication.cpp" />
-    <ClCompile Include="ZNFramework\Application\Platform\Win32\ApplicationContext.cpp" />
-    <ClCompile Include="ZNFramework\Window\Platform\Win32\Window.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DDSTextureLoader12.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Lights\DirectionalLight.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Lights\SpotLight.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\AssimpLoader.cpp" />
-    <ClCompile Include="ZNFramework\Scene\ZNScene.cpp" />
-    <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Effects\ZNAntialias.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Effects\ZNOcclusion.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
-    <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_win32.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_tables.cpp" />
-    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_widgets.cpp" />
-    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp" />
-    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Lights\PointLight.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp" />
-    <ClCompile Include="ZNFramework\ZNLog.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\EffectPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\IBLBakePass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\SkyboxPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Lights\PointLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\CubeCapturePass.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNMaterialParams.h" />
-    <ClInclude Include="ZNFramework\Graphics\ViewMode.h" />
-    <ClInclude Include="ZNFramework\ZNLog.h" />
-    <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h" />
-    <ClInclude Include="ZNFramework\Application\Platform\ApplicationPlatform.h" />
-    <ClInclude Include="ZNFramework\Application\Platform\Win32\ApplicationContext.h" />
-    <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="ZNFramework\UI\ZNImGuiLayer.h" />
-    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.h" />
-    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\d3dx12.h" />
-    <ClInclude Include="ZN.h" />
-    <ClInclude Include="ZNFramework.h" />
-    <ClInclude Include="ZNFramework\ZNCamera.h" />
-    <ClInclude Include="ZNFramework\ZNColor.h" />
-    <ClInclude Include="ZNFramework\ZNTimer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.h" />
-    <ClInclude Include="ZNInclude.h" />
-    <ClInclude Include="ZNFramework\Math\ZNAffineTransform2.h" />
-    <ClInclude Include="ZNFramework\Math\ZNAffineTransform3.h" />
-    <ClInclude Include="ZNFramework\Math\ZNLinearTransform2.h" />
-    <ClInclude Include="ZNFramework\Math\ZNLinearTransform3.h" />
-    <ClInclude Include="ZNFramework\Math\ZNMatrix2.h" />
-    <ClInclude Include="ZNFramework\Math\ZNMatrix3.h" />
-    <ClInclude Include="ZNFramework\Math\ZNMatrix4.h" />
-    <ClInclude Include="ZNFramework\Math\ZNVector2.h" />
-    <ClInclude Include="ZNFramework\Math\ZNVector3.h" />
-    <ClInclude Include="ZNFramework\Math\ZNVector4.h" />
-    <ClInclude Include="ZNFramework\Math\ZNPoint.h" />
-    <ClInclude Include="ZNFramework\Window\ZNWindow.h" />
-    <ClInclude Include="ZNFramework\Application\ZNApplicationContext.h" />
-    <ClInclude Include="ZNFramework\Application\ZNApplication.h" />
-    <ClInclude Include="ZNFramework\Window\Platform\Win32\Window.h" />
-    <ClInclude Include="ZNFramework\Window\Platform\WindowPlatform.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\GraphicsAPI.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNGraphicsDevice.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNSwapChain.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNGraphicsContext.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNRootSignature.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNShader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNMesh.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNConstantBuffer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNTableDescriptorHeap.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNRenderTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNPipeline.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNRenderCommands.h" />
-    <ClInclude Include="ZNFramework\Graphics\TextureFormat.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNCubeTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DDSTextureLoader12.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNDepthStencilBuffer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h" />
-    <ClInclude Include="ZNFramework\ZNInputDef.h" />
-    <ClInclude Include="ZNFramework\Math\ZNMath.h" />
-    <ClInclude Include="ZNFramework\Graphics\Lights\DirectionalLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\Lights\SpotLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Material.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\AssimpLoader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNMaterial.h" />
-    <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNModelLoader.h" />
-    <ClInclude Include="ZNFramework\Scene\ZNGameObject.h" />
-    <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
-    <ClInclude Include="ZNFramework\ZNTransform.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNMeshFactory.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNMaterialFactory.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_win32.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_internal.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_rectpack.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_textedit.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_truetype.h" />
-    <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ShadowPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\DeferredLightingRenderPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\PostProcessPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h" />
-    <ClInclude Include="ZNFramework\Graphics\Effects\ZNAntialias.h" />
-    <ClInclude Include="ZNFramework\Graphics\Effects\ZNOcclusion.h" />
-    <ClInclude Include="ZNFramework\Graphics\Effects\ZNToneMapping.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ImGuiRenderPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h" />
+    <Filter Include="Application">
+      <UniqueIdentifier>{58da6ec4-88d5-5f9f-9f95-cd373ad06955}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Application\Platform">
+      <UniqueIdentifier>{4cb9dc6c-0272-5707-b76e-8214a3f2f89e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Application\Platform\Win32">
+      <UniqueIdentifier>{08e65a76-3212-5574-8f88-6cf123ec24be}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Audio">
+      <UniqueIdentifier>{3e73f73f-516f-53a1-986a-4b8161b22fac}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Audio\Platform">
+      <UniqueIdentifier>{3f5179b9-dcc9-51a5-a776-4b3d2ddb8473}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Audio\Platform\Win32">
+      <UniqueIdentifier>{4fc89ff9-f3dc-5dfe-8937-caf7ccbe0ce0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core">
+      <UniqueIdentifier>{04632452-5d50-5140-93df-767421b74f26}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics">
+      <UniqueIdentifier>{909f11a3-3f14-5a96-b0ec-75c049b0c33f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Effects">
+      <UniqueIdentifier>{e8d66b04-f7a6-577b-a407-3bd4275f2b10}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Lights">
+      <UniqueIdentifier>{aa20ae6f-6b30-53ec-807b-bf4bede0dbf3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Platform">
+      <UniqueIdentifier>{921b5f0b-1092-57cd-a305-c6fccb66c5b3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Platform\Direct3D12">
+      <UniqueIdentifier>{e393a1d7-0d36-5ccd-9e72-55db86754f7e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Platform\Direct3D12\Passes">
+      <UniqueIdentifier>{c519f744-e83c-51f8-bfb3-d456d4192b4b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Math">
+      <UniqueIdentifier>{abe875dc-4448-576c-846f-49def2fe68b2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Scene">
+      <UniqueIdentifier>{10766426-7a68-5f68-856d-316938ed8a10}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty">
+      <UniqueIdentifier>{7377b5a6-f0ce-5775-a824-584faa105bea}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\DirectX">
+      <UniqueIdentifier>{9479d9b4-983e-5f16-ab39-65a105bb6c39}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty\imgui">
+      <UniqueIdentifier>{9e9aa673-c612-52c0-85d5-e22581e2f6d6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI">
+      <UniqueIdentifier>{d988d2f0-97b8-5614-b412-4e4168499992}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Platform">
+      <UniqueIdentifier>{1e695bd4-03e3-5a7d-bdd7-b5afbb61d36c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI\Platform\Win32_DX12">
+      <UniqueIdentifier>{5390887c-d94e-5660-8ca9-cd43a39e3671}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Window">
+      <UniqueIdentifier>{edf77da0-3715-51f9-87d5-a8e235c9e0db}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Window\Platform">
+      <UniqueIdentifier>{2e903eaa-c0ee-567b-8f6a-a736c817c6a2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Window\Platform\Win32">
+      <UniqueIdentifier>{ef7fa58e-8e2e-5744-829f-c8e8cb9662a8}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <None Include="claude.md" />
-    <None Include="ZNFramework\Scene\ZNGameObject.h.bak" />
+    <ClInclude Include="ZNFramework.h" />
+    <ClInclude Include="ZNFramework\Application\Platform\ApplicationPlatform.h">
+      <Filter>Application\Platform</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Application\Platform\Win32\ApplicationContext.cpp">
+      <Filter>Application\Platform\Win32</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Application\Platform\Win32\ApplicationContext.h">
+      <Filter>Application\Platform\Win32</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Application\ZNApplication.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Application\ZNApplication.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Application\ZNApplicationContext.h">
+      <Filter>Application</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Audio\Platform\Win32\Audio.cpp">
+      <Filter>Audio\Platform\Win32</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h">
+      <Filter>Audio\Platform\Win32</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Audio\ZNAudio.h">
+      <Filter>Audio</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Core\ZNLog.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Core\ZNLog.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Core\ZNPaths.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Core\ZNPaths.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Core\ZNTimer.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Core\ZNTimer.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Core\ZNTypes.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\AssimpLoader.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\AssimpLoader.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNAntialias.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNAntialias.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNOcclusion.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNOcclusion.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNToneMapping.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Lights\DirectionalLight.cpp">
+      <Filter>Graphics\Lights</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Lights\DirectionalLight.h">
+      <Filter>Graphics\Lights</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Lights\PointLight.cpp">
+      <Filter>Graphics\Lights</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Lights\PointLight.h">
+      <Filter>Graphics\Lights</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Lights\SpotLight.cpp">
+      <Filter>Graphics\Lights</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Lights\SpotLight.h">
+      <Filter>Graphics\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ModelData.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeTexture.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Material.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\CubeCapturePass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\DeferredLightingRenderPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\EffectPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\IBLBakePass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ImGuiRenderPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\LampShadowPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\PostProcessPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ShadowPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\SkyboxPass.h">
+      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\GraphicsAPI.h">
+      <Filter>Graphics\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\TextureFormat.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\TextureType.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Vertex.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ViewMode.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNConstantBuffer.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNCubeTexture.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNDepthStencilBuffer.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNGraphicsContext.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\ZNGraphicsDevice.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNLight.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\ZNMaterial.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\ZNMaterialFactory.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNMaterialParams.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNMesh.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\ZNMeshFactory.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNModelLoader.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNPipeline.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNRenderCommands.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNRenderTexture.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNRootSignature.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNShader.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNSwapChain.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNTableDescriptorHeap.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNTexture.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNAffineTransform2.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNAffineTransform3.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNLinearTransform2.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNLinearTransform3.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNMath.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNMatrix2.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNMatrix3.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNMatrix4.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNPoint.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNQuaternion.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNTransform.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNVector2.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNVector3.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Math\ZNVector4.h">
+      <Filter>Math</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\BasinMesh.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\BasinMesh.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\WaterMesh.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\WaterMesh.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNCamera.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNCamera.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNGameObject.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNScene.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNScene.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNWorldView.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\ThirdParty\DirectX\d3dx12.h">
+      <Filter>ThirdParty\DirectX</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.cpp">
+      <Filter>ThirdParty\DirectX</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.h">
+      <Filter>ThirdParty\DirectX</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_win32.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_win32.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_internal.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_tables.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_widgets.cpp">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_rectpack.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_textedit.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_truetype.h">
+      <Filter>ThirdParty\imgui</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp">
+      <Filter>UI\Platform\Win32_DX12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h">
+      <Filter>UI\Platform\Win32_DX12</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp">
+      <Filter>UI\Platform\Win32_DX12</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.h">
+      <Filter>UI\Platform\Win32_DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\UI\ZNImGuiLayer.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Window\Platform\Win32\Window.cpp">
+      <Filter>Window\Platform\Win32</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Window\Platform\Win32\Window.h">
+      <Filter>Window\Platform\Win32</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Window\Platform\WindowPlatform.h">
+      <Filter>Window\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Window\ZNInputDef.h">
+      <Filter>Window</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Window\ZNWindow.h">
+      <Filter>Window</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

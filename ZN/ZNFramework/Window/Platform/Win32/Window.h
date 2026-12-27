@@ -1,6 +1,7 @@
 #pragma once
-#include "ZN.h"
-#include "ZNFramework.h"
+#include "ZNFramework/Math/ZNVector2.h"
+#include "ZNFramework/Window/ZNInputDef.h"
+#include "ZNFramework/Window/ZNWindow.h"
 #include <Windows.h>
 #include <functional>
 #include <map>

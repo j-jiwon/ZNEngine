@@ -1,6 +1,6 @@
 #pragma once
 #include "ZNApplication.h"
-#include "Platform/ApplicationPlatform.h"
+#include "ZNFramework/Application/Platform/ApplicationPlatform.h"
 #include <cstdlib>
 #include <exception>
 #include <iostream>

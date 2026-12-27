@@ -1,14 +1,16 @@
 #pragma once
 #include "Window.h"
-#include "Math/ZNMath.h"
-#include "ZNInputDef.h"
-#include "ZNLog.h"
+#include "ZNFramework/Math/ZNMath.h"
+#include "ZNFramework/Window/ZNInputDef.h"
+#include "ZNFramework/Core/ZNLog.h"
 #include <iostream>
 #include <windowsx.h>
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi.lib")
 #include "imgui_impl_win32.h"
 using namespace ZNFramework;
+
+namespace { constexpr wchar_t CLASS_NAME[] = L"ZNWindow Class"; }
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 

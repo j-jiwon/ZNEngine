@@ -1,7 +1,7 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../IBLBaker.h"
-#include "../CommandQueue.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/IBLBaker.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 
 namespace ZNFramework {
 

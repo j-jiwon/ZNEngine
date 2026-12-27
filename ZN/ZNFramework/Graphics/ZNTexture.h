@@ -1,5 +1,6 @@
 #pragma once
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
+#include <string>
 
 namespace ZNFramework
 {

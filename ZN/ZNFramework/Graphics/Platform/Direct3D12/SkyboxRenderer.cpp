@@ -4,10 +4,10 @@
 #include "CommandQueue.h"
 #include "RootSignature.h"
 #include "TableDescriptorHeap.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include "ZNFramework.h"
-#include "../../../Math/ZNVector3.h"
-#include "../../../ZNCamera.h"
+#include "ZNFramework/Math/ZNVector3.h"
+#include "ZNFramework/Scene/ZNCamera.h"
 
 using namespace ZNFramework;
 

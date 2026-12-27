@@ -1,10 +1,10 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../DeferredLightingPass.h"
-#include "../GBufferManager.h"
-#include "../ShadowMap.h"
-#include "../SwapChain.h"
-#include "../RenderTexture.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/DeferredLightingPass.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/GBufferManager.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/ShadowMap.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/SwapChain.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
 
 namespace ZNFramework {
 

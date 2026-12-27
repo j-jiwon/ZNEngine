@@ -1,10 +1,10 @@
 #pragma once
 #include "PostProcessPass.h"
-#include "../SkyboxRenderer.h"
-#include "../GBufferManager.h"
-#include "../RenderTexture.h"
-#include "../CommandQueue.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/SkyboxRenderer.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/GBufferManager.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
 
 namespace ZNFramework {
 

@@ -1,8 +1,8 @@
 #include "TableDescriptorHeap.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
-#include "ZNLog.h"
+#include "ZNFramework/Core/ZNLog.h"
 #include <iostream>
 
 using namespace ZNFramework;

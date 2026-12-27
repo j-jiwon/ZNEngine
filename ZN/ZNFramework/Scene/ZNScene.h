@@ -1,7 +1,7 @@
 #pragma once
-#include "../ZNTransform.h"
-#include "../ZNInputDef.h"
-#include "../Graphics/ZNGraphicsContext.h" // for DiscoSource
+#include "ZNFramework/Math/ZNTransform.h"
+#include "ZNFramework/Window/ZNInputDef.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h" // for DiscoSource
 #include "ZNObjectHandle.h"
 #include <filesystem>
 #include <vector>

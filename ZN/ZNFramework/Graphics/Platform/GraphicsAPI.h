@@ -1,8 +1,32 @@
 #pragma once
-#include "ZNFramework.h"
+#include "ZNFramework/Core/ZNTypes.h"
+#include "ZNFramework/Graphics/TextureFormat.h"
 #include <filesystem>
 #include <memory>
 #include <string>
+
+namespace ZNFramework
+{
+	class ZNGraphicsDevice;
+	class ZNCommandQueue;
+	class ZNSwapChain;
+	class ZNRootSignature;
+	class ZNShader;
+	class ZNMesh;
+	class ZNTexture;
+	class ZNRenderTexture;
+	class ZNPipeline;
+	class ZNCubeTexture;
+	class ZNConstantBuffer;
+	class ZNTableDescriptorHeap;
+	class ZNDepthStencilBuffer;
+	class ZNMaterial;
+	class ZNModelLoader;
+	class ZNDirectionalLight;
+	class ZNSpotLight;
+	class ZNPointLight;
+	struct PipelineDesc;
+}
 
 namespace ZNFramework::Platform
 {

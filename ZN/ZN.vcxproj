@@ -121,10 +121,9 @@
     <ClInclude Include="ZNFramework\Application\ZNApplicationContext.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\d3dx12.h" />
-    <ClInclude Include="ZN.h" />
+    <ClInclude Include="ZNFramework\ThirdParty\DirectX\d3dx12.h" />
     <ClInclude Include="ZNFramework.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DDSTextureLoader12.h" />
+    <ClInclude Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h" />
@@ -162,7 +161,7 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Material.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\AssimpLoader.h" />
+    <ClInclude Include="ZNFramework\Graphics\AssimpLoader.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.h" />
@@ -212,14 +211,17 @@
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imstb_truetype.h" />
     <ClInclude Include="ZNFramework\Window\Platform\WindowPlatform.h" />
     <ClInclude Include="ZNFramework\Window\Platform\Win32\Window.h" />
-    <ClInclude Include="ZNFramework\ZNInputDef.h" />
-    <ClInclude Include="ZNFramework\ZNCamera.h" />
-    <ClInclude Include="ZNFramework\ZNColor.h" />
-    <ClInclude Include="ZNFramework\ZNTimer.h" />
-    <ClInclude Include="ZNFramework\ZNLog.h" />
+    <ClInclude Include="ZNFramework\Window\ZNInputDef.h" />
+    <ClInclude Include="ZNFramework\Scene\ZNCamera.h" />
+    <ClInclude Include="ZNFramework\Core\ZNTimer.h" />
+    <ClInclude Include="ZNFramework\Core\ZNLog.h" />
+    <ClInclude Include="ZNFramework\Core\ZNPaths.h" />
+    <ClInclude Include="ZNFramework\Core\ZNTypes.h" />
+    <ClInclude Include="ZNFramework\Graphics\ModelData.h" />
+    <ClInclude Include="ZNFramework\Graphics\TextureType.h" />
+    <ClInclude Include="ZNFramework\Graphics\Vertex.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.h" />
-    <ClInclude Include="ZNFramework\ZNTransform.h" />
-    <ClInclude Include="ZNInclude.h" />
+    <ClInclude Include="ZNFramework\Math\ZNTransform.h" />
     <ClInclude Include="ZNFramework\Math\ZNPoint.h" />
     <ClInclude Include="ZNFramework\Math\ZNAffineTransform2.h" />
     <ClInclude Include="ZNFramework\Math\ZNAffineTransform3.h" />
@@ -245,7 +247,7 @@
     <ClCompile Include="ZNFramework\Application\ZNApplication.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DDSTextureLoader12.cpp" />
+    <ClCompile Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp" />
@@ -276,7 +278,7 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShadowMap.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\AssimpLoader.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\AssimpLoader.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp" />
@@ -321,17 +323,16 @@
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp" />
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp" />
     <ClCompile Include="ZNFramework\Window\Platform\Win32\Window.cpp" />
-    <ClCompile Include="ZNFramework\ZNCamera.cpp" />
-    <ClCompile Include="ZNFramework\ZNColor.cpp" />
-    <ClCompile Include="ZNFramework\ZNTimer.cpp" />
-    <ClCompile Include="ZNFramework\ZNLog.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNCamera.cpp" />
+    <ClCompile Include="ZNFramework\Core\ZNTimer.cpp" />
+    <ClCompile Include="ZNFramework\Core\ZNLog.cpp" />
+    <ClCompile Include="ZNFramework\Core\ZNPaths.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="claude.md" />
-    <None Include="ZNFramework\Scene\ZNGameObject.h.bak" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ZNSim\ZNSim.vcxproj">
+    <ProjectReference Include="ZNSim.vcxproj">
       <Project>{3b0c6b0e-6d0b-4e39-9a53-0c5c0b1e7a11}</Project>
     </ProjectReference>
   </ItemGroup>

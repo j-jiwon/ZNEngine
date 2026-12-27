@@ -1,8 +1,9 @@
 #include "ZNBloom.h"
-#include "../ZNPipeline.h"
-#include "../ZNRenderCommands.h"
-#include "../ZNRenderTexture.h"
-#include "../Platform/GraphicsAPI.h"
+#include "ZNFramework.h"
+#include "ZNFramework/Graphics/ZNPipeline.h"
+#include "ZNFramework/Graphics/ZNRenderCommands.h"
+#include "ZNFramework/Graphics/ZNRenderTexture.h"
+#include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include <algorithm>
 
 using namespace ZNFramework;

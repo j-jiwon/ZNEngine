@@ -1,4 +1,5 @@
 #pragma once
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNSwapChain.h"
 #include "ViewMode.h"
 #include <functional>

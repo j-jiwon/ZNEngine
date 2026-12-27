@@ -1,7 +1,8 @@
 #pragma once
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/CAMetalLayer.h>
-#include "ZNFramework.h"
+#include "ZNFramework/Window/ZNInputDef.h"
+#include "ZNFramework/Window/ZNWindow.h"
 
 @class ZNWindowDelegate;
 

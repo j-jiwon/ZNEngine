@@ -1,9 +1,9 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../GBufferManager.h"
-#include "../DepthStencilBuffer.h"
-#include "../SwapChain.h"
-#include "Graphics/ZNShader.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/GBufferManager.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/DepthStencilBuffer.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/SwapChain.h"
+#include "ZNFramework/Graphics/ZNShader.h"
 #include <functional>
 
 namespace ZNFramework {
