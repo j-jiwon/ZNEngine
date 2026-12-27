@@ -26,7 +26,7 @@
 #include <fstream>
 #include <map>
 #include <string>
-#include <process.h>
+#include <random>
 
 using namespace ZNSim;
 
@@ -1578,7 +1578,7 @@ namespace
 	// Shapes from a second file, next to the world file.
 	void TestMeshFile(const std::filesystem::path& resources)
 	{
-		const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ZNSimTests_" + std::to_string(_getpid()));
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / ("ZNSimTests_" + std::to_string(std::random_device{}()));
 		std::filesystem::create_directories(folder);
 		const auto write = [&](uint32_t lastCorner, size_t cut) {
 			const float corners[] = { 0, 0, 0, 1, 0, 0, 0, 0, 1 };

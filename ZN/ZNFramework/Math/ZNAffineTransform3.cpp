@@ -1,4 +1,3 @@
-#pragma once
 #include "ZNAffineTransform3.h"
 #include "ZNLinearTransform3.h"
 #include "ZNMatrix4.h"

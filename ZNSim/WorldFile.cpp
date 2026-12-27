@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <initializer_list>
@@ -773,7 +774,11 @@ namespace
 				{
 					std::unordered_set<std::string>& reached = part.drain ? drained : pressed;
 					if (reached.count(part.from) != reached.count(part.to))
-						more = reached.insert(part.from).second | reached.insert(part.to).second;
+					{
+						reached.insert(part.from);
+						reached.insert(part.to);
+						more = true;
+					}
 				}
 		}
 		for (const PipePart& part : plumbing)

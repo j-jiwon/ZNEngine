@@ -1,5 +1,6 @@
 #include "World.h"
 #include <algorithm>
+#include <cmath>
 
 using namespace ZNSim;
 

@@ -1,4 +1,3 @@
-#pragma once
 #include <math.h>
 #include "ZNMatrix3.h"
 #include "ZNVector3.h"

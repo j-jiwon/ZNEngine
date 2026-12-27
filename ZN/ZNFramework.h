@@ -156,13 +156,13 @@ inline std::filesystem::path GetExecutablePath()
 
 inline std::filesystem::path GetResourcePath()
 {
-	// Packaged layout: TestApp.exe and Resources/ sit side by side.
-	std::filesystem::path packagedPath = GetExecutablePath() / L"Resources";
-	if (std::filesystem::exists(packagedPath))
+	// Beside the exe when packaged, else in the folder of the repository: somewhere above the build folder.
+	const std::filesystem::path start = GetExecutablePath();
+	for (std::filesystem::path folder = start; ; folder = folder.parent_path())
 	{
-		return packagedPath;
+		if (std::filesystem::exists(folder / L"Resources" / L"Shaders"))
+			return folder / L"Resources";
+		if (folder == folder.parent_path())
+			return start / L"Resources";   // nowhere: whoever opens a file there reports it
 	}
-
-	// Dev layout: exe lives under Build/$(Platform)_$(Configuration)/, Resources/ is at repo root.
-	return GetExecutablePath().parent_path().parent_path() / L"Resources";
 }
