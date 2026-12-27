@@ -36,8 +36,10 @@ namespace ZNFramework
 		virtual void Update(float deltaTime);
 		virtual void Render();
 		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp = false);  // Shadow passes
+		void SyncGraphicsContext();    // hands camera and lights to ZNGraphicsContext; Render() does it too
 		uint64 GetLampShadowVersion() const;   // another number when the shadows of lamps may look different
 		virtual void RenderForward();  // Forward pass for non-deferred objects (e.g., grid)
+		virtual void RenderUI() {}     // the scene's own panel, and its part of the shared ones
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
 		virtual void OnMouseEvent(const MouseEvent& event) {}   // not over panels; the camera gets them too
 
@@ -205,10 +207,6 @@ namespace ZNFramework
 					action(slot.obj.get());
 		}
 		void RebuildEnumeration(std::vector<ZNGameObject*>& out, bool forward) const;
-
-		// Pushes camera + lights + disco sources to the global ZNGraphicsContext. Called once per
-		// frame from Render() (see .cpp) — previously duplicated in Render() and RenderForward().
-		void           SyncGraphicsContext();
 
 		// One mesh shared by >= 2 live objects -> one instanced draw. Everything else stays on the
 		// per-object path. Shared by all three batched passes (GBuffer, shadow, offscreen cameras)

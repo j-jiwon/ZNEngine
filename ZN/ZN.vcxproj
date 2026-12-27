@@ -237,6 +237,7 @@
     <ClInclude Include="ZNFramework\Window\ZNWindow.h" />
     <ClInclude Include="ZNFramework\UI\ZNImGuiLayer.h" />
     <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h" />
+    <ClInclude Include="ZNFramework\UI\ImGuiSetup.h" />
     <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.h" />
     <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h" />
   </ItemGroup>
@@ -245,6 +246,8 @@
     <ClCompile Include="ZNFramework\Application\Platform\Win32\ApplicationContext.cpp" />
     <ClInclude Include="ZNFramework\Application\Platform\Win32\ApplicationContext.h" />
     <ClCompile Include="ZNFramework\Application\ZNApplication.cpp" />
+    <ClCompile Include="ZNFramework\Application\ZNApplicationContext.cpp" />
+    <ClCompile Include="ZNFramework\UI\ImGuiSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.cpp" />

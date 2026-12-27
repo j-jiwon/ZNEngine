@@ -723,9 +723,8 @@ void WorldScene::OnMouseEvent(const MouseEvent& event)
         OnClick(*world, world->GetObjects()[hit->object]);
 }
 
-void WorldScene::RenderForward()
+void WorldScene::RenderUI()
 {
-    ZNScene::RenderForward();
     SceneDebugUI& ui = SceneDebugUI::Get();
     ui.onTopBar = [this] { if (simulation) RenderTopBar(); };
     ui.onToolsExtras = [this] {

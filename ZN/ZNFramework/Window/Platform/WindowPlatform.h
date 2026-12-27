@@ -1,16 +1,12 @@
 #pragma once
-#include "ZNFramework/Window/Platform/Win32/Window.h"
-
-using namespace ZNFramework;
 
 namespace ZNFramework
 {
-	class WindowPlatform
+	class ZNWindow;
+
+	namespace WindowPlatform
 	{
-	public:
-		static ZNWindow* Create()
-		{
-			return new Window();
-		};
-	};
+		// The one of the platform this is built for, made in its Window file.
+		ZNWindow* Create();
+	}
 }

@@ -601,7 +601,8 @@ void ZNScene::SetEnvCubemapTexture(const std::filesystem::path& panoramaPath, ui
 
 void ZNScene::ApplyEnvCubemap()
 {
-	ZNGraphicsContext::GetInstance().GetCommandQueue()->SetEnvironment(environment.get());
+	if (ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue())   // none on the Mac
+		queue->SetEnvironment(environment.get());
 }
 
 void ZNScene::SetSkyboxTexture(const std::filesystem::path& panoramaPath, uint32 faceSize)
@@ -611,7 +612,8 @@ void ZNScene::SetSkyboxTexture(const std::filesystem::path& panoramaPath, uint32
 
 void ZNScene::ApplySkybox()
 {
-	ZNGraphicsContext::GetInstance().GetCommandQueue()->SetSkybox(skybox.get());
+	if (ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue())
+		queue->SetSkybox(skybox.get());
 }
 
 void ZNScene::SetBloom(float threshold, float intensity)

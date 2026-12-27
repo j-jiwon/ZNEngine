@@ -4,7 +4,7 @@
 #include <functional>
 
 // Lightweight singleton that holds the scene list and wires up the scene browser buttons.
-// App.cpp registers scenes + a switch callback; each scene's RenderForward() calls SwitchTo().
+// App.cpp registers scenes + a switch callback; SceneDebugUI's bar calls SwitchTo().
 class SceneManager
 {
 public:

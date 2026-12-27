@@ -196,10 +196,8 @@ void TestGameScene::Render()
     ZNScene::Render();
 }
 
-void TestGameScene::RenderForward()
+void TestGameScene::RenderUI()
 {
-    ZNScene::RenderForward();
-
     // The only thing to set here, so it goes into the bar (spot/cam indicators: SceneDebugUI)
     SceneDebugUI::Get().onTopBar = [this]() {
         if (ImGui::Checkbox("Grid", &debug.showGrid))

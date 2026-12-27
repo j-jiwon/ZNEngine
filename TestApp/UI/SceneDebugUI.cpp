@@ -283,7 +283,8 @@ void SceneDebugUI::RenderTopBar()
             ImGui::Checkbox("Objects", &showObjects);
             ImGui::Checkbox("Statistics", &showStatistics);
             ImGui::Checkbox("Rendering", &showRendering);
-            ImGui::Checkbox("G-buffer", &showGBuffer);
+            if (ZNGraphicsContext::GetInstance().GetCommandQueue())   // not on the Mac
+                ImGui::Checkbox("G-buffer", &showGBuffer);
             if (onToolsExtras)
             {
                 ImGui::Separator();
@@ -302,35 +303,38 @@ void SceneDebugUI::RenderRendering(ZNScene* scene)
     ZNCommandQueue* cq = gctx.GetCommandQueue();
     UILayout::BeginTool("Rendering");
 
-    bool wireframe = (cq->GetViewMode() == ViewMode::Wireframe);
-    if (ImGui::Checkbox("Wireframe", &wireframe))
-        cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
+    if (cq)   // not on the Mac
+    {
+        bool wireframe = (cq->GetViewMode() == ViewMode::Wireframe);
+        if (ImGui::Checkbox("Wireframe", &wireframe))
+            cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
 
-    // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
-    bool tearing = gctx.IsTearingAllowed();
-    if (ImGui::Checkbox("Allow Tearing", &tearing))
-        gctx.SetTearingAllowed(tearing);
+        // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
+        bool tearing = gctx.IsTearingAllowed();
+        if (ImGui::Checkbox("Allow Tearing", &tearing))
+            gctx.SetTearingAllowed(tearing);
 
-    // Off = every object issues its own draw, so that Statistics can be read before and after on an
-    // otherwise identical frame. Forced off in wireframe, which needs per-object material overrides
-    // for the selection highlight (see ZNScene::InstancingUsable).
-    bool instanced = gctx.IsInstancingEnabled();
-    ImGui::BeginDisabled(wireframe);
-    if (ImGui::Checkbox("Instanced Draws", &instanced))
-        gctx.SetInstancingEnabled(instanced);
-    ImGui::EndDisabled();
+        // Off = every object issues its own draw, so that Statistics can be read before and after on an
+        // otherwise identical frame. Forced off in wireframe, which needs per-object material overrides
+        // for the selection highlight (see ZNScene::InstancingUsable).
+        bool instanced = gctx.IsInstancingEnabled();
+        ImGui::BeginDisabled(wireframe);
+        if (ImGui::Checkbox("Instanced Draws", &instanced))
+            gctx.SetInstancingEnabled(instanced);
+        ImGui::EndDisabled();
 
-    // Only where the scene has any.
-    if (!spotEntries.empty())
-        ImGui::Checkbox("Spotlight Indicators", &showSpotIndicators);
-    if (!camEntries.empty())
-        ImGui::Checkbox("Camera Indicators", &showCamIndicators);
+        // Only where the scene has any.
+        if (!spotEntries.empty())
+            ImGui::Checkbox("Spotlight Indicators", &showSpotIndicators);
+        if (!camEntries.empty())
+            ImGui::Checkbox("Camera Indicators", &showCamIndicators);
+    }
     if (onDebugExtras)
         onDebugExtras();
 
     // Bright-pass cutoff + how much of the chain is added back before ACES. Edited on the scene,
     // not the CommandQueue, since the grade is per-scene (see ZNScene::SetBloom).
-    if (scene && cq->HasBloomControls())
+    if (scene && (!cq || cq->HasBloomControls()))
     {
         UILayout::Section("Bloom");
         float threshold = scene->GetBloomThreshold();
@@ -501,9 +505,7 @@ void SceneDebugUI::Render(ZNScene* scene)
 void SceneDebugUI::RenderStatistics(ZNScene* scene)
 {
     const float cpuMs        = fpsDisplay > 0.f ? 1000.f / fpsDisplay : 0.f;
-    const float gpuMs        = ZNGraphicsContext::GetInstance().GetCommandQueue()
-                             ? ZNGraphicsContext::GetInstance().GetCommandQueue()->GetGpuFrameTimeMs()
-                             : 0.f;
+    const ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue();   // none on the Mac
     const float gpuMemUsedMB = ZNGraphicsContext::GetInstance().GetDevice()
                              ? ZNGraphicsContext::GetInstance().GetDevice()->GetGpuMemoryUsageMB()
                              : 0.f;
@@ -523,22 +525,24 @@ void SceneDebugUI::RenderStatistics(ZNScene* scene)
 
     UILayout::BeginTool("Statistics");
     UILayout::Value("Frame", "%.2f ms", cpuMs);
-    UILayout::Value("GPU", "%.2f ms", gpuMs);
-    UILayout::Value("CPU load", "%.0f %%", cpuUsage);
+    if (queue)
+    {
+        UILayout::Value("GPU", "%.2f ms", queue->GetGpuFrameTimeMs());
+        UILayout::Value("CPU load", "%.0f %%", cpuUsage);
+    }
     UILayout::Value("GPU memory", "%.0f of %.0f MB", gpuMemUsedMB, gpuMemBudgMB);
     UILayout::Value("Draw calls", "%d", ZNGameObject::GetLastFrameDrawCalls());
     UILayout::Value("Objects", "%d of %d", visibleObjs, totalObjs);
     UILayout::Value("Triangles", "%d", ZNGameObject::GetLastFrameTriangles());
     UILayout::Value("Vertices", "%d", ZNGameObject::GetLastFrameVertices());
-    if (ImGui::TreeNode("GPU Passes"))
+    if (queue && ImGui::TreeNode("GPU Passes"))
     {
-        if (ZNCommandQueue* cmdQueue = ZNGraphicsContext::GetInstance().GetCommandQueue())
-            for (const GpuPassTiming& pass : cmdQueue->GetGpuPassTimings())
-            {
-                ImGui::TextUnformatted(pass.name.c_str());
-                ImGui::SameLine(UILayout::ToolWidth - 85.0f);
-                ImGui::Text("%.2f ms", pass.ms);
-            }
+        for (const GpuPassTiming& pass : queue->GetGpuPassTimings())
+        {
+            ImGui::TextUnformatted(pass.name.c_str());
+            ImGui::SameLine(UILayout::ToolWidth - 85.0f);
+            ImGui::Text("%.2f ms", pass.ms);
+        }
         ImGui::TreePop();
     }
     UILayout::EndTool();

@@ -27,7 +27,7 @@ public:
     };
 
     // The bar along the top and the tools that are open: Objects, Statistics, Rendering, G-buffer.
-    // Call after scene's RenderForward(), which draws the scene's own panel.
+    // Call after scene's RenderUI(), which draws the scene's own panel.
     void Render(ZNFramework::ZNScene* scene);
 
     // F2, and a button to get the UI back while it is hidden. Call unconditionally every frame.
@@ -40,7 +40,7 @@ public:
     const Selection& GetSelection() const { return selection; }
     void             ClearSelection()     { selection = {}; }
 
-    // Per-frame callbacks set by the active scene's RenderForward(). Gone when the scene changes.
+    // Per-frame callbacks set by the active scene's RenderUI(). Gone when the scene changes.
     std::function<void()>      onTopBar;           // in the bar: playing, and what is used all the time
     std::function<void()>      onToolsExtras;      // more items in the Tools menu
     std::function<void()>      onOutlinerExtras;   // extra tree nodes in Objects

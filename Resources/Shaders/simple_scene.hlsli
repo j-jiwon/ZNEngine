@@ -5,7 +5,7 @@
 cbuffer cbView : register(b0)
 {
     float4 viewProjection[4];   // rows, for row vectors
-    float4 eye;
+    float4 eye;                 // w: 1 to write positions in place of light
     float4 sunDirection;        // w: light from everywhere
     float4 sunColor;            // w: how many lamps
 };
@@ -74,6 +74,9 @@ VS_OUT VS_Main(VS_IN input, uint id : SV_InstanceID)
 
 float4 PS_Main(VS_OUT input) : SV_Target
 {
+    if (eye.w > 0.5f)
+        return float4(input.at, 1.f);
+
     const float3 N = normalize(input.normal);
     const float3 V = normalize(eye.xyz - input.at);
     const float3 color = albedo.rgb * albedoMap.Sample(repeating, input.uv).rgb;

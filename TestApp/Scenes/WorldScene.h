@@ -23,7 +23,7 @@ public:
     ~WorldScene() override;
 
     void Update(float deltaTime) override;
-    void RenderForward() override;
+    void RenderUI() override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
     void OnMouseEvent(const ZNFramework::MouseEvent& event) override;
     bool CameraMovesFreely() const override { return shownView == View::Free; }

@@ -1,0 +1,74 @@
+#include "ZNApplicationContext.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Scene/ZNCamera.h"
+#include "ZNFramework/Scene/ZNScene.h"
+#include "ZNFramework/Window/ZNWindow.h"
+#include <imgui.h>
+
+using namespace ZNFramework;
+
+void ZNApplicationContext::SetScene(ZNScene* scene)
+{
+	currentScene = scene;
+	ZNScene::SetActiveScene(scene); // inactive scenes' offscreen passes skip their geometry work
+	if (!scene)
+		return;
+
+	// Every scene is initialized before the first frame, so what there is only one of (what is reflected,
+	// the sky, the bloom) has to be set again for the scene that is shown.
+	scene->ApplyEnvCubemap();
+	scene->ApplySkybox();
+	scene->ApplyBloom();
+	ZNGraphicsContext::GetInstance().SetUnderWater({});
+
+	if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow())
+		FitCamera(window->Width(), window->Height());
+}
+
+void ZNApplicationContext::FitCamera(uint32 width, uint32 height)
+{
+	ZNCamera* camera = currentScene ? currentScene->GetCamera() : nullptr;
+	if (camera && width > 0 && height > 0)
+		camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+}
+
+void ZNApplicationContext::OnMouseEvent(MouseEvent event)
+{
+	if (!currentScene || ImGui::GetIO().WantCaptureMouse)
+		return;
+
+	if (ZNCamera* camera = currentScene->GetCamera())
+		camera->ProcessMouse(event);
+	currentScene->OnMouseEvent(event);
+}
+
+void ZNApplicationContext::OnKeyboardEvent(KeyboardEvent event)
+{
+	// Only typing blocks hotkeys. WantCaptureKeyboard is also set while any panel merely has focus,
+	// which would leave them dead after every button click.
+	if (!currentScene || ImGui::GetIO().WantTextInput)
+		return;
+
+	currentScene->OnKeyboardEvent(event);
+}
+
+void ZNApplicationContext::UpdateScene(float seconds)
+{
+	if (!currentScene)
+		return;
+
+	// The camera moves while keys are held: asked once per frame, so that it does not depend on how fast
+	// the system repeats keys, and two keys go together. Not while ImGui has the keyboard.
+	ZNCamera*       camera = currentScene->GetCamera();
+	const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
+	if (camera && window && currentScene->CameraMovesFreely() && !ImGui::GetIO().WantCaptureKeyboard)
+	{
+		const auto axis = [window](KEY_TYPE more, KEY_TYPE less) {
+			return (window->IsKeyDown(static_cast<int>(more)) ? 1.0f : 0.0f) - (window->IsKeyDown(static_cast<int>(less)) ? 1.0f : 0.0f);
+		};
+		camera->ProcessMovement(ZNVector3(axis(KEY_TYPE::KEY_D, KEY_TYPE::KEY_A), axis(KEY_TYPE::KEY_E, KEY_TYPE::KEY_Q),
+		                                  axis(KEY_TYPE::KEY_W, KEY_TYPE::KEY_S)), seconds);
+	}
+
+	currentScene->Update(seconds);
+}

@@ -54,6 +54,7 @@ namespace ZNFramework::Platform
 	// What a scene needs. The rest of the list above belongs to the D3D12 renderer.
 	namespace Metal
 	{
+		ZNGraphicsDevice* CreateGraphicsDevice();
 		ZNShader* CreateShader();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
@@ -95,6 +96,11 @@ namespace ZNFramework::Platform
 		return Native::LoadCubeTexture(path, faceSize, srgb);
 	}
 
+	inline ZNGraphicsDevice* CreateGraphicsDevice()
+	{
+		return Native::CreateGraphicsDevice();
+	}
+
 	// The same on every platform.
 	ZNDirectionalLight* CreateDirectionalLight();
 	ZNSpotLight* CreateSpotLight();
@@ -102,10 +108,6 @@ namespace ZNFramework::Platform
 
 #if defined(_WIN32)
 
-	inline ZNGraphicsDevice* CreateGraphicsDevice()
-	{
-		return Native::CreateGraphicsDevice();
-	}
 	inline ZNCommandQueue* CreateCommandQueue()
 	{
 		return Native::CreateCommandQueue();

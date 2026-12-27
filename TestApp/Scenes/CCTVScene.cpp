@@ -98,10 +98,8 @@ void CCTVScene::Render()
     ZNScene::Render();
 }
 
-void CCTVScene::RenderForward()
+void CCTVScene::RenderUI()
 {
-    ZNScene::RenderForward();
-
     // Cameras + Room Model in Outliner
     SceneDebugUI::Get().onOutlinerExtras = [this]() {
         auto& sel = SceneDebugUI::Get().GetSelection();

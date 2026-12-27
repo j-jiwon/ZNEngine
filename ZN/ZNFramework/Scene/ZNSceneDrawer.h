@@ -20,8 +20,12 @@ namespace ZNFramework
 
 		// The target is RGBA16F with depth. What was in it is gone.
 		void Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
+		// Where in the world each pixel of what is solid is, for ZNToneMapping under water. The same kind of target.
+		void DrawPositions(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
 
 	private:
+		void Draw(ZNRenderCommands& commands, const ZNScene& scene, bool positions);
+
 		std::unique_ptr<ZNPipeline> solid, seeThrough;
 		std::unique_ptr<ZNTexture>  white;   // for materials without a texture
 	};

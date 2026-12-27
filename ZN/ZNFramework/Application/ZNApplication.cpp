@@ -1,4 +1,3 @@
-#pragma once
 #include "ZNApplication.h"
 #include "ZNFramework/Application/Platform/ApplicationPlatform.h"
 #include <cstdlib>

@@ -1,4 +1,5 @@
 #include "Window.h"
+#include "ZNFramework/Window/Platform/WindowPlatform.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -45,6 +46,8 @@ namespace
 
 		case 36: return KEY_TYPE::KEY_ENTER;   case 48: return KEY_TYPE::KEY_TAB;
 		case 49: return KEY_TYPE::KEY_SPACE;   case 51: return KEY_TYPE::KEY_BACKSPACE;
+		case 117: return KEY_TYPE::KEY_DELETE; case 115: return KEY_TYPE::KEY_HOME;
+		case 119: return KEY_TYPE::KEY_END;
 		case 53: return KEY_TYPE::KEY_ESC;     case 120: return KEY_TYPE::KEY_F2;
 		case 43: return KEY_TYPE::KEY_COMMA;   case 47: return KEY_TYPE::KEY_PERIOD;
 		case 44: return KEY_TYPE::KEY_SLASH;   case 41: return KEY_TYPE::KEY_SEMICOLON;
@@ -63,6 +66,11 @@ namespace
 		[bar addItem:application];
 		NSApp.mainMenu = bar;
 	}
+}
+
+ZNWindow* WindowPlatform::Create()
+{
+	return new Window();
 }
 
 Window::~Window()
@@ -189,6 +197,8 @@ bool Window::HandleKey(NSEvent* event)
 	if (down && (event.modifierFlags & NSEventModifierFlagCommand))
 		return false;   // for the menu
 	SetKey(ToKeyType(event.keyCode), down, down && event.ARepeat);
+	if (down && onText)
+		onText(event.characters.UTF8String);
 	return true;
 }
 
@@ -206,6 +216,14 @@ void Window::SetKey(KEY_TYPE key, bool down, bool repeated)
 
 void Window::HandleMouse(NSEvent* event)
 {
+	if (event.type == NSEventTypeScrollWheel)
+	{
+		const float lines = event.hasPreciseScrollingDeltas ? 0.05f : 1.0f;   // fingers scroll in points
+		if (onWheel && event.window == window)
+			onWheel(lines * static_cast<float>(event.scrollingDeltaX), lines * static_cast<float>(event.scrollingDeltaY));
+		return;
+	}
+
 	MouseEvent mouse = { MOUSE_TYPE::UNKNOWN, MOUSE_STATE::NONE, 0, 0 };
 	switch (event.type)
 	{

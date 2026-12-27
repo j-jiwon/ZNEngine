@@ -3,6 +3,7 @@
 #include <objbase.h>
 #include <iostream>
 #include "ApplicationContext.h"
+#include "ZNFramework/Application/Platform/ApplicationPlatform.h"
 #include "ZNFramework.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/GBufferPreview.h"
@@ -22,6 +23,11 @@
 using namespace ZNFramework;
 using namespace ZNFramework::Platform::Direct3D;
 using namespace std;
+
+ZNApplicationContext* ZNFramework::CreateContext()
+{
+	return new ApplicationContext();
+}
 
 ApplicationContext::ApplicationContext()
 {
@@ -75,7 +81,7 @@ int ApplicationContext::MessageLoop()
 
             // No messages to process, update and render
             timer->Tick();
-            Update();
+            UpdateScene(timer->DeltaTime());
             Render();
         }
     }
@@ -105,6 +111,7 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
     commandQueue->WaitSync();
 
     InitializeImGui(inWindow);
+    RegisterRenderCallbacks();
 }
 
 void ApplicationContext::CreateCoreResources(ZNGraphicsDevice* inDevice)
@@ -177,70 +184,41 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
     });
 }
 
-void ApplicationContext::SetScene(ZNScene* scene)
+// The passes know when to draw, the scene knows what.
+void ApplicationContext::RegisterRenderCallbacks()
 {
-    currentScene = scene;
-    ZNScene::SetActiveScene(scene); // inactive scenes' offscreen passes skip their geometry work
+    // Forward pass: transparent objects, then the panels
+    commandQueue->SetForwardRenderCallback([this]() {
+        if (currentScene) currentScene->RenderForward();
+        if (drawUI) drawUI();
+    });
 
-    // Re-apply (or clear) this scene's own env cubemap / skybox / bloom grade — every scene is
-    // eagerly Initialize()'d up front (see App.cpp), so without this the single global
-    // CommandQueue slots would just be whatever the last-initialized scene happened to
-    // register, for every scene.
-    if (currentScene)
-    {
-        currentScene->ApplyEnvCubemap();
-        currentScene->ApplySkybox();
-        currentScene->ApplyBloom();
-        ZNGraphicsContext::GetInstance().SetUnderWater({});
-    }
+    CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue);
+    if (!cmdQueue)
+        return;
 
-    if (commandQueue && currentScene)
-    {
-        // Forward pass: scene UI + transparent objects
-        commandQueue->SetForwardRenderCallback([this]() {
-            if (currentScene) currentScene->RenderForward();
-        });
+    // GBuffer pass: opaque scene geometry
+    cmdQueue->SetGBufferRenderCallback([this]() {
+        if (currentScene) currentScene->Render();
+    });
 
-        CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue);
-        if (cmdQueue)
-        {
-            // GBuffer pass: opaque scene geometry
-            cmdQueue->SetGBufferRenderCallback([this]() {
-                if (currentScene) currentScene->Render();
-            });
+    // Shadow pass: scene depth from directional light POV
+    cmdQueue->SetShadowRenderCallback([this]() {
+        if (!currentScene || !shadowDepthShader) return;
+        ZNDirectionalLight* dirLight = currentScene->GetDirectionalLight();
+        if (!dirLight) return;
+        currentScene->RenderShadow(dirLight->GetLightViewProjectionMatrix(), shadowDepthShader);
+    });
 
-            // Shadow pass: scene depth from directional light POV
-            cmdQueue->SetShadowRenderCallback([this]() {
-                if (!currentScene || !shadowDepthShader) return;
-                ZNDirectionalLight* dirLight = currentScene->GetDirectionalLight();
-                if (!dirLight) return;
-                currentScene->RenderShadow(dirLight->GetLightViewProjectionMatrix(), shadowDepthShader);
-            });
-
-            // The same for the lamps, only where something changed
-            cmdQueue->SetLampShadowRenderCallback([this, cmdQueue]() {
-                if (!currentScene || !shadowDepthShader) return;
-                const auto& lights = currentScene->GetPointLights();
-                const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
-                    return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-                cmdQueue->GetLampShadows()->Update(cmdQueue->CommandList(), lights, any ? currentScene->GetLampShadowVersion() : 0,
-                    [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); });
-            });
-        }
-    }
-
-    // Initialize camera projection when scene is set
-    if (currentScene && currentScene->GetCamera() && swapChain)
-    {
-        ZNCamera* camera = currentScene->GetCamera();
-        float aspect = static_cast<float>(swapChain->Width()) / static_cast<float>(swapChain->Height());
-        camera->SetPerspective(camera->GetFieldOfView(), aspect, 0.1f, 100.0f);
-    }
-}
-
-ZNScene* ApplicationContext::GetScene() const
-{
-    return currentScene;
+    // The same for the lamps, only where something changed
+    cmdQueue->SetLampShadowRenderCallback([this, cmdQueue]() {
+        if (!currentScene || !shadowDepthShader) return;
+        const auto& lights = currentScene->GetPointLights();
+        const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
+            return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
+        cmdQueue->GetLampShadows()->Update(cmdQueue->CommandList(), lights, any ? currentScene->GetLampShadowVersion() : 0,
+            [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); });
+    });
 }
 
 void ApplicationContext::OnResize(uint32 width, uint32 height)
@@ -254,66 +232,7 @@ void ApplicationContext::OnResize(uint32 width, uint32 height)
     if (CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue))
         RendererSetup::ResizeResources(*cmdQueue, width, height);
 
-    // Update camera projection from scene
-    if (currentScene && currentScene->GetCamera())
-    {
-        ZNCamera* camera = currentScene->GetCamera();
-        float aspect = static_cast<float>(width) / static_cast<float>(height);
-        camera->SetPerspective(camera->GetFieldOfView(), aspect, 0.1f, 100.0f);
-    }
-}
-
-void ApplicationContext::OnMouseEvent(struct MouseEvent event)
-{
-    if (ImGui::GetIO().WantCaptureMouse)
-        return;
-
-    if (currentScene && currentScene->GetCamera())
-    {
-        currentScene->GetCamera()->ProcessMouse(event);
-    }
-    if (currentScene)
-        currentScene->OnMouseEvent(event);
-}
-
-void ApplicationContext::OnKeyboardEvent(struct KeyboardEvent event)
-{
-    // Only typing blocks hotkeys. WantCaptureKeyboard is also set while any panel merely has focus,
-    // which would leave them dead after every button click.
-    if (ImGui::GetIO().WantTextInput)
-        return;
-
-    if (currentScene)
-    {
-        // Discrete key events go to the scene for hotkeys (F1/F2/T, etc.). Continuous camera
-        // movement is handled by frame-based polling in Update() (ProcessMovement), not here.
-        currentScene->OnKeyboardEvent(event);
-    }
-}
-
-void ApplicationContext::Update()
-{
-    if (!currentScene)
-        return;
-
-    // Frame-based (held-state) camera movement — polled once per frame and decoupled from the OS
-    // key-repeat stream, so holding a key moves smoothly + framerate-independently and diagonals
-    // combine naturally. Skipped while ImGui owns the keyboard (typing in a field).
-    ZNCamera* camera = currentScene->GetCamera();
-    ZNWindow*  win    = ZNWindowContext::GetInstance().GetWindow();
-    if (camera && win && currentScene->CameraMovesFreely() && !ImGui::GetIO().WantCaptureKeyboard)
-    {
-        ZNVector3 intent(0.0f, 0.0f, 0.0f);
-        if (win->IsKeyDown('D')) intent.x += 1.0f;  // right
-        if (win->IsKeyDown('A')) intent.x -= 1.0f;  // left
-        if (win->IsKeyDown('E')) intent.y += 1.0f;  // up
-        if (win->IsKeyDown('Q')) intent.y -= 1.0f;  // down
-        if (win->IsKeyDown('W')) intent.z += 1.0f;  // forward
-        if (win->IsKeyDown('S')) intent.z -= 1.0f;  // back
-        camera->ProcessMovement(intent, timer->DeltaTime());
-    }
-
-    currentScene->Update(timer->DeltaTime());
+    FitCamera(width, height);
 }
 
 void ApplicationContext::Render()

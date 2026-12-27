@@ -1,5 +1,6 @@
 #pragma once
 #include "Window.h"
+#include "ZNFramework/Window/Platform/WindowPlatform.h"
 #include "ZNFramework/Math/ZNMath.h"
 #include "ZNFramework/Window/ZNInputDef.h"
 #include "ZNFramework/Core/ZNLog.h"
@@ -13,6 +14,11 @@ using namespace ZNFramework;
 namespace { constexpr wchar_t CLASS_NAME[] = L"ZNWindow Class"; }
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+ZNWindow* WindowPlatform::Create()
+{
+	return new Window();
+}
 
 Window::Window()
     :hwnd(nullptr)

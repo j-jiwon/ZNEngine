@@ -92,6 +92,9 @@
     <ClInclude Include="ZNFramework\Application\ZNApplication.h">
       <Filter>Application</Filter>
     </ClInclude>
+    <ClCompile Include="ZNFramework\Application\ZNApplicationContext.cpp">
+      <Filter>Application</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\Application\ZNApplicationContext.h">
       <Filter>Application</Filter>
     </ClInclude>
@@ -594,6 +597,12 @@
       <Filter>ThirdParty\imgui</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\UI\ImGuiSetup.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\UI\ImGuiSetup.h">
       <Filter>UI</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp">

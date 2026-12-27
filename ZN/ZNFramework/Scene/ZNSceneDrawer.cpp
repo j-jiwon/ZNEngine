@@ -14,7 +14,7 @@ namespace
 	struct ViewConstants
 	{
 		ZNMatrix4 viewProjection;
-		ZNVector4 eye;
+		ZNVector4 eye;            // w: 1 to write positions in place of light
 		ZNVector4 sunDirection;   // w: light from everywhere
 		ZNVector4 sunColor;       // w: how many lamps
 	};
@@ -49,13 +49,29 @@ ZNSceneDrawer::~ZNSceneDrawer() = default;
 
 void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target)
 {
+	// In place of a sky: as bright as the light from all around suggests.
+	const ZNDirectionalLight* sun = scene.GetDirectionalLight();
+	const float around = sun ? sun->GetAmbientIntensity() : 0.0f;
+	const float sky = 0.9f * around * around * around;
+	target.SetClearColor(0.8f * sky, 0.9f * sky, sky);
 	commands.Begin(target, true);
+	Draw(commands, scene, false);
+	commands.End();
+}
+
+void ZNSceneDrawer::DrawPositions(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target)
+{
+	target.SetClearColor(0.0f, 0.0f, 0.0f, 0.0f);   // nothing there
+	commands.Begin(target, true);
+	Draw(commands, scene, true);
+	commands.End();
+}
+
+void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, bool positions)
+{
 	const ZNCamera* camera = scene.GetCamera();
 	if (!camera)
-	{
-		commands.End();
 		return;
-	}
 
 	std::vector<Lamp> lamps;
 	for (const ZNPointLight* light : scene.GetPointLights())
@@ -65,7 +81,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 
 	ViewConstants view = {};
 	view.viewProjection = camera->ViewProjectionMatrix();
-	view.eye = Extend(camera->GetPosition(), 1.0f);
+	view.eye = Extend(camera->GetPosition(), positions ? 1.0f : 0.0f);
 	view.sunDirection = ZNVector4(0.0f, -1.0f, 0.0f, 0.3f);
 	view.sunColor = ZNVector4(0.0f, 0.0f, 0.0f, static_cast<float>(lamps.size()));
 	if (const ZNDirectionalLight* sun = scene.GetDirectionalLight())
@@ -88,6 +104,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 		commands.SetBuffer(3, worlds.data(), sizeof(ZNMatrix4), static_cast<uint32>(worlds.size()));
 		commands.SetBuffer(4, lamps.data(), sizeof(Lamp), static_cast<uint32>(lamps.size()));
 		commands.Draw(mesh, static_cast<uint32>(worlds.size()));
+		ZNGameObject::RecordDrawCall(static_cast<int>(mesh.GetIndexCount() / 3 * worlds.size()), static_cast<int>(mesh.GetVertexCount() * worlds.size()));
 	};
 	const auto shown = [](const ZNGameObject* object) {
 		return object->IsVisible() && object->GetMesh() && object->GetMesh()->GetIndexCount() > 0 && object->GetMaterial();
@@ -102,9 +119,10 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	for (const auto& [look, worlds] : groups)
 		draw(*look.first, *look.second, worlds);
 
+	if (positions)
+		return;
 	commands.SetPipeline(*seeThrough);
 	for (const ZNGameObject* object : scene.GetForwardGameObjects())
 		if (shown(object))
 			draw(*object->GetMesh(), *object->GetMaterial(), { object->GetWorldMatrix() });
-	commands.End();
 }

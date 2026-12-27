@@ -25,7 +25,7 @@ public:
     void Initialize()            override;
     void Update(float deltaTime) override;
     void Render()                override;
-    void RenderForward()         override;
+    void RenderUI()         override;
 
     // One shared mesh+material per class; spawned tracks reuse it and only differ by transform
     // (no per-object GPU buffer; material is mesh-bound, so no ambiguity — see ZNGameObject::Render).

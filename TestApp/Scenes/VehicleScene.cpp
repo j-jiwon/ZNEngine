@@ -550,10 +550,8 @@ void VehicleScene::Render()
     ZNScene::Render();
 }
 
-void VehicleScene::RenderForward()
+void VehicleScene::RenderUI()
 {
-    ZNScene::RenderForward();
-
     // Outliner: list the live tracks (spawned/destroyed by SceneBinding each frame).
     SceneDebugUI::Get().onOutlinerExtras = [this]() {
         auto& sel = SceneDebugUI::Get().GetSelection();

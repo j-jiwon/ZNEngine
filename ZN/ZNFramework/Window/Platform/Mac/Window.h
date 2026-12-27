@@ -28,6 +28,10 @@ namespace ZNFramework
 		void SetTitle(const char* title);
 		// Hands out what happened since the last call. False once the window was closed.
 		bool PollEvents();
+		bool HasFocus() const { return window.keyWindow; }
+		// What was typed, and how far the wheel or two fingers scrolled, in lines. For ImGui.
+		std::function<void(const char*)>  onText;
+		std::function<void(float, float)> onWheel;
 		// Where Metal draws.
 		CAMetalLayer* GetLayer() const { return layer; }
 
