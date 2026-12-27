@@ -204,7 +204,9 @@ def describe(kind, name, properties, material):
         if text in name:
             return own, look
     if material.startswith("Glass"):
-        return ("table" if "Table" in name else kind.lower()) + "_glass", "glass"
+        if "Table" in name:   # as high as the wood around and below it, so it would only flicker
+            return None
+        return kind.lower() + "_glass", "glass"
     if kind.startswith("Wall"):
         return "wall", "brick" if "Exterior" in name or "Foundation" in name else "wall"
     for own, look in [("Covering", "ceiling"), ("Footing", "concrete"), ("Beam", "beam"), ("Railing", "beam"),

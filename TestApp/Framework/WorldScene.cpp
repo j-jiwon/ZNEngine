@@ -192,7 +192,7 @@ void WorldScene::AddWireLook(const char* look, ZNVector4 off, bool shadow)
     view.SetGlow(look, glow);
 }
 
-void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach)
+void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, float spill, float reach, bool shadows)
 {
     lookMaterials[look].solid = CreateShiningMaterial(off);
     view.SetLook(look, lookMaterials[look].solid);
@@ -202,6 +202,7 @@ void WorldScene::AddLampLook(const char* look, ZNVector4 off, ZNVector3 color, f
     glow.spill = spill;
     glow.spillReach = reach;
     glow.byPower = true;
+    glow.lampShadows = shadows;
     view.SetGlow(look, glow);
 }
 
@@ -323,14 +324,14 @@ void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
     if (other)
         second = create(*other, 1);
     simulation = create(std::move(desc), 0);
-    view.SetSpillLights(other ? 4 : 8);
+    view.SetSpillLights(other ? lamps / 2 : lamps);
     view.Build(simulation->GetWorld());
     if (second)
     {
         secondView = std::make_unique<ZNWorldView>(*this);
         secondView->CopyLooks(view);
         secondView->SetOffset(offset);
-        secondView->SetSpillLights(4);
+        secondView->SetSpillLights(lamps / 2);
         secondView->Build(second->GetWorld());
     }
 }

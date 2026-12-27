@@ -39,7 +39,7 @@ void ElectricRoomScene::Initialize()
     AddLook("metal",  ZNVector4(0.45f, 0.47f, 0.50f, 1.0f), 0.40f, 1.0f, SurfacePattern::Brushed);
     AddWireLook("cable", ZNVector4(0.10f, 0.10f, 0.11f, 1.0f));
     AddLook("cloth",  ZNVector4(0.14f, 0.24f, 0.42f, 1.0f), 0.95f, 0.0f, SurfacePattern::Fabric);
-    AddLampLook("bulb", ZNVector4(0.80f, 0.78f, 0.72f, 1.0f), ZNVector3(3.0f, 2.2f, 1.3f), 3.0f, 7.0f);
+    AddLampLook("bulb", ZNVector4(0.80f, 0.78f, 0.72f, 1.0f), ZNVector3(3.0f, 2.2f, 1.3f), 3.0f, 7.0f, true);
     AddLook("steel",  ZNVector4(0.70f, 0.71f, 0.72f, 1.0f), 0.30f, 1.0f, SurfacePattern::Brushed);
     AddLook("dark",   ZNVector4(0.07f, 0.07f, 0.08f, 1.0f), 0.50f);
     AddLook("lever",  ZNVector4(0.90f, 0.35f, 0.05f, 1.0f), 0.40f);

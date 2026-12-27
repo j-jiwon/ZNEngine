@@ -15,6 +15,7 @@ class SwapChain;
 class GBufferManager;
 class DeferredLightingPass;
 class ShadowMap;
+class LampShadows;
 class BloomChain;
 class ToneMappingPass;
 class IBLBaker;
@@ -53,6 +54,7 @@ public:
 
     GBufferManager*       GetGBufferManager()    { return gbufferManager; }
     ShadowMap*            GetShadowMap()         { return shadowMap; }
+    LampShadows*          GetLampShadows()       { return lampShadows; }
     RenderTexture*        GetSceneColorRT()      { return sceneColorRT; }
     BloomChain*           GetBloomChain()        { return bloomChain; }
     IBLBaker*             GetIBLBaker()          { return iblBaker; }
@@ -61,6 +63,7 @@ public:
     void SetGBufferManager(GBufferManager* manager)            { gbufferManager = manager; }
     void SetDeferredLightingPass(DeferredLightingPass* pass)   { deferredLightingPass = pass; }
     void SetShadowMap(ShadowMap* shadow)                       { shadowMap = shadow; }
+    void SetLampShadows(LampShadows* shadows)                  { lampShadows = shadows; }
     void SetSceneColorRT(RenderTexture* rt)                    { sceneColorRT = rt; }
     void SetScreenTargets(const ScreenTargets& targets)        { screenTargets = targets; }
     const ScreenTargets& GetScreenTargets() const              { return screenTargets; }
@@ -78,6 +81,7 @@ public:
     void  SetBloomIntensity(float i) override;
 
     void SetShadowRenderCallback(std::function<void()> cb)     { shadowRenderCallback = std::move(cb); }
+    void SetLampShadowRenderCallback(std::function<void()> cb) { lampShadowRenderCallback = std::move(cb); }
     void SetGBufferRenderCallback(std::function<void()> cb)    { gbufferRenderCallback = std::move(cb); }
 
     // Re-import SceneColor's resource pointer after a resize (resource is recreated)
@@ -185,6 +189,7 @@ private:
     GBufferManager*        gbufferManager       = nullptr;
     DeferredLightingPass*  deferredLightingPass  = nullptr;
     ShadowMap*             shadowMap             = nullptr;
+    LampShadows*           lampShadows           = nullptr;
     RenderTexture*         sceneColorRT          = nullptr;
     ScreenTargets          screenTargets;
     bool                   sceneCopied           = false;   // in this frame
@@ -211,6 +216,7 @@ private:
     Platform::Direct3D::ImGuiLayer* imguiLayer = nullptr;
 
     std::function<void()> shadowRenderCallback;
+    std::function<void()> lampShadowRenderCallback;
     std::function<void()> gbufferRenderCallback;
     std::vector<OffscreenCameraEntry> offscreenCameras;
     std::vector<CubemapCaptureEntry>  cubemapCaptures;

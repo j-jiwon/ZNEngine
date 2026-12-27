@@ -12,6 +12,7 @@
 #include "IBLBaker.h"
 #include "SkyboxRenderer.h"
 #include "Passes/ShadowPass.h"
+#include "Passes/LampShadowPass.h"
 #include "Passes/GBufferPass.h"
 #include "Passes/DeferredLightingRenderPass.h"
 #include "Passes/ForwardRenderPass.h"
@@ -147,6 +148,11 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.AddPass(std::make_unique<ShadowPass>(
             shadowMap,
             [this]() { if (shadowRenderCallback) shadowRenderCallback(); }));
+    }
+
+    if (lampShadows) {
+        renderGraph.AddPass(std::make_unique<LampShadowPass>(
+            [this]() { if (lampShadowRenderCallback) lampShadowRenderCallback(); }));
     }
 
     // --- Offscreen camera passes (shadow map is now in PIXEL_SHADER_RESOURCE state) ---

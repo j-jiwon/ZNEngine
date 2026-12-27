@@ -83,6 +83,10 @@ namespace ZNFramework
 
 		virtual void SetPosition(const ZNVector3& position) = 0;
 		virtual void SetRadius(float radius) = 0;
+
+		// Off at first. For lamps that rarely move: a shadow is only drawn again when something changes.
+		void SetCastShadow(bool value) { castShadow = value; }
+		bool GetCastShadow() const { return castShadow; }
 		virtual void SetAttenuation(float constant, float linear, float quadratic) = 0;
 
 		virtual ZNVector3 GetPosition() const = 0;
@@ -90,5 +94,8 @@ namespace ZNFramework
 		virtual float GetConstantAttenuation() const = 0;
 		virtual float GetLinearAttenuation() const = 0;
 		virtual float GetQuadraticAttenuation() const = 0;
+
+	private:
+		bool castShadow = false;
 	};
 }

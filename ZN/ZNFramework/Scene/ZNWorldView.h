@@ -34,6 +34,7 @@ namespace ZNFramework
 		float     swell = 0.0f;     // the object grows sideways by this part, and shrinks back
 		float     spillReach = 2.2f;   // how far that gets, m
 		bool      byPower = false;     // a lamp: as bright as the electricity it gets (ZNSim::CircuitRule),
+		bool      lampShadows = false; // what is around it casts shadows in its light
 		bool      shadow = true;              // false: objects with this look cast none, for things too thin to miss it
 		                               // whatever touches it
 
@@ -118,6 +119,7 @@ namespace ZNFramework
 			size_t          object;   // index into World::GetObjects()
 			const GlowLook* look;
 			std::string     name;     // of the look
+			ZNVector3       middle;   // of what is seen, in the frame of the object
 		};
 		struct Led
 		{

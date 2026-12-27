@@ -204,7 +204,8 @@ void HouseScene::Initialize()
     AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f, 0.0f, SurfacePattern::Wood);
 
     AddWireLook("cable", ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), false);
-    AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 2.5f, 6.0f);
+    AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 6.0f, 9.0f, true);
+    SetLamps(16);   // there are 14
     AddLampLook("outlet",    kParts[6].color, ZNVector3(3.0f, 0.9f, 0.15f), 0.0f, 1.0f);
     AddLampLook("appliance", ZNVector4(0.80f, 0.80f, 0.82f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
     AddLampLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), ZNVector3(0.40f, 0.20f, 0.04f), 0.0f, 1.0f);

@@ -38,5 +38,14 @@ namespace ZNFramework
 
 		virtual uint32 GetIndexCount() const { return 0; }
 		virtual uint32 GetVertexCount() const { return 0; }
+
+		// Another number whenever the shape is another one. No two meshes ever have the same.
+		uint64 GetVersion() const { return version; }
+
+	protected:
+		void MarkChanged() { static uint64 last = 0; version = ++last; }
+
+	private:
+		uint64 version = 0;
 	};
 }

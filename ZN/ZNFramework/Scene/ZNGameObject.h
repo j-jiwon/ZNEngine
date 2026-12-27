@@ -29,6 +29,9 @@ namespace ZNFramework
 		bool IsVisible() const { return isVisible; }
 		void SetCastShadow(bool value) { castShadow = value; }
 		bool GetCastShadow() const { return castShadow; }
+		// Lamps shine out of themselves, so theirs is off. The sun still casts their shadow.
+		void SetBlocksLamps(bool value) { blocksLamps = value; }
+		bool GetBlocksLamps() const { return blocksLamps; }
 
 		ZNMesh* GetMesh() const { return mesh; }
 		ZNMaterial* GetMaterial() const { return material; }
@@ -99,6 +102,7 @@ namespace ZNFramework
 		bool isActive = true;
 		bool isVisible = true;
 		bool castShadow = true;
+		bool blocksLamps = true;
 		std::string name;
 		std::string tag;
 		ZNObjectHandle handle;           // identity in the owning scene's pool

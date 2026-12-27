@@ -35,7 +35,8 @@ namespace ZNFramework
 		virtual void Initialize() {}
 		virtual void Update(float deltaTime);
 		virtual void Render();
-		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader);  // Shadow pass
+		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp = false);  // Shadow passes
+		uint64 GetLampShadowVersion() const;   // another number when the shadows of lamps may look different
 		virtual void RenderForward();  // Forward pass for non-deferred objects (e.g., grid)
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
 		virtual void OnMouseEvent(const MouseEvent& event) {}   // not over panels; the camera gets them too
@@ -213,7 +214,9 @@ namespace ZNFramework
 		// per-object path. Shared by all three batched passes (GBuffer, shadow, offscreen cameras)
 		// so they can never disagree about what counts as a batch.
 		struct MeshBatch { ZNMesh* mesh; std::vector<ZNGameObject*> objects; };
-		void BuildMeshBatches(bool forward, bool shadowCastersOnly,
+		enum class Casters { All, Sun, Lamps };   // everything, or only what casts a shadow in that light
+		static bool Casts(const ZNGameObject& object, Casters casters);
+		void BuildMeshBatches(bool forward, Casters casters,
 		                      std::vector<MeshBatch>& batches,
 		                      std::vector<ZNGameObject*>& singles) const;
 		// False when the instanced shader is missing, the master toggle is off, or the view mode

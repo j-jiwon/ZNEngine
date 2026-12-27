@@ -91,7 +91,9 @@ protected:
     // Sets rows of LEDs into the top of what has this look, which AddLook() gave it.
     void AddLeds(const char* look, ZNFramework::ZNVector4 off, const ZNFramework::TouchGlow& glow);
     // A lamp: shines as brightly as the electricity it gets. `spill` lights up what is within `reach` m.
-    void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach);
+    // With `shadows`, what is in the way casts them.
+    void AddLampLook(const char* look, ZNFramework::ZNVector4 off, ZNFramework::ZNVector3 color, float spill, float reach, bool shadows = false);
+    void SetLamps(size_t count) { lamps = count; }   // that light up what is around at the same time, up to 16
     // A wire: its color tells how much current it carries, compared to what it was made for.
     void AddWireLook(const char* look, ZNFramework::ZNVector4 off, bool shadow = true);
     // The water in pipes with this look: see ZNWorldView::SetBeads.
@@ -158,6 +160,7 @@ private:
     std::set<std::string> hiddenLooks, hiddenGroups;
     float seeThroughOpacity = 0.08f;   // low: several walls are behind each other
     float seeThroughLight = 1.0f;
+    size_t lamps = 8;
 
     // Both kept in step with `simulation`; null unless two worlds are compared.
     std::unique_ptr<ZNSim::Simulation>        second;

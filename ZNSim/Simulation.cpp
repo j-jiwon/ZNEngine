@@ -69,9 +69,15 @@ float Simulation::GetBlend() const
 
 Pose Simulation::GetBlendedPose(const Object& object) const
 {
+	// What stands still must not tremble by rounding: shadows of lamps are only drawn again when something moves.
+	const Pose& from = object.previousPose;
+	const Pose& to = object.pose;
+	if (from.position.x == to.position.x && from.position.y == to.position.y && from.position.z == to.position.z &&
+	    from.rotation.x == to.rotation.x && from.rotation.y == to.rotation.y && from.rotation.z == to.rotation.z && from.rotation.w == to.rotation.w)
+		return to;
 	const float t = GetBlend();
 	Pose pose;
-	pose.position = object.previousPose.position * (1.0f - t) + object.pose.position * t;
-	pose.rotation = ZNQuaternion::Slerp(object.previousPose.rotation, object.pose.rotation, t);
+	pose.position = from.position * (1.0f - t) + to.position * t;
+	pose.rotation = ZNQuaternion::Slerp(from.rotation, to.rotation, t);
 	return pose;
 }

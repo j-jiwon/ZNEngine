@@ -8,6 +8,7 @@
 #include "RenderTexture.h"
 #include "DirectionalLight.h"
 #include "PointLight.h"
+#include "LampShadows.h"
 #include "ZNFramework.h"
 #include "../../ZNLight.h"
 #include "../../../Math/ZNVector3.h"
@@ -24,7 +25,7 @@ struct LightingVertex
 };
 
 #define MAX_SPOT_LIGHTS   8
-#define MAX_POINT_LIGHTS  8
+#define MAX_POINT_LIGHTS  16
 #define MAX_DISCO_SOURCES 4
 
 // Must match DiscoSourceData in deferred_lighting.hlsli (2x float4 = 32 bytes).
@@ -59,7 +60,7 @@ struct PointLightData
     float attenuationConstant;
     float attenuationLinear;
     float attenuationQuadratic;
-    float padding;
+    int   shadow;   // which cube of LampShadows, below 0: none
 };
 
 struct DeferredLightCB
@@ -127,7 +128,7 @@ void DeferredLightingPass::Init()
     // Create descriptor heap for lighting pass
     D3D12_DESCRIPTOR_HEAP_DESC lightingHeapDesc = {};
     lightingHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    lightingHeapDesc.NumDescriptors = TOTAL_DESCRIPTOR_TABLE_SIZE; // b0~b4, t0~t11
+    lightingHeapDesc.NumDescriptors = TOTAL_DESCRIPTOR_TABLE_SIZE; // b0~b4, t0~t12
     lightingHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     ThrowIfFailed(device->Device()->CreateDescriptorHeap(&lightingHeapDesc, IID_PPV_ARGS(&lightingDescriptorHeap)));
 
@@ -254,7 +255,9 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
     for (size_t i = 0; i < pointLightsCtx.size() && i < MAX_POINT_LIGHTS; ++i)
     {
         ZNPointLight* pl = pointLightsCtx[i];
-        if (!pl) continue;
+        if (!pl || pl->GetIntensity() <= 0.0f) continue;
+        const int shadow = queue->GetLampShadows() ? queue->GetLampShadows()->SlotOf(pl) : LampShadows::None;
+        if (shadow == LampShadows::NotYet) continue;   // for a frame or two
         ZNVector3 pos   = pl->GetPosition();
         ZNVector3 color = pl->GetColor();
         PointLightData& pd = lightData.pointLights[numPoints];
@@ -269,6 +272,7 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
         pd.attenuationConstant  = pl->GetConstantAttenuation();
         pd.attenuationLinear    = pl->GetLinearAttenuation();
         pd.attenuationQuadratic = pl->GetQuadraticAttenuation();
+        pd.shadow               = shadow;
         ++numPoints;
     }
     lightData.numPointLights = numPoints;
@@ -390,6 +394,11 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
     cpuHandle.ptr += lightingDescSize;
     if (RenderTexture* occlusion = queue->GetScreenTargets().occlusion)
         device->Device()->CopyDescriptorsSimple(1, cpuHandle, occlusion->GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+    // t12: the shadows of the lamps
+    cpuHandle.ptr += lightingDescSize;
+    if (LampShadows* lampShadows = queue->GetLampShadows())
+        device->Device()->CopyDescriptorsSimple(1, cpuHandle, lampShadows->GetSRV(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
     // Set descriptor heap
     ID3D12DescriptorHeap* heaps[] = { lightingDescriptorHeap.Get() };

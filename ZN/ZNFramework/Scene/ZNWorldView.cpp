@@ -160,12 +160,31 @@ ZNGameObject* ZNWorldView::Show(const std::string& name, const std::string& look
 	return shown;
 }
 
+namespace
+{
+	// Meshes have their origin anywhere, a lamp of the house for example where it hangs from the ceiling.
+	ZNVector3 MiddleOf(const ZNSim::Shape& shape)
+	{
+		if (!shape.triangles || shape.triangles->empty())
+			return ZNVector3();
+		ZNVector3 low = shape.triangles->front(), high = low;
+		for (const ZNVector3& corner : *shape.triangles)
+		{
+			low = ZNVector3((std::min)(low.x, corner.x), (std::min)(low.y, corner.y), (std::min)(low.z, corner.z));
+			high = ZNVector3((std::max)(high.x, corner.x), (std::max)(high.y, corner.y), (std::max)(high.z, corner.z));
+		}
+		return (low + high) * 0.5f;
+	}
+}
+
 void ZNWorldView::AddLeds(size_t index, const ZNSim::Object& object)
 {
 	const auto found = glows.find(object.look);
 	if (found == glows.end())
 		return;
-	glowing.push_back({ index, &found->second, object.look });
+	glowing.push_back({ index, &found->second, object.look, MiddleOf(object.shape) });
+	if (found->second.glow.spill > 0.0f && !found->second.led)
+		scene.Resolve(handles[index])->SetBlocksLamps(false);
 	const size_t own = glowing.size() - 1;
 	if (!found->second.glow.shadow)
 		scene.Resolve(handles[index])->SetCastShadow(false);
@@ -260,6 +279,7 @@ void ZNWorldView::ShowPiece(Merged& merged, int level, const std::vector<ZNSim::
 		ZNGameObject* created = new ZNGameObject();
 		created->SetName(merged.look);
 		created->SetCastShadow(!merged.glow || merged.glow->glow.shadow);
+		created->SetBlocksLamps(!merged.glow || merged.glow->glow.spill == 0.0f);
 		created->GetTransform().position = offset;
 		piece.handle = look.seeThrough ? scene.AddForwardGameObject(created) : scene.AddGameObject(created);
 	}
@@ -352,7 +372,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 				merged = std::prev(mergedLooks.end());
 			}
 			if (merged->glow)
-				glowing.push_back({ handles.size(), merged->glow, object.look });   // for the light around it
+				glowing.push_back({ handles.size(), merged->glow, object.look, MiddleOf(object.shape) });   // for the light around it
 			merged->objects.push_back(handles.size());
 			merged->levels.push_back(0);
 			handles.push_back({});
@@ -715,8 +735,8 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 			const float grown = 1.0f + glow.swell * left * left;
 			scene.Resolve(handles[own.object])->GetTransform().scale = ZNVector3(scale.x * grown, scale.y, scale.z * grown);
 		}
-		if (glow.spill > 0.0f && brightness > 0.0f)
-			spills.push_back({ glow.reach > 0.0f ? object.touchPoint : object.pose.position, &glow, glow.spill * brightness });
+		if (glow.spill > 0.0f && brightness > 0.001f)   // not 0: a little current is left in switched off circuits
+			spills.push_back({ glow.reach > 0.0f ? object.touchPoint : object.pose.position + object.pose.rotation.Rotate(own.middle), &glow, glow.spill * brightness });
 	}
 	const size_t shown = (std::min)(spills.size(), lights.size());
 	std::partial_sort(spills.begin(), spills.begin() + shown, spills.end(), [](const Spill& a, const Spill& b) { return a.strength > b.strength; });
@@ -727,6 +747,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 			continue;
 		const TouchGlow& glow = *spills[i].glow;
 		lights[i]->SetColor(glow.color);
+		lights[i]->SetCastShadow(glow.lampShadows);
 		lights[i]->SetRadius(glow.spillReach);
 		lights[i]->SetAttenuation(1.0f, 0.0f, 48.0f / (glow.spillReach * glow.spillReach));
 		// LEDs are set into something: their light starts above it.

@@ -1,6 +1,6 @@
 
 #define MAX_SPOT_LIGHTS   8
-#define MAX_POINT_LIGHTS  8
+#define MAX_POINT_LIGHTS  16
 #define MAX_DISCO_SOURCES 4
 
 // A facet-covered mirror body (disco ball, monster's mirror tiles) that scatters each
@@ -38,7 +38,7 @@ struct PointLightData
     float attenuationConstant;
     float attenuationLinear;
     float attenuationQuadratic;
-    float padding;
+    int   shadow;   // which cube of lampShadows, below 0: none
 };
 
 cbuffer cbLight : register(b0)
@@ -84,7 +84,11 @@ Texture2D brdfLUT : register(t10);           // Split-sum BRDF LUT (scale,bias i
 
 Texture2D occlusionTexture : register(t11);  // r: openness of the surroundings, g: sunlight that arrives
 
+TextureCubeArray lampShadows : register(t12); // depth around each lamp, see LampShadows.h
+
 SamplerState sampler0 : register(s0);
+SamplerComparisonState shadowSampler : register(s1);
+SamplerState clamped : register(s2);
 
 struct VS_IN
 {
@@ -309,6 +313,59 @@ VS_OUT VS_Main(VS_IN input)
     return output;
 }
 
+#include "noise.hlsli"
+
+// How much of a lamp is seen from a point, 0..1. The lamp is as large as kLamp, so shadows get softer
+// away from what casts them.
+float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, float noise)
+{
+    static const float kLamp = 0.07f;      // its radius, m
+    static const float kNear = 0.05f;      // LampShadows::kNear
+    static const float kTexel = 2.f / 512; // of LampShadows::kSize, 1 m away
+    static const int   kSearch = 8, kSamples = 16;
+
+    const float  scale = lamp.radius / (lamp.radius - kNear);   // depth = scale * (1 - kNear / metres)
+    const float  texel = kTexel * distance;
+    const float3 ray = (at - lamp.position) / distance;
+    const float  facing = max(-dot(ray, normal), 0.12f);
+    const float3 to = at + normal * (0.004f + 1.5f * texel) - lamp.position;
+    const float3 side = normalize(cross(ray, abs(ray.y) < 0.9f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f)));
+    const float3 up = cross(side, ray);
+
+    // Everything around the point is looked at where its ray meets the surface, so that shades nothing itself.
+    float found = 0.f, total = 0.f;
+    [loop] for (int i = 0; i < kSearch; ++i)
+    {
+        const float angle = i * 2.39996323f + noise * 6.2831853f;
+        float3 off = 1.6f * kLamp * sqrt((i + 0.5f) / kSearch) * (cos(angle) * side + sin(angle) * up);
+        off += ray * dot(off, normal) / facing;
+        const float3 way = abs(to + off);
+        const float  mine = max(way.x, max(way.y, way.z));
+        const float  there = kNear / max(1.f - lampShadows.SampleLevel(clamped, float4(to + off, lamp.shadow), 0).r / scale, 1e-4f);
+        if (there < mine - 0.01f)
+        {
+            total += there / mine;
+            found += 1.f;
+        }
+    }
+    [branch] if (found < 0.5f)
+        return 1.f;
+    const float part = max(total / found, 0.05f);   // of the way, where the thing in between is
+    const float radius = clamp(kLamp * (1.f - part) / part, 1.2f * texel, 0.25f);
+
+    float light = 0.f;
+    [loop] for (int j = 0; j < kSamples; ++j)
+    {
+        const float angle = j * 2.39996323f + noise * 6.2831853f;
+        float3 off = radius * sqrt((j + 0.5f) / kSamples) * (cos(angle) * side + sin(angle) * up);
+        off += ray * dot(off, normal) / facing;
+        const float3 way = abs(to + off);
+        const float  mine = max(way.x, max(way.y, way.z)) - 0.004f;
+        light += lampShadows.SampleCmpLevelZero(shadowSampler, float4(to + off, lamp.shadow), scale * (1.f - kNear / mine));
+    }
+    return light / kSamples;
+}
+
 float4 PS_Main(VS_OUT input) : SV_Target
 {
     // Sample G-Buffer
@@ -393,11 +450,17 @@ float4 PS_Main(VS_OUT input) : SV_Target
                                     pt.attenuationLinear    * ptDist +
                                     pt.attenuationQuadratic * ptDist * ptDist);
 
-        float3 radiance_pt = pt.color * pt.intensity * atten * falloff;
-        Lo += CalculatePBR(N, V, L_pt, radiance_pt, albedo, metallic, roughness);
+        // Really skipped where no light arrives: looking for shadows takes far longer than all the rest.
+        [branch] if (falloff > 0.0f && dot(N, L_pt) > 0.0f)
+        {
+            [branch] if (pt.shadow >= 0)
+                atten *= LampLight(worldPos, N, pt, ptDist, PixelNoise(input.pos.xy));
+            float3 radiance_pt = pt.color * pt.intensity * atten * falloff;
+            Lo += CalculatePBR(N, V, L_pt, radiance_pt, albedo, metallic, roughness);
+        }
     }
 
-    // Lamps cast no shadows, so at least corners and gaps get less of them.
+    // Most small lights cast no shadows, so at least corners and gaps get less of them.
     Lo = lerp(Lo * ao, Lo, 0.45f) + LoSun;
 
     // Image-Based Lighting (split-sum approximation, Karis 2013): diffuse irradiance +

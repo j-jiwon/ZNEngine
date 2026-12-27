@@ -10,6 +10,7 @@
 #include "SkyboxRenderer.h"
 #include "DeferredLightingPass.h"
 #include "ShadowMap.h"
+#include "LampShadows.h"
 
 using namespace ZNFramework;
 
@@ -78,6 +79,10 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     ShadowMap* shadowMap = new ShadowMap();
     shadowMap->Init(2048, 2048);
     queue.SetShadowMap(shadowMap);
+
+    LampShadows* lampShadows = new LampShadows();
+    lampShadows->Init();
+    queue.SetLampShadows(lampShadows);
 
     // Deferred lighting output, tone-mapped later
     RenderTexture* sceneColor = new RenderTexture();

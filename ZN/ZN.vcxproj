@@ -142,6 +142,8 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\SkyboxPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ToneMappingPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ShadowPass.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\LampShadowPass.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SpotLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.h" />
@@ -252,6 +254,7 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ScreenEffect.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OcclusionPass.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">
       <!-- Runs over millions of pixels while loading: seconds without optimization -->

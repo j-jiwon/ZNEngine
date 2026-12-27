@@ -67,14 +67,19 @@ bool ZNScene::InstancingUsable(const ZNShader* instancedShader)
 // SceneBinding::Apply / VehicleScene::SpawnCarInstance, both hand every instance the SAME shared
 // Mesh*) into instanced batches; anything with a unique Mesh (Ground, EGO, other scenes' one-off
 // objects) comes back in `singles` for the unchanged per-object path.
-void ZNScene::BuildMeshBatches(bool forward, bool shadowCastersOnly,
+bool ZNScene::Casts(const ZNGameObject& object, Casters casters)
+{
+	return casters == Casters::All || (object.GetCastShadow() && (casters == Casters::Sun || object.GetBlocksLamps()));
+}
+
+void ZNScene::BuildMeshBatches(bool forward, Casters casters,
                                std::vector<MeshBatch>& batches,
                                std::vector<ZNGameObject*>& singles) const
 {
 	std::unordered_map<ZNMesh*, std::vector<ZNGameObject*>> byMesh;
 	ForEachLiveObject(forward, [&](ZNGameObject* obj) {
 		if (!obj->IsVisible() || !obj->GetMesh()) return;
-		if (shadowCastersOnly && !obj->GetCastShadow()) return;
+		if (!Casts(*obj, casters)) return;
 		byMesh[obj->GetMesh()].push_back(obj);
 	});
 
@@ -127,7 +132,7 @@ void ZNScene::Render()
 
 	std::vector<MeshBatch>     batched;
 	std::vector<ZNGameObject*> singles;
-	BuildMeshBatches(false, false, batched, singles);
+	BuildMeshBatches(false, Casters::All, batched, singles);
 
 	// Draw every batch first, all under one PSO bind...
 	if (!batched.empty())
@@ -156,16 +161,34 @@ void ZNScene::Render()
 	}
 }
 
-void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader)
+// Only meshes that are drawn with a solid look: a house shown see-through lets the light of lamps pass too.
+uint64 ZNScene::GetLampShadowVersion() const
 {
+	uint64 version = 14695981039346656037ull;   // FNV-1a
+	const auto add = [&](const void* data, size_t bytes) {
+		for (size_t i = 0; i < bytes; ++i)
+			version = (version ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
+	};
+	ForEachLiveObject(false, [&](ZNGameObject* obj) {
+		if (!obj->IsVisible() || !obj->GetMesh() || !Casts(*obj, Casters::Lamps)) return;
+		const uint64    mesh = obj->GetMesh()->GetVersion();
+		const ZNMatrix4 world = obj->GetWorldMatrix();
+		add(&mesh, sizeof(mesh));
+		add(&world, sizeof(world));
+	});
+	return version;
+}
+
+void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp)
+{
+	const Casters casters = ofLamp ? Casters::Lamps : Casters::Sun;
 	// Shadow casters come from the deferred (opaque) list. Forward/transparent objects (glass,
 	// windows) intentionally cast no shadow.
 	ZNShader* instancedShader = ZNGraphicsContext::GetInstance().GetShadowInstancedShader();
 
 	if (!InstancingUsable(instancedShader))
 	{
-		// Each object self-filters on castShadow.
-		ForEachLiveObject(false, [&](ZNGameObject* obj) { obj->RenderShadow(lightViewProj, shadowShader); });
+		ForEachLiveObject(false, [&](ZNGameObject* obj) { if (Casts(*obj, casters)) obj->RenderShadow(lightViewProj, shadowShader); });
 		return;
 	}
 
@@ -173,7 +196,7 @@ void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShade
 	// non-casters batches only its casters.
 	std::vector<MeshBatch>     batched;
 	std::vector<ZNGameObject*> singles;
-	BuildMeshBatches(false, true, batched, singles);
+	BuildMeshBatches(false, casters, batched, singles);
 
 	std::vector<ZNMatrix4> worldMatrices;
 	for (auto& batch : batched)
@@ -461,7 +484,7 @@ void ZNScene::AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
 
 		std::vector<MeshBatch>     batched;
 		std::vector<ZNGameObject*> singles;
-		BuildMeshBatches(false, false, batched, singles);
+		BuildMeshBatches(false, Casters::All, batched, singles);
 
 		std::vector<ZNMatrix4> worldMatrices;
 		for (auto& batch : batched)
