@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Math">
+      <UniqueIdentifier>{d5daf32f-f6c3-574f-9e04-89338df8b449}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Simulation">
+      <UniqueIdentifier>{0d2dab4f-2092-5f17-b867-bb1790d3daa2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Simulation\Rules">
+      <UniqueIdentifier>{a681629f-2790-5f66-b420-94a4d2cb30dc}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNLinearTransform2.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNLinearTransform3.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNMatrix2.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNMatrix3.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNQuaternion.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNVector2.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNVector3.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNVector4.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rule.h">
+      <Filter>Simulation</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\CircuitRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\CircuitRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\DriveRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\HeatRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\HeatRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\HitRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\KickRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\KickRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\PhysicsRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\PhysicsRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\PlumbingRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\PlumbingRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\PortalRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\PortalRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\RecordRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\RecordRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\ReturnFallenRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\ReturnFallenRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\TouchRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\TouchRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\VolumeRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\VolumeRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\WalkRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\WalkRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Rules\WaveRule.cpp">
+      <Filter>Simulation\Rules</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Rules\WaveRule.h">
+      <Filter>Simulation\Rules</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\ShapeMath.cpp">
+      <Filter>Simulation</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\ShapeMath.h">
+      <Filter>Simulation</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\Simulation.cpp">
+      <Filter>Simulation</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\Simulation.h">
+      <Filter>Simulation</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\World.cpp">
+      <Filter>Simulation</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\World.h">
+      <Filter>Simulation</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Simulation\WorldFile.cpp">
+      <Filter>Simulation</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Simulation\WorldFile.h">
+      <Filter>Simulation</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

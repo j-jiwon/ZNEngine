@@ -1,8 +1,8 @@
 #include "Texture.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
-#include "Graphics/ZNGraphicsContext.h"
-#include "DDSTextureLoader12.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
+#include "DirectX/DDSTextureLoader12.h"
 #include <filesystem>
 #include <iomanip>
 #include <sstream>

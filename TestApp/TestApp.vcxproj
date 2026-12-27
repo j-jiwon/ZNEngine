@@ -122,60 +122,57 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="App.cpp" />
-    <ClCompile Include="Framework\CCTVScene.cpp" />
-    <ClCompile Include="Framework\FallingBallScene.cpp" />
-    <ClCompile Include="Framework\ElectricRoomScene.cpp" />
-    <ClCompile Include="Framework\HouseScene.cpp" />
-    <ClCompile Include="Framework\VolumeScene.cpp" />
-    <ClCompile Include="Framework\MirrorBallScene.cpp" />
-    <ClCompile Include="Framework\PinballScene.cpp" />
-    <ClCompile Include="Framework\PoolScene.cpp" />
-    <ClCompile Include="Framework\Sounds.cpp" />
-    <ClCompile Include="Framework\SceneDebugUI.cpp" />
-    <ClCompile Include="Framework\UILayout.cpp" />
-    <ClCompile Include="Framework\SceneModels.cpp" />
-    <ClCompile Include="Framework\TestGameScene.cpp" />
-    <ClCompile Include="Framework\VehicleScene.cpp" />
-    <ClCompile Include="Framework\WorldScene.cpp" />
-    <ClCompile Include="Framework\Vehicle\SyntheticSource.cpp" />
-    <ClCompile Include="Framework\Vehicle\FrameInterpolator.cpp" />
-    <ClCompile Include="Framework\Vehicle\LogFormat.cpp" />
-    <ClCompile Include="Framework\Vehicle\LogPlaybackSource.cpp" />
-    <ClCompile Include="Framework\Vehicle\SceneBinding.cpp" />
+    <ClCompile Include="Scenes\CCTVScene.cpp" />
+    <ClCompile Include="Scenes\FallingBallScene.cpp" />
+    <ClCompile Include="Scenes\ElectricRoomScene.cpp" />
+    <ClCompile Include="Scenes\HouseScene.cpp" />
+    <ClCompile Include="Scenes\VolumeScene.cpp" />
+    <ClCompile Include="Scenes\MirrorBallScene.cpp" />
+    <ClCompile Include="Scenes\PinballScene.cpp" />
+    <ClCompile Include="Scenes\PoolScene.cpp" />
+    <ClCompile Include="Scenes\Sounds.cpp" />
+    <ClCompile Include="UI\SceneDebugUI.cpp" />
+    <ClCompile Include="UI\UILayout.cpp" />
+    <ClCompile Include="Scenes\SceneModels.cpp" />
+    <ClCompile Include="Scenes\TestGameScene.cpp" />
+    <ClCompile Include="Scenes\VehicleScene.cpp" />
+    <ClCompile Include="Scenes\WorldScene.cpp" />
+    <ClCompile Include="Vehicle\SyntheticSource.cpp" />
+    <ClCompile Include="Vehicle\FrameInterpolator.cpp" />
+    <ClCompile Include="Vehicle\LogFormat.cpp" />
+    <ClCompile Include="Vehicle\LogPlaybackSource.cpp" />
+    <ClCompile Include="Vehicle\SceneBinding.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ZN\ZN.vcxproj">
       <Project>{55b268e0-3aaa-4f8c-a526-2a7c9f81cc35}</Project>
     </ProjectReference>
-    <ProjectReference Include="..\ZNSim\ZNSim.vcxproj">
-      <Project>{3b0c6b0e-6d0b-4e39-9a53-0c5c0b1e7a11}</Project>
-    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Framework\CCTVScene.h" />
-    <ClInclude Include="Framework\FallingBallScene.h" />
-    <ClInclude Include="Framework\ElectricRoomScene.h" />
-    <ClInclude Include="Framework\HouseScene.h" />
-    <ClInclude Include="Framework\VolumeScene.h" />
-    <ClInclude Include="Framework\MirrorBallScene.h" />
-    <ClInclude Include="Framework\PinballScene.h" />
-    <ClInclude Include="Framework\PoolScene.h" />
-    <ClInclude Include="Framework\Sounds.h" />
-    <ClInclude Include="Framework\SceneDebugUI.h" />
-    <ClInclude Include="Framework\SceneManager.h" />
-    <ClInclude Include="Framework\SceneModels.h" />
-    <ClInclude Include="Framework\TestGameScene.h" />
-    <ClInclude Include="Framework\UILayout.h" />
-    <ClInclude Include="Framework\VehicleScene.h" />
-    <ClInclude Include="Framework\WorldScene.h" />
-    <ClInclude Include="Framework\Vehicle\FrameData.h" />
-    <ClInclude Include="Framework\Vehicle\IDataSource.h" />
-    <ClInclude Include="Framework\Vehicle\SyntheticSource.h" />
-    <ClInclude Include="Framework\Vehicle\FrameInterpolator.h" />
-    <ClInclude Include="Framework\Vehicle\FrameLerp.h" />
-    <ClInclude Include="Framework\Vehicle\LogFormat.h" />
-    <ClInclude Include="Framework\Vehicle\LogPlaybackSource.h" />
-    <ClInclude Include="Framework\Vehicle\SceneBinding.h" />
+    <ClInclude Include="Scenes\CCTVScene.h" />
+    <ClInclude Include="Scenes\FallingBallScene.h" />
+    <ClInclude Include="Scenes\ElectricRoomScene.h" />
+    <ClInclude Include="Scenes\HouseScene.h" />
+    <ClInclude Include="Scenes\VolumeScene.h" />
+    <ClInclude Include="Scenes\MirrorBallScene.h" />
+    <ClInclude Include="Scenes\PinballScene.h" />
+    <ClInclude Include="Scenes\PoolScene.h" />
+    <ClInclude Include="Scenes\Sounds.h" />
+    <ClInclude Include="UI\SceneDebugUI.h" />
+    <ClInclude Include="Scenes\SceneManager.h" />
+    <ClInclude Include="Scenes\SceneModels.h" />
+    <ClInclude Include="Scenes\TestGameScene.h" />
+    <ClInclude Include="UI\UILayout.h" />
+    <ClInclude Include="Scenes\VehicleScene.h" />
+    <ClInclude Include="Scenes\WorldScene.h" />
+    <ClInclude Include="Vehicle\FrameData.h" />
+    <ClInclude Include="Vehicle\IDataSource.h" />
+    <ClInclude Include="Vehicle\SyntheticSource.h" />
+    <ClInclude Include="Vehicle\FrameInterpolator.h" />
+    <ClInclude Include="Vehicle\FrameLerp.h" />
+    <ClInclude Include="Vehicle\LogFormat.h" />
+    <ClInclude Include="Vehicle\LogPlaybackSource.h" />
+    <ClInclude Include="Vehicle\SceneBinding.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyAssimpRuntime" AfterTargets="Build" Condition="'$(Platform)'=='x64'">

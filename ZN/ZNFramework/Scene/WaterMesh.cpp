@@ -1,5 +1,5 @@
 #include "WaterMesh.h"
-#include "../../ZNFramework.h"
+#include "ZNFramework.h"
 #include <algorithm>
 
 using namespace ZNFramework;

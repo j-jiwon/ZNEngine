@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
-#include "../ZNTransform.h"
+#include "ZNFramework/Math/ZNTransform.h"
 #include "ZNObjectHandle.h"
 
 namespace ZNFramework

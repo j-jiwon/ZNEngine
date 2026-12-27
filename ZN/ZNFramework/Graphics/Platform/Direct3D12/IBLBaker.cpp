@@ -2,9 +2,9 @@
 #include "GraphicsDevice.h"
 #include "Shader.h"
 #include "CommandQueue.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include "ZNFramework.h"
-#include "../../../Math/ZNVector3.h"
+#include "ZNFramework/Math/ZNVector3.h"
 
 using namespace ZNFramework;
 

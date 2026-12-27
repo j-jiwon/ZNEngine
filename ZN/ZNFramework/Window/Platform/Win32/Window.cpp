@@ -1,8 +1,8 @@
 #pragma once
 #include "Window.h"
-#include "Math/ZNMath.h"
-#include "ZNInputDef.h"
-#include "ZNLog.h"
+#include "ZNFramework/Math/ZNMath.h"
+#include "ZNFramework/Window/ZNInputDef.h"
+#include "ZNFramework/Core/ZNLog.h"
 #include <iostream>
 #include <windowsx.h>
 #include <dwmapi.h>

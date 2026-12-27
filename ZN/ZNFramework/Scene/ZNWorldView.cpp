@@ -1,8 +1,8 @@
 #include "ZNWorldView.h"
 #include "BasinMesh.h"
 #include "WaterMesh.h"
-#include "../../ZNFramework.h"
-#include "ZNSim/Simulation.h"
+#include "ZNFramework.h"
+#include "ZNFramework/Simulation/Simulation.h"
 #include <algorithm>
 #include <cmath>
 #include <set>

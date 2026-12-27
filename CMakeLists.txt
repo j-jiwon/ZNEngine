@@ -38,29 +38,30 @@ function(optimize_always)
 endfunction()
 
 # ---- Jolt: the physics, unchanged. The settings are shared with everything that includes its headers.
-file(GLOB_RECURSE JOLT_FILES CONFIGURE_DEPENDS ZNSim/ThirdParty/Jolt/*.cpp ZNSim/ThirdParty/Jolt/*.h ZNSim/ThirdParty/Jolt/*.inl)
+file(GLOB_RECURSE JOLT_FILES CONFIGURE_DEPENDS ZN/ZNFramework/ThirdParty/Jolt/*.cpp ZN/ZNFramework/ThirdParty/Jolt/*.h ZN/ZNFramework/ThirdParty/Jolt/*.inl)
 list(FILTER JOLT_FILES EXCLUDE REGEX "/Jolt/(Compute/(DX12|VK|MTL)|Shaders)/")
 add_library(Jolt STATIC ${JOLT_FILES})
-target_include_directories(Jolt PUBLIC ZNSim/ThirdParty)
+target_include_directories(Jolt PUBLIC ZN/ZNFramework/ThirdParty)
 target_compile_definitions(Jolt PUBLIC JPH_CROSS_PLATFORM_DETERMINISTIC $<$<CONFIG:Debug>:JPH_DEBUG>)
 
-# ---- ZNSim: the world. Knows neither windows nor graphics.
-file(GLOB SIM_FILES CONFIGURE_DEPENDS ZNSim/*.cpp ZNSim/*.h)
+# ---- ZNSim: the world, the part of the engine that knows neither windows nor graphics. A library of its own,
+# so that it stays that way and the tests need nothing else. ZN brings it along: the app only asks for ZN.
+file(GLOB_RECURSE SIM_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Simulation/*.cpp ZN/ZNFramework/Simulation/*.h)
 file(GLOB MATH_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Math/*.cpp ZN/ZNFramework/Math/*.h)
 add_library(ZNSim STATIC ${SIM_FILES} ${MATH_FILES})
-target_include_directories(ZNSim PUBLIC . ZN ZN/ZNFramework/ThirdParty)
+target_include_directories(ZNSim PUBLIC ZN ZN/ZNFramework/ThirdParty)
 target_link_libraries(ZNSim PRIVATE Jolt)
 optimize_always(${SIM_FILES} ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework/Math/ZNVector3.cpp)
 
-# ---- ZNSimTests: checks the world without a window.
-add_executable(ZNSimTests ZNSimTests/main.cpp)
-target_link_libraries(ZNSimTests PRIVATE ZNSim)
+# ---- Tests: checks the world without a window.
+add_executable(Tests Tests/main.cpp)
+target_link_libraries(Tests PRIVATE ZNSim)
 enable_testing()
 foreach(group basics house walk waves volumes pinball)
-	add_test(NAME ${group} COMMAND ZNSimTests "${CMAKE_SOURCE_DIR}/Resources" ${group})
+	add_test(NAME ${group} COMMAND Tests "${CMAKE_SOURCE_DIR}/Resources" ${group})
 endforeach()
 
-set_target_properties(Jolt ZNSim ZNSimTests PROPERTIES FOLDER World)
+set_target_properties(Jolt ZNSim Tests PROPERTIES FOLDER World)
 
 # ---- MacTest: a window on the Mac. Shaders are HLSL everywhere, and turned into Metal's language here.
 if(APPLE)
@@ -97,7 +98,7 @@ if(APPLE)
 
 		file(GLOB MAC_FILES CONFIGURE_DEPENDS
 			MacTest/*.mm
-			ZN/ZNFramework/*.cpp
+			ZN/ZNFramework/Core/*.cpp ZN/ZNFramework/Core/*.h
 			ZN/ZNFramework/Audio/Platform/Mac/*.cpp
 			ZN/ZNFramework/Graphics/ZNM*.cpp ZN/ZNFramework/Graphics/Lights/*.cpp
 			ZN/ZNFramework/Graphics/Effects/*.cpp ZN/ZNFramework/Graphics/Effects/*.h
@@ -106,11 +107,11 @@ if(APPLE)
 			ZN/ZNFramework/ThirdParty/imgui/imgui.cpp ZN/ZNFramework/ThirdParty/imgui/imgui_draw.cpp
 			ZN/ZNFramework/ThirdParty/imgui/imgui_tables.cpp ZN/ZNFramework/ThirdParty/imgui/imgui_widgets.cpp
 			ZN/ZNFramework/Window/Platform/Mac/*.mm ZN/ZNFramework/Window/Platform/Mac/*.h)
-		set(MAC_SCENES WorldScene PinballScene SceneDebugUI UILayout Sounds)
-		list(TRANSFORM MAC_SCENES PREPEND TestApp/Framework/)
+		set(MAC_SCENES Scenes/WorldScene Scenes/PinballScene Scenes/Sounds UI/SceneDebugUI UI/UILayout)
+		list(TRANSFORM MAC_SCENES PREPEND TestApp/)
 		list(TRANSFORM MAC_SCENES APPEND .cpp)
 		add_executable(MacTest ${MAC_FILES} ${MAC_SCENES})
-		target_include_directories(MacTest PRIVATE ZN/ZNFramework ZN/ZNFramework/ThirdParty/imgui)
+		target_include_directories(MacTest PRIVATE . ZN/ZNFramework ZN/ZNFramework/ThirdParty/imgui)
 		target_compile_options(MacTest PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 		target_link_libraries(MacTest PRIVATE ZNSim "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore")
 		add_dependencies(MacTest MetalShaders)
@@ -126,7 +127,7 @@ endif()
 
 # ---- ZN: the engine. Direct3D 12 and Windows only for now.
 file(GLOB_RECURSE ENGINE_FILES CONFIGURE_DEPENDS ZN/ZNFramework/*.cpp ZN/ZNFramework/*.h)
-list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/Math/|/Platform/(Mac|Metal)/")
+list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/(Math|Simulation)/|/ThirdParty/Jolt/|/Platform/(Mac|Metal)/")
 add_library(ZN STATIC ${ENGINE_FILES})
 target_include_directories(ZN PUBLIC Library/Include ZN/ZNFramework ZN/ZNFramework/ThirdParty/imgui)
 target_compile_definitions(ZN PUBLIC UNICODE _UNICODE PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
@@ -142,6 +143,7 @@ optimize_always(
 # ---- TestApp: the scenes.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)
 add_executable(TestApp ${APP_FILES})
+target_include_directories(TestApp PRIVATE .)
 target_link_libraries(TestApp PRIVATE ZN)
 add_custom_command(TARGET TestApp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
 	"${CMAKE_SOURCE_DIR}/Library/Bin/x64/assimp-vc143-mt.dll" "$<TARGET_FILE_DIR:TestApp>")

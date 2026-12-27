@@ -31,12 +31,12 @@ using uint64 = std::uint64_t;
 #include "ZNFramework/Math/ZNAffineTransform2.h"
 #include "ZNFramework/Math/ZNAffineTransform3.h"
 
-#include "ZNFramework/ZNColor.h"
-#include "ZNFramework/ZNCamera.h"
-#include "ZNFramework/ZNTimer.h"
-#include "ZNFramework/ZNLog.h"
+#include "ZNFramework/Graphics/ZNColor.h"
+#include "ZNFramework/Scene/ZNCamera.h"
+#include "ZNFramework/Core/ZNTimer.h"
+#include "ZNFramework/Core/ZNLog.h"
 
-#include "ZNFramework/ZNInputDef.h"
+#include "ZNFramework/Window/ZNInputDef.h"
 
 #include "ZNFramework/Application/ZNApplication.h"
 #include "ZNFramework/Window/ZNWindow.h"
@@ -61,7 +61,7 @@ using uint64 = std::uint64_t;
 
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
-#include "ZNFramework/ZNTransform.h"
+#include "ZNFramework/Math/ZNTransform.h"
 
 namespace ZNFramework
 {

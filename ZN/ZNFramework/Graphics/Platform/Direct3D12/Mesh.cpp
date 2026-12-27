@@ -8,7 +8,7 @@
 #include "Shader.h"
 #include "ShadowMap.h"
 #include "IBLBaker.h"
-#include "Graphics/ZNLight.h"
+#include "ZNFramework/Graphics/ZNLight.h"
 
 using namespace ZNFramework;
 

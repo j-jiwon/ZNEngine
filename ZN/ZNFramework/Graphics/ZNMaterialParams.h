@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include "../Math/ZNVector4.h"
+#include "ZNFramework/Math/ZNVector4.h"
 
 namespace ZNFramework
 {

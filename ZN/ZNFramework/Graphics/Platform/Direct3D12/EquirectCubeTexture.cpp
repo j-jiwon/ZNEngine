@@ -1,7 +1,7 @@
 #include "EquirectCubeTexture.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
-#include "Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include <cmath>
 #include <map>
 #include <ppl.h>

@@ -1,6 +1,6 @@
 #pragma once
-#include "../ZNLight.h"
-#include "../../Math/ZNVector3.h"
+#include "ZNFramework/Graphics/ZNLight.h"
+#include "ZNFramework/Math/ZNVector3.h"
 
 namespace ZNFramework
 {

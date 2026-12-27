@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>16.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{3b0c6b0e-6d0b-4e39-9a53-0c5c0b1e7a11}</ProjectGuid>
+    <RootNamespace>ZNSim</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="ZNFramework\ThirdParty\Jolt.props" />
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)Build\$(Platform)_$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)Build\Intermediates\$(ProjectName)_$(Platform)_$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SolutionDir);$(SolutionDir)ZN;$(SolutionDir)ZN\ZNFramework\ThirdParty;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="ZNFramework\Simulation\Rules\DriveRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\HitRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\WalkRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\KickRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\PhysicsRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\PortalRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\ShapeMath.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\TouchRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\VolumeRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\WaveRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\CircuitRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\PlumbingRule.cpp">
+      <!-- Solves many equations: slow without optimization while a cistern fills up -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\HeatRule.cpp">
+      <!-- Goes through all water in the pipes every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\RecordRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\ReturnFallenRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Simulation.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\World.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\WorldFile.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNLinearTransform2.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNLinearTransform3.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNMatrix2.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNMatrix3.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNQuaternion.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNVector2.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNVector3.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNVector4.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\WalkRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\KickRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\PhysicsRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\PortalRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\ShapeMath.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\TouchRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\VolumeRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\WaveRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\CircuitRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\PlumbingRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\HeatRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\RecordRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\ReturnFallenRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Simulation.h" />
+    <ClInclude Include="ZNFramework\Simulation\World.h" />
+    <ClInclude Include="ZNFramework\Simulation\WorldFile.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="ZNFramework\ThirdParty\Jolt.vcxproj">
+      <Project>{8c5f3e52-1a77-4b0b-9d5e-2f6a7b0c4d33}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

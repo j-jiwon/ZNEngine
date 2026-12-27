@@ -1,7 +1,7 @@
 #include "DeferredLightingPass.h"
 #include "GBufferManager.h"
 #include "ShadowMap.h"
-#include "Graphics/Effects/ZNOcclusion.h"
+#include "ZNFramework/Graphics/Effects/ZNOcclusion.h"
 #include "Shader.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
@@ -9,9 +9,9 @@
 #include "RenderTexture.h"
 #include "LampShadows.h"
 #include "ZNFramework.h"
-#include "../../ZNLight.h"
-#include "../../../Math/ZNVector3.h"
-#include "../../../ZNCamera.h"
+#include "ZNFramework/Graphics/ZNLight.h"
+#include "ZNFramework/Math/ZNVector3.h"
+#include "ZNFramework/Scene/ZNCamera.h"
 
 using namespace ZNFramework;
 

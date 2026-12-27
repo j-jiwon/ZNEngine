@@ -1,5 +1,5 @@
 #pragma once
-#include "Graphics/ZNCubeTexture.h"
+#include "ZNFramework/Graphics/ZNCubeTexture.h"
 #include "D3D12Utils.h"
 
 namespace ZNFramework {

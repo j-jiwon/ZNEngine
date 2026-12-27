@@ -1,5 +1,5 @@
 #pragma once
-#include "Graphics/ZNSwapChain.h"
+#include "ZNFramework/Graphics/ZNSwapChain.h"
 #include "RenderTexture.h"
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
 

@@ -1,5 +1,5 @@
 #include "BasinMesh.h"
-#include "../../ZNFramework.h"
+#include "ZNFramework.h"
 #include <algorithm>
 #include <cmath>
 

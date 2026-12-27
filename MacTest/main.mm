@@ -1,15 +1,15 @@
 // The pinball board on the Mac: the same scene as in TestApp, drawn with Metal and simple light.
 // Hold and release Space to launch, Z and / (or the arrows) for the flippers. V is the next view, P stops
 // the time, R starts again, Esc closes the window. The panels and sounds are still to come.
-#include "TestApp/Framework/PinballScene.h"
+#include "TestApp/Scenes/PinballScene.h"
 #include "ZNFramework.h"
-#include "Graphics/Effects/ZNAntialias.h"
-#include "Graphics/Effects/ZNBloom.h"
-#include "Graphics/Effects/ZNToneMapping.h"
-#include "Graphics/Platform/Metal/RenderCommands.h"
-#include "Graphics/Platform/Metal/RenderTexture.h"
-#include "Scene/ZNSceneDrawer.h"
-#include "Window/Platform/Mac/Window.h"
+#include "ZNFramework/Graphics/Effects/ZNAntialias.h"
+#include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNToneMapping.h"
+#include "ZNFramework/Graphics/Platform/Metal/RenderCommands.h"
+#include "ZNFramework/Graphics/Platform/Metal/RenderTexture.h"
+#include "ZNFramework/Scene/ZNSceneDrawer.h"
+#include "ZNFramework/Window/Platform/Mac/Window.h"
 #include <imgui.h>
 #include <chrono>
 #include <cstdio>

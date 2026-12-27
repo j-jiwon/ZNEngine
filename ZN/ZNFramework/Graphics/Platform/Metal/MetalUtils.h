@@ -1,6 +1,6 @@
 #pragma once
 #import <Metal/Metal.h>
-#include "Graphics/TextureFormat.h"
+#include "ZNFramework/Graphics/TextureFormat.h"
 
 // For .mm files only.
 namespace ZNFramework

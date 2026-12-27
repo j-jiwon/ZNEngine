@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <wrl.h>
 #include <dxgi1_4.h>
-#include "d3dx12.h"
+#include "DirectX/d3dx12.h"
 #include <system_error>
 #include <assert.h>
 #include <D3Dcompiler.h>
@@ -12,7 +12,7 @@
 #include "DirectXTex/DirectXTex.inl"
 
 #include "ZNFramework.h"
-#include "Graphics/TextureFormat.h"
+#include "ZNFramework/Graphics/TextureFormat.h"
 
 //#include <DirectXMath.h>
 //#include <DirectXCollision.h>

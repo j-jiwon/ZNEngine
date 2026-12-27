@@ -8,7 +8,7 @@
 #include "GBufferManager.h"
 #include "IBLBaker.h"
 #include "ZNFramework.h"
-#include "../../ZNLight.h"
+#include "ZNFramework/Graphics/ZNLight.h"
 #include <algorithm>
 #include <cstring>
 

@@ -1,86 +1,149 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Source Files">
-      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    <Filter Include="Scenes">
+      <UniqueIdentifier>{7b3e9b8e-8f0c-52bd-bbcd-d168f2673c74}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Header Files">
-      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
-    </Filter>
-    <Filter Include="Resource Files">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    <Filter Include="UI">
+      <UniqueIdentifier>{ec279121-7878-5b8d-be55-186c1ecec898}</UniqueIdentifier>
     </Filter>
     <Filter Include="Vehicle">
-      <UniqueIdentifier>{a1b2c3d4-0001-4a5b-9c8d-000000000001}</UniqueIdentifier>
+      <UniqueIdentifier>{e6be78cf-ea29-55e3-9a4d-112d5b0e8a77}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Framework\VehicleScene.cpp">
+    <ClCompile Include="App.cpp" />
+    <ClCompile Include="Scenes\CCTVScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\CCTVScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\ElectricRoomScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\ElectricRoomScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\FallingBallScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\FallingBallScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\HouseScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\HouseScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\MirrorBallScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\MirrorBallScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\PinballScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\PinballScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\PoolScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\PoolScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\SceneManager.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\SceneModels.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\SceneModels.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\Sounds.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\Sounds.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\TestGameScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\TestGameScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\VehicleScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\VehicleScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\VolumeScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\VolumeScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\WorldScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\WorldScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="UI\SceneDebugUI.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClInclude Include="UI\SceneDebugUI.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClCompile Include="UI\UILayout.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
+    <ClInclude Include="UI\UILayout.h">
+      <Filter>UI</Filter>
+    </ClInclude>
+    <ClInclude Include="Vehicle\FrameData.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClCompile Include="Vehicle\FrameInterpolator.cpp">
       <Filter>Vehicle</Filter>
     </ClCompile>
-    <ClCompile Include="Framework\Vehicle\SyntheticSource.cpp">
+    <ClInclude Include="Vehicle\FrameInterpolator.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="Vehicle\FrameLerp.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="Vehicle\IDataSource.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClCompile Include="Vehicle\LogFormat.cpp">
       <Filter>Vehicle</Filter>
     </ClCompile>
-    <ClCompile Include="Framework\Vehicle\FrameInterpolator.cpp">
+    <ClInclude Include="Vehicle\LogFormat.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClCompile Include="Vehicle\LogPlaybackSource.cpp">
       <Filter>Vehicle</Filter>
     </ClCompile>
-    <ClCompile Include="Framework\Vehicle\LogFormat.cpp">
+    <ClInclude Include="Vehicle\LogPlaybackSource.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClCompile Include="Vehicle\SceneBinding.cpp">
       <Filter>Vehicle</Filter>
     </ClCompile>
-    <ClCompile Include="Framework\Vehicle\LogPlaybackSource.cpp">
+    <ClInclude Include="Vehicle\SceneBinding.h">
+      <Filter>Vehicle</Filter>
+    </ClInclude>
+    <ClCompile Include="Vehicle\SyntheticSource.cpp">
       <Filter>Vehicle</Filter>
     </ClCompile>
-    <ClCompile Include="Framework\Vehicle\SceneBinding.cpp">
+    <ClInclude Include="Vehicle\SyntheticSource.h">
       <Filter>Vehicle</Filter>
-    </ClCompile>
-    <ClInclude Include="Framework\VehicleScene.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\FrameData.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\IDataSource.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\SyntheticSource.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\FrameInterpolator.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\FrameLerp.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\LogFormat.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\LogPlaybackSource.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\Vehicle\SceneBinding.h">
-      <Filter>Vehicle</Filter>
-    </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="App.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Framework\SceneModels.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Framework\TestGameScene.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="Framework\SceneModels.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Framework\TestGameScene.h">
-      <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

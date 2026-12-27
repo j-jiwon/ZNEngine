@@ -1,9 +1,9 @@
 #include "ZNGameObject.h"
 #include <algorithm>
-#include "../ZNFramework.h"
-#include "../Graphics/ZNMesh.h"
-#include "../Graphics/ZNMaterial.h"
-#include "../Math/ZNMatrix4.h"
+#include "ZNFramework.h"
+#include "ZNFramework/Graphics/ZNMesh.h"
+#include "ZNFramework/Graphics/ZNMaterial.h"
+#include "ZNFramework/Math/ZNMatrix4.h"
 
 using namespace ZNFramework;
 

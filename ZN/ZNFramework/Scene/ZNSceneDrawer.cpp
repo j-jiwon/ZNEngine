@@ -1,7 +1,7 @@
 #include "ZNSceneDrawer.h"
-#include "../Graphics/ZNPipeline.h"
-#include "../Graphics/ZNRenderCommands.h"
-#include "../Graphics/ZNRenderTexture.h"
+#include "ZNFramework/Graphics/ZNPipeline.h"
+#include "ZNFramework/Graphics/ZNRenderCommands.h"
+#include "ZNFramework/Graphics/ZNRenderTexture.h"
 #include <map>
 #include <utility>
 

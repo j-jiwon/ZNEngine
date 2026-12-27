@@ -1,5 +1,5 @@
 #pragma once
-#include "Graphics/ZNDepthStencilBuffer.h"
+#include "ZNFramework/Graphics/ZNDepthStencilBuffer.h"
 #include "D3D12Utils.h"
 
 using namespace std;

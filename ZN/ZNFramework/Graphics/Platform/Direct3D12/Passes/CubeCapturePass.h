@@ -1,8 +1,8 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../CubeRenderTexture.h"
-#include "Graphics/ZNGraphicsContext.h"
-#include "ZNFramework/ZNCamera.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/CubeRenderTexture.h"
+#include "ZNFramework/Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Scene/ZNCamera.h"
 #include <d3d12.h>
 #include <functional>
 #include <string>

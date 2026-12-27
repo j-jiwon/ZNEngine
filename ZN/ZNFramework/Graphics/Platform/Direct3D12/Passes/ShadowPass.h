@@ -1,6 +1,6 @@
 #pragma once
-#include "../RenderGraph.h"
-#include "../ShadowMap.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/RenderGraph.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/ShadowMap.h"
 #include <functional>
 
 namespace ZNFramework {

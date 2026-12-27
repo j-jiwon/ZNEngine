@@ -1,6 +1,6 @@
 #pragma once
 #include "ZNFramework.h"
-#include "ZNSim/World.h"
+#include "ZNFramework/Simulation/World.h"
 #include <vector>
 
 namespace ZNFramework

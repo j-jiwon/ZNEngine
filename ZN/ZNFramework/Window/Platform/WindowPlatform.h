@@ -1,5 +1,5 @@
 #pragma once
-#include "Win32/Window.h"
+#include "ZNFramework/Window/Platform/Win32/Window.h"
 
 using namespace ZNFramework;
 
