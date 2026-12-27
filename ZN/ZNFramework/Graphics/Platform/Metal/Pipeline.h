@@ -9,8 +9,10 @@ namespace ZNFramework
 	public:
 		explicit Pipeline(const PipelineDesc& desc);
 		id<MTLRenderPipelineState> GetState() const { return state; }
+		id<MTLDepthStencilState>   GetDepth() const { return depth; }
 
 	private:
 		id<MTLRenderPipelineState> state = nil;
+		id<MTLDepthStencilState>   depth = nil;
 	};
 }

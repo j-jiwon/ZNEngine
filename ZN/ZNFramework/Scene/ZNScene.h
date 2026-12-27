@@ -3,6 +3,7 @@
 #include "../ZNInputDef.h"
 #include "../Graphics/ZNGraphicsContext.h" // for DiscoSource
 #include "ZNObjectHandle.h"
+#include <filesystem>
 #include <vector>
 #include <string>
 #include <memory>
@@ -128,7 +129,7 @@ namespace ZNFramework
 		// Loads a static equirectangular panorama image, resamples it into a cubemap on the
 		// CPU, and sets it as the active environment reflection — overrides (or replaces)
 		// whatever AddCubemapCapture set, since only one environment is used at a time.
-		void SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 faceSize = 512);
+		void SetEnvCubemapTexture(const std::filesystem::path& panoramaPath, uint32 faceSize = 512);
 
 		// Re-applies this scene's own env cubemap (or clears it, if this scene never called
 		// AddCubemapCapture/SetEnvCubemapTexture) to the single global CommandQueue slot.
@@ -142,7 +143,7 @@ namespace ZNFramework
 		// wherever the depth buffer has no scene geometry (see deferred_lighting.hlsli).
 		// Separate from AddCubemapCapture/SetEnvCubemapTexture above, which only feed
 		// reflections/IBL and are never drawn directly.
-		void SetSkyboxTexture(const std::wstring& panoramaPath, uint32 faceSize = 512);
+		void SetSkyboxTexture(const std::filesystem::path& panoramaPath, uint32 faceSize = 512);
 
 		// Same re-apply-on-scene-switch pattern as ApplyEnvCubemap(), for the skybox slot.
 		void ApplySkybox();

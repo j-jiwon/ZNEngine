@@ -1,5 +1,5 @@
-# Builds on Windows and on a Mac. On the Mac the world, its tests, and MacTest: a window with the engine's
-# screen effects in Metal. The rest of the renderer still needs D3D12.
+# Builds on Windows and on a Mac. On the Mac the world, its tests, and MacTest: the pinball
+# board in Metal, with simple light. The rest of the renderer still needs D3D12.
 #   cmake -S . -B Build/CMake                        (Mac: add -DCMAKE_BUILD_TYPE=Release)
 #   cmake --build Build/CMake --config Release -j 8
 #   ctest --test-dir Build/CMake -C Release -j 6 --output-on-failure
@@ -76,7 +76,7 @@ if(APPLE)
 		set(SHADERS "${CMAKE_SOURCE_DIR}/Resources/Shaders")
 		file(GLOB SHADER_FILES CONFIGURE_DEPENDS "${SHADERS}/*.hlsli")
 		set(METAL_FILES)
-		foreach(name test_picture bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
+		foreach(name simple_scene bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
 			foreach(stage vert:VS_Main frag:PS_Main)
 				string(REGEX REPLACE ":.*" "" kind ${stage})
 				string(REGEX REPLACE ".*:" "" entry ${stage})
@@ -97,13 +97,22 @@ if(APPLE)
 
 		file(GLOB MAC_FILES CONFIGURE_DEPENDS
 			MacTest/*.mm
+			ZN/ZNFramework/*.cpp
+			ZN/ZNFramework/Audio/Platform/Mac/*.cpp
+			ZN/ZNFramework/Graphics/ZNM*.cpp ZN/ZNFramework/Graphics/Lights/*.cpp
 			ZN/ZNFramework/Graphics/Effects/*.cpp ZN/ZNFramework/Graphics/Effects/*.h
-			ZN/ZNFramework/Graphics/Platform/Metal/*.mm ZN/ZNFramework/Graphics/Platform/Metal/*.h
+			ZN/ZNFramework/Graphics/Platform/Metal/*.mm ZN/ZNFramework/Graphics/Platform/Metal/*.cpp ZN/ZNFramework/Graphics/Platform/Metal/*.h
+			ZN/ZNFramework/Scene/*.cpp ZN/ZNFramework/Scene/*.h
+			ZN/ZNFramework/ThirdParty/imgui/imgui.cpp ZN/ZNFramework/ThirdParty/imgui/imgui_draw.cpp
+			ZN/ZNFramework/ThirdParty/imgui/imgui_tables.cpp ZN/ZNFramework/ThirdParty/imgui/imgui_widgets.cpp
 			ZN/ZNFramework/Window/Platform/Mac/*.mm ZN/ZNFramework/Window/Platform/Mac/*.h)
-		add_executable(MacTest ${MAC_FILES} ZN/ZNFramework/ZNTimer.cpp)
-		target_include_directories(MacTest PRIVATE ZN/ZNFramework)
+		set(MAC_SCENES WorldScene PinballScene SceneDebugUI UILayout Sounds)
+		list(TRANSFORM MAC_SCENES PREPEND TestApp/Framework/)
+		list(TRANSFORM MAC_SCENES APPEND .cpp)
+		add_executable(MacTest ${MAC_FILES} ${MAC_SCENES})
+		target_include_directories(MacTest PRIVATE ZN/ZNFramework ZN/ZNFramework/ThirdParty/imgui)
 		target_compile_options(MacTest PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-		target_link_libraries(MacTest PRIVATE ZNSim "-framework Cocoa" "-framework Metal" "-framework QuartzCore")
+		target_link_libraries(MacTest PRIVATE ZNSim "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore")
 		add_dependencies(MacTest MetalShaders)
 		add_custom_command(TARGET MacTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory
 			"${CMAKE_BINARY_DIR}/Metal" "$<TARGET_FILE_DIR:MacTest>/Shaders")

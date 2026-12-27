@@ -4,17 +4,21 @@
 
 namespace ZNFramework
 {
-	enum class BlendMode { None, Add };
+	enum class BlendMode { None, Add, Alpha };
+	// None is for targets without depth. The others hide what is behind; Read leaves the depth as it is.
+	enum class DepthMode { None, Write, Read };
 
 	struct PipelineDesc
 	{
 		std::wstring  shader;                          // file in Resources/Shaders
 		TextureFormat target = TextureFormat::RGBA8;   // what it draws into
 		BlendMode     blend  = BlendMode::None;
+		DepthMode     depth  = DepthMode::None;
 	};
 
-	// How something is drawn: the shader and the settings that go with it. Without depth and vertex
-	// buffers so far, which is enough for effects over the whole picture (fullscreen.hlsli).
+	// How something is drawn: the shader and the settings that go with it. Either over the whole picture
+	// (fullscreen.hlsli), or meshes, whose shader takes POSITION, COLOR, TEXCOORD and NORMAL in this order.
+	// Both sides of a triangle are drawn.
 	// Made with Platform::CreatePipeline.
 	class ZNPipeline
 	{

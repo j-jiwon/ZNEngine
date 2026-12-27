@@ -1,12 +1,16 @@
-// The first picture on the Mac: a test picture that goes through the engine's own bloom, tone mapping and
-// antialiasing, drawn with Metal. Space stops the time, Esc closes the window.
+// The pinball board on the Mac: the same scene as in TestApp, drawn with Metal and simple light.
+// Hold and release Space to launch, Z and / (or the arrows) for the flippers. V is the next view, P stops
+// the time, R starts again, Esc closes the window. The panels and sounds are still to come.
+#include "TestApp/Framework/PinballScene.h"
 #include "ZNFramework.h"
 #include "Graphics/Effects/ZNAntialias.h"
 #include "Graphics/Effects/ZNBloom.h"
 #include "Graphics/Effects/ZNToneMapping.h"
 #include "Graphics/Platform/Metal/RenderCommands.h"
 #include "Graphics/Platform/Metal/RenderTexture.h"
+#include "Scene/ZNSceneDrawer.h"
 #include "Window/Platform/Mac/Window.h"
+#include <imgui.h>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -17,9 +21,26 @@ using namespace ZNFramework;
 
 namespace
 {
-	std::unique_ptr<ZNRenderTexture> MakeTexture(uint32 width, uint32 height, TextureFormat format)
+	std::unique_ptr<ZNRenderTexture> MakeTexture(uint32 width, uint32 height, TextureFormat format, bool depth = false)
 	{
-		return std::unique_ptr<ZNRenderTexture>(Platform::CreateRenderTexture(width, height, format, false));
+		return std::unique_ptr<ZNRenderTexture>(Platform::CreateRenderTexture(width, height, format, depth));
+	}
+
+	void FitCamera(const ZNScene& scene, uint32 width, uint32 height)
+	{
+		if (ZNCamera* camera = scene.GetCamera())
+			camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / height, 0.1f, 100.0f);
+	}
+
+	void MoveCamera(const ZNScene& scene, const ZNWindow& window, float seconds)
+	{
+		if (!scene.GetCamera() || !scene.CameraMovesFreely())
+			return;
+		const auto axis = [&](KEY_TYPE more, KEY_TYPE less) {
+			return (window.IsKeyDown(static_cast<int>(more)) ? 1.0f : 0.0f) - (window.IsKeyDown(static_cast<int>(less)) ? 1.0f : 0.0f);
+		};
+		scene.GetCamera()->ProcessMovement(ZNVector3(axis(KEY_TYPE::KEY_D, KEY_TYPE::KEY_A), axis(KEY_TYPE::KEY_E, KEY_TYPE::KEY_Q),
+		                                             axis(KEY_TYPE::KEY_W, KEY_TYPE::KEY_S)), seconds);
 	}
 
 	void Run()
@@ -32,31 +53,43 @@ namespace
 		id<MTLCommandQueue> queue = [GetMetalDevice() newCommandQueue];
 
 		const uint32 width = window.Width(), height = window.Height();
-		const auto scene = MakeTexture(width, height, TextureFormat::RGBA16F);
+		const auto sceneColor = MakeTexture(width, height, TextureFormat::RGBA16F, true);
 		const auto picture = MakeTexture(width, height, TextureFormat::RGBA8);
 		const auto nowhere = MakeTexture(1, 1, TextureFormat::RGBA16F);   // world positions, only read under water
-		const std::unique_ptr<ZNPipeline> draw(Platform::CreatePipeline({ L"test_picture.hlsli", TextureFormat::RGBA16F }));
+		sceneColor->SetClearColor(0.004f, 0.005f, 0.012f);
+		ZNSceneDrawer drawer;
 		ZNBloom       bloom(width, height);
 		ZNToneMapping toneMapping;
 		ZNAntialias   antialias;
 
-		bool running = true, stopped = false;
+		ImGui::CreateContext();   // scenes ask it whether someone is typing
+		PinballScene scene;
+		scene.Initialize();
+		ZNScene::SetActiveScene(&scene);
+		FitCamera(scene, width, height);
+		bloom.SetThreshold(scene.GetBloomThreshold());
+		toneMapping.SetBloomIntensity(scene.GetBloomIntensity());
+
+		bool running = true;
 		window.AddEventHandler(&window,
 			[&](uint32 newWidth, uint32 newHeight)
 			{
-				scene->Resize(newWidth, newHeight);
+				sceneColor->Resize(newWidth, newHeight);
 				picture->Resize(newWidth, newHeight);
 				bloom.Resize(newWidth, newHeight);
+				FitCamera(scene, newWidth, newHeight);
 			},
-			nullptr,
+			[&](MouseEvent event)
+			{
+				if (scene.GetCamera())
+					scene.GetCamera()->ProcessMouse(event);
+				scene.OnMouseEvent(event);
+			},
 			[&](KeyboardEvent event)
 			{
-				if (event.state != KEY_STATE::DOWN)
-					return;
 				if (event.type == KEY_TYPE::KEY_ESC)
 					running = false;
-				if (event.type == KEY_TYPE::KEY_SPACE)
-					stopped = !stopped;
+				scene.OnKeyboardEvent(event);
 			});
 
 		printf("%s, %u x %u\n", GetMetalDevice().name.UTF8String, width, height);
@@ -64,7 +97,7 @@ namespace
 
 		ZNTimer timer;
 		timer.Reset();
-		float time = 0.0f, since = 0.0f;
+		float since = 0.0f;
 		int   frames = 0;
 		while (running)
 		{
@@ -73,8 +106,8 @@ namespace
 				if (!window.PollEvents())
 					break;
 				timer.Tick();
-				if (!stopped)
-					time += timer.DeltaTime();
+				MoveCamera(scene, window, timer.DeltaTime());
+				scene.Update(timer.DeltaTime());
 				since += timer.DeltaTime();
 				if (since >= 1.0f)
 				{
@@ -102,15 +135,9 @@ namespace
 				commands.Begin(*nowhere);
 				commands.End();
 
-				const float constants[2] = { static_cast<float>(window.Width()) / window.Height(), time };
-				commands.Begin(*scene);
-				commands.SetPipeline(*draw);
-				commands.SetConstants(0, constants, sizeof(constants));
-				commands.Draw(3);
-				commands.End();
-
-				bloom.Draw(commands, *scene);
-				toneMapping.Draw(commands, *scene, bloom.GetResult(), *nowhere, *picture);
+				drawer.Draw(commands, scene, *sceneColor);
+				bloom.Draw(commands, *sceneColor);
+				toneMapping.Draw(commands, *sceneColor, bloom.GetResult(), *nowhere, *picture);
 				antialias.Draw(commands, *picture, screen);
 
 				[frame presentDrawable:drawable];

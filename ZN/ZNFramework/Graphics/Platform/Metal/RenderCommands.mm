@@ -1,6 +1,8 @@
 #include "RenderCommands.h"
+#include "Mesh.h"
 #include "Pipeline.h"
 #include "RenderTexture.h"
+#include "Texture.h"
 #include <cstring>
 #include <stdexcept>
 
@@ -30,9 +32,9 @@ RenderCommands::RenderCommands(id<MTLCommandBuffer> inFrame)
 	: frame(inFrame)
 {}
 
-void RenderCommands::Begin(ZNRenderTexture& target)
+void RenderCommands::Begin(ZNRenderTexture& target, bool clear)
 {
-	pass = [frame renderCommandEncoderWithDescriptor:static_cast<RenderTexture&>(target).BeginPass()];
+	pass = [frame renderCommandEncoderWithDescriptor:static_cast<RenderTexture&>(target).BeginPass(clear)];
 
 	// s0, s1, s2: the same as in the D3D12 RootSignature.
 	static id<MTLSamplerState> samplers[] = {
@@ -51,12 +53,34 @@ void RenderCommands::End()
 
 void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 {
-	[pass setRenderPipelineState:static_cast<const Pipeline&>(pipeline).GetState()];
+	const Pipeline& own = static_cast<const Pipeline&>(pipeline);
+	[pass setRenderPipelineState:own.GetState()];
+	[pass setDepthStencilState:own.GetDepth()];
 }
 
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
 	[pass setFragmentTexture:static_cast<RenderTexture&>(texture).GetTexture() atIndex:slot];
+}
+
+void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
+{
+	[pass setFragmentTexture:static_cast<const Texture&>(texture).GetTexture() atIndex:slot];
+}
+
+void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)
+{
+	const NSUInteger bytes = static_cast<NSUInteger>(stride) * count;
+	constexpr NSUInteger kMostInline = 4096;   // more needs a buffer, which the frame keeps until it is drawn
+	if (bytes <= kMostInline)
+	{
+		[pass setVertexBytes:data length:bytes atIndex:slot];
+		[pass setFragmentBytes:data length:bytes atIndex:slot];
+		return;
+	}
+	id<MTLBuffer> buffer = [GetMetalDevice() newBufferWithBytes:data length:bytes options:MTLResourceStorageModeShared];
+	[pass setVertexBuffer:buffer offset:0 atIndex:slot];
+	[pass setFragmentBuffer:buffer offset:0 atIndex:slot];
 }
 
 void RenderCommands::SetConstants(uint32 slot, const void* data, uint32 bytes)
@@ -73,4 +97,9 @@ void RenderCommands::SetConstants(uint32 slot, const void* data, uint32 bytes)
 void RenderCommands::Draw(uint32 vertices)
 {
 	[pass drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertices];
+}
+
+void RenderCommands::Draw(const ZNMesh& mesh, uint32 instances)
+{
+	static_cast<const Mesh&>(mesh).Draw(pass, instances);
 }

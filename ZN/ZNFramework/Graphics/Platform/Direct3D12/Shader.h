@@ -9,7 +9,7 @@ namespace ZNFramework
 	class Shader : public ZNShader
 	{
 	public:
-		void Load(const wstring& path) override;
+		void Load(const std::filesystem::path& path) override;
 		void Bind() override;
 		// The one that is never shown as wires.
 		ID3D12PipelineState* GetFilledState();

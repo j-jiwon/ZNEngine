@@ -1,8 +1,8 @@
 #pragma once
-#include "../../ZNLight.h"
-#include "../../../Math/ZNVector3.h"
+#include "../ZNLight.h"
+#include "../../Math/ZNVector3.h"
 
-namespace ZNFramework::Platform::Direct3D
+namespace ZNFramework
 {
 	class PointLight : public ZNPointLight
 	{

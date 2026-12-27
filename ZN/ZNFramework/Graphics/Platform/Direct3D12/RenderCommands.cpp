@@ -1,14 +1,22 @@
 #include "RenderCommands.h"
+#include "CommandQueue.h"
 #include "ConstantBuffer.h"
+#include "Mesh.h"
 #include "Pipeline.h"
 #include "RenderTexture.h"
 #include "RootSignature.h"
 #include "TableDescriptorHeap.h"
+#include "Texture.h"
 #include "ZNFramework.h"
 
 using namespace ZNFramework;
 
-void RenderCommands::Begin(ZNRenderTexture& target)
+namespace
+{
+	SRV_REGISTER ToRegister(uint32 slot) { return static_cast<SRV_REGISTER>(static_cast<uint32>(SRV_REGISTER::t0) + slot); }
+}
+
+void RenderCommands::Begin(ZNRenderTexture& target, bool clear)
 {
 	RenderTexture& texture = static_cast<RenderTexture&>(target);
 	Transition(texture, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -18,7 +26,14 @@ void RenderCommands::Begin(ZNRenderTexture& target)
 	cmd->RSSetViewports(1, &viewport);
 	cmd->RSSetScissorRects(1, &scissor);
 	const D3D12_CPU_DESCRIPTOR_HANDLE rtv = texture.GetRTV();
-	cmd->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+	const D3D12_CPU_DESCRIPTOR_HANDLE dsv = texture.GetDSV();   // 0 without depth
+	cmd->OMSetRenderTargets(1, &rtv, FALSE, dsv.ptr ? &dsv : nullptr);
+	if (clear)
+	{
+		cmd->ClearRenderTargetView(rtv, texture.GetClearColor(), 0, nullptr);
+		if (dsv.ptr)
+			cmd->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	}
 
 	// Passes that do not use this class yet leave their own heap behind.
 	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
@@ -36,8 +51,18 @@ void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
 	RenderTexture& source = static_cast<RenderTexture&>(texture);
 	Transition(source, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(source.GetSRVCpuHandle(),
-		static_cast<SRV_REGISTER>(static_cast<uint32>(SRV_REGISTER::t0) + slot));
+	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(source.GetSRVCpuHandle(), ToRegister(slot));
+}
+
+void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
+{
+	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(static_cast<const Texture&>(texture).GetCpuHandle(), ToRegister(slot));
+}
+
+void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)
+{
+	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
+	context.GetAs<TableDescriptorHeap>()->SetSRV(context.GetAs<CommandQueue>()->PushBuffer(data, stride, count), ToRegister(slot));
 }
 
 void RenderCommands::SetConstants(uint32 slot, const void* data, uint32 bytes)
@@ -52,6 +77,12 @@ void RenderCommands::Draw(uint32 vertices)
 	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->CommitTable();
 	cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	cmd->DrawInstanced(vertices, 1, 0, 0);
+}
+
+void RenderCommands::Draw(const ZNMesh& mesh, uint32 instances)
+{
+	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->CommitTable();
+	static_cast<const Mesh&>(mesh).Draw(cmd, instances);
 }
 
 void RenderCommands::Transition(RenderTexture& texture, D3D12_RESOURCE_STATES state)

@@ -293,29 +293,29 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::UpdateFwdPointLightBuffer(const void* 
 
 D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushInstanceWorlds(const ZNMatrix4* worlds, uint32 count)
 {
-    if (instanceWorldCursor >= kInstanceWorldCapacity)
+    return PushBuffer(worlds, sizeof(ZNMatrix4), count);
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushBuffer(const void* data, uint32 stride, uint32 count)
+{
+    constexpr uint32 kBytes = kInstanceWorldCapacity * sizeof(ZNMatrix4);
+    const uint32 offset = (instanceBytesUsed + stride - 1) / stride;   // in elements, as the view wants it
+    const uint32 room = kBytes / stride > offset ? kBytes / stride - offset : 0;
+    if (count > room)
     {
         static bool warned = false;
         if (!warned)
         {
             ZNLOG_WARN(LogChannel::Render,
-                "Instance world buffer capacity (%u) reached - clamping. Increase kInstanceWorldCapacity.",
-                kInstanceWorldCapacity);
+                "Instance buffer is full (%u bytes) - leaving instances out. Increase kInstanceWorldCapacity.", kBytes);
             warned = true;
         }
-        count = 0;
+        count = room;
     }
-    else if (instanceWorldCursor + count > kInstanceWorldCapacity)
-    {
-        count = kInstanceWorldCapacity - instanceWorldCursor;
-    }
-
-    const uint32 offset = instanceWorldCursor;
     if (count > 0)
     {
-        memcpy(static_cast<uint8_t*>(instanceWorldMapped) + offset * sizeof(ZNMatrix4),
-               worlds, count * sizeof(ZNMatrix4));
-        instanceWorldCursor += count;
+        memcpy(static_cast<uint8_t*>(instanceWorldMapped) + static_cast<size_t>(offset) * stride, data, static_cast<size_t>(count) * stride);
+        instanceBytesUsed = (offset + count) * stride;
     }
 
     const uint32 srvIndex = instanceWorldSrvIndex % kMaxInstanceBatchesPerFrame;
@@ -329,9 +329,9 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushInstanceWorlds(const ZNMatrix4* wo
     srvDesc.Format                     = DXGI_FORMAT_UNKNOWN;
     srvDesc.ViewDimension               = D3D12_SRV_DIMENSION_BUFFER;
     srvDesc.Shader4ComponentMapping     = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srvDesc.Buffer.FirstElement         = offset;
+    srvDesc.Buffer.FirstElement         = count > 0 ? offset : 0;
     srvDesc.Buffer.NumElements          = count;
-    srvDesc.Buffer.StructureByteStride  = sizeof(ZNMatrix4);
+    srvDesc.Buffer.StructureByteStride  = stride;
     device->Device()->CreateShaderResourceView(instanceWorldBuffer.Get(), &srvDesc, handle);
 
     return handle;
@@ -442,7 +442,7 @@ void CommandQueue::RenderBegin()
     ID3D12DescriptorHeap* descHeap = tableDescHeap->GetDescriptorHeap().Get();
     commandList->SetDescriptorHeaps(1, &descHeap);
 
-    instanceWorldCursor   = 0;
+    instanceBytesUsed     = 0;
     instanceWorldSrvIndex = 0;
 
     // Update back buffer pointer — it changes every frame after SwapIndex()

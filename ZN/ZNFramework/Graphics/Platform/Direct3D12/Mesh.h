@@ -19,6 +19,7 @@ namespace ZNFramework
 		void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader) override;
 		void RenderShadowInstanced(const ZNMatrix4& lightViewProj, ZNShader* shadowShader,
 		                           const vector<ZNMatrix4>& worldMatrices) override;
+		void Draw(ID3D12GraphicsCommandList* cmd, uint32 instances) const;   // for RenderCommands
 		void SetTransform(const Transform& t) override { worldMatrix = t.GetWorldMatrix(); }
 		void SetWorldMatrix(const ZNMatrix4& world) override { worldMatrix = world; }
 		void SetTexture(ZNTexture* inTexture) override;

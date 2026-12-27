@@ -594,7 +594,7 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 	});
 }
 
-void ZNScene::SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 faceSize)
+void ZNScene::SetEnvCubemapTexture(const std::filesystem::path& panoramaPath, uint32 faceSize)
 {
 	environment = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
 }
@@ -604,7 +604,7 @@ void ZNScene::ApplyEnvCubemap()
 	ZNGraphicsContext::GetInstance().GetCommandQueue()->SetEnvironment(environment.get());
 }
 
-void ZNScene::SetSkyboxTexture(const std::wstring& panoramaPath, uint32 faceSize)
+void ZNScene::SetSkyboxTexture(const std::filesystem::path& panoramaPath, uint32 faceSize)
 {
 	skybox = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
 }

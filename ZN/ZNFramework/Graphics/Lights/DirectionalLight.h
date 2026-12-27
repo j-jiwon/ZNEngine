@@ -1,9 +1,9 @@
 #pragma once
-#include "../../ZNLight.h"
-#include "../../../Math/ZNVector3.h"
-#include "../../../Math/ZNMatrix4.h"
+#include "../ZNLight.h"
+#include "../../Math/ZNVector3.h"
+#include "../../Math/ZNMatrix4.h"
 
-namespace ZNFramework::Platform::Direct3D
+namespace ZNFramework
 {
 	class DirectionalLight : public ZNDirectionalLight
 	{

@@ -1,5 +1,6 @@
 #include "Material.h"
 #include "Shader.h"
+#include "RenderTexture.h"
 #include "Texture.h"
 #include "ConstantBuffer.h"
 #include "TableDescriptorHeap.h"
@@ -48,76 +49,12 @@ namespace ZNFramework::Platform::Direct3D
 	}
 }
 
-Material::~Material()
-{
-	for (size_t i = 0; i < textures.size(); ++i)
-	{
-		if (ownsTexture[i])
-		{
-			delete textures[i];
-			textures[i] = nullptr;
-		}
-	}
-}
-
 void Material::Init()
 {
-	params = MaterialParams();
-	textures.fill(nullptr);
-	ownsTexture.fill(false);
-
 	// Force creation now (during scene setup, before the render loop starts) rather than
 	// lazily on first Bind() — GPU upload isn't meant to run mid-frame.
 	Platform::Direct3D::GetDefaultBlackTexture();
 	Platform::Direct3D::GetDefaultWhiteTexture();
-}
-
-void Material::SetShader(ZNShader* inShader)
-{
-	shader = inShader;
-}
-
-void Material::SetTexture(TextureType type, ZNTexture* texture)
-{
-	size_t index = static_cast<size_t>(type);
-	if (index < textures.size())
-	{
-		if (ownsTexture[index]) { delete textures[index]; }
-		textures[index]    = dynamic_cast<Texture*>(texture);
-		ownsTexture[index] = true;
-		if (type == TextureType::Albedo)
-			params.useAlbedoTexture = (texture != nullptr) ? 1.0f : 0.0f;
-		else if (type == TextureType::ARM)
-			params.useARMTexture = (texture != nullptr) ? 1.0f : 0.0f;
-	}
-}
-
-void Material::CopyTexturesFrom(const ZNMaterial* other)
-{
-	const Material* src = dynamic_cast<const Material*>(other);
-	if (!src) return;
-	for (size_t i = 0; i < textures.size(); ++i)
-	{
-		if (!src->textures[i]) continue;
-		if (ownsTexture[i]) { delete textures[i]; }
-		textures[i]    = src->textures[i];
-		ownsTexture[i] = false; // borrowed — source material owns it
-	}
-}
-
-void Material::SetParams(const MaterialParams& inParams)
-{
-	params = inParams;
-}
-
-bool Material::ReadsScene() const
-{
-	return shader && shader->ReadsScene();
-}
-
-void Material::SetAlbedo(const ZNRenderTexture* texture)
-{
-	albedoRendered = static_cast<const RenderTexture*>(texture);
 }
 
 void Material::Bind()
@@ -219,9 +156,9 @@ void Material::Bind()
 
 		SRV_REGISTER srvRegister = kTextureRegister[i];
 		if (i == 0 && albedoRendered)
-			tableDescHeap->SetSRV(albedoRendered->GetSRVCpuHandle(), SRV_REGISTER::t0);
+			tableDescHeap->SetSRV(static_cast<const RenderTexture*>(albedoRendered)->GetSRVCpuHandle(), SRV_REGISTER::t0);
 		else if (textures[i])
-			tableDescHeap->SetSRV(textures[i]->GetCpuHandle(), srvRegister);
+			tableDescHeap->SetSRV(static_cast<const Texture*>(textures[i])->GetCpuHandle(), srvRegister);
 		else
 		{
 			// Missing emissive maps use white so emissiveFactor can work on its own.

@@ -3,9 +3,8 @@
 #include <cmath>
 
 using namespace ZNFramework;
-using namespace ZNFramework::Platform::Direct3D;
 
-namespace ZNFramework::Platform::Direct3D
+namespace ZNFramework::Platform
 {
 	ZNDirectionalLight* CreateDirectionalLight()
 	{

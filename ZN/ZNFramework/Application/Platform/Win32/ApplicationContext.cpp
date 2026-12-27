@@ -13,7 +13,6 @@
 #include "ZNFramework/Graphics/Platform/Direct3D12/LampShadows.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/RendererSetup.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/DirectionalLight.h"
 #include "ZNFramework/Scene/ZNScene.h"
 #include "ZNFramework/Scene/ZNGameObject.h"
 #include "ZNFramework/ZNCamera.h"
@@ -214,12 +213,7 @@ void ApplicationContext::SetScene(ZNScene* scene)
                 if (!currentScene || !shadowDepthShader) return;
                 ZNDirectionalLight* dirLight = currentScene->GetDirectionalLight();
                 if (!dirLight) return;
-                auto* d3dLight = dynamic_cast<Platform::Direct3D::DirectionalLight*>(dirLight);
-                if (d3dLight)
-                {
-                    ZNMatrix4 lightVP = d3dLight->GetLightViewProjectionMatrix();
-                    currentScene->RenderShadow(lightVP, shadowDepthShader);
-                }
+                currentScene->RenderShadow(dirLight->GetLightViewProjectionMatrix(), shadowDepthShader);
             });
 
             // The same for the lamps, only where something changed

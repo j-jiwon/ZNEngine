@@ -6,7 +6,9 @@
 #include <ZNFramework/Graphics/ZNLight.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#ifdef _WIN32
 #include <Windows.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -443,6 +445,7 @@ void SceneDebugUI::Render(ZNScene* scene)
         fpsAccum   = 0.0f;
         fpsFrames  = 0;
 
+#ifdef _WIN32
         FILETIME idle, kernel, user;
         if (GetSystemTimes(&idle, &kernel, &user))
         {
@@ -460,6 +463,7 @@ void SceneDebugUI::Render(ZNScene* scene)
             prevKernel = kernelU;
             prevUser   = userU;
         }
+#endif
     }
 
     // Detect scene change → rebuild debug overlay entries

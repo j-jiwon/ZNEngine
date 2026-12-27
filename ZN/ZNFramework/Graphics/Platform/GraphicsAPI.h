@@ -1,5 +1,6 @@
 #pragma once
 #include "ZNFramework.h"
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -17,21 +18,23 @@ namespace ZNFramework::Platform
 		ZNTexture* CreateTexture();
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
-		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb);
+		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
 		ZNDepthStencilBuffer* CreateDepthStencilBuffer();
 		ZNMaterial* CreateMaterial();
 		ZNModelLoader* CreateModelLoader();
-		ZNDirectionalLight* CreateDirectionalLight();
-		ZNSpotLight* CreateSpotLight();
-		ZNPointLight* CreatePointLight();
 	}
 	namespace Native = Direct3D;
 #elif defined(__APPLE__)
-	// What the effects need. The rest of the list above is still to come.
+	// What a scene needs. The rest of the list above belongs to the D3D12 renderer.
 	namespace Metal
 	{
+		ZNShader* CreateShader();
+		ZNMesh* CreateMesh();
+		ZNTexture* CreateTexture();
+		ZNMaterial* CreateMaterial();
+		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
 	}
@@ -46,6 +49,32 @@ namespace ZNFramework::Platform
 	{
 		return Native::CreatePipeline(desc);
 	}
+	inline ZNShader* CreateShader()
+	{
+		return Native::CreateShader();
+	}
+	inline ZNMesh* CreateMesh()
+	{
+		return Native::CreateMesh();
+	}
+	inline ZNTexture* CreateTexture()
+	{
+		return Native::CreateTexture();
+	}
+	inline ZNMaterial* CreateMaterial()
+	{
+		return Native::CreateMaterial();
+	}
+	// From a panorama picture. The same picture at the same size is loaded once and shared.
+	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb)
+	{
+		return Native::LoadCubeTexture(path, faceSize, srgb);
+	}
+
+	// The same on every platform.
+	ZNDirectionalLight* CreateDirectionalLight();
+	ZNSpotLight* CreateSpotLight();
+	ZNPointLight* CreatePointLight();
 
 #if defined(_WIN32)
 
@@ -65,23 +94,6 @@ namespace ZNFramework::Platform
 	{
 		return Native::CreateRootSignature();
 	}
-	inline ZNShader* CreateShader()
-	{
-		return Native::CreateShader();
-	}
-	inline ZNMesh* CreateMesh()
-	{
-		return Native::CreateMesh();
-	}
-	inline ZNTexture* CreateTexture()
-	{
-		return Native::CreateTexture();
-	}
-	// From a panorama picture. The same picture at the same size is loaded once and shared.
-	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb)
-	{
-		return Native::LoadCubeTexture(path, faceSize, srgb);
-	}
 	inline ZNConstantBuffer* CreateConstantBuffer()
 	{
 		return Native::CreateConstantBuffer();
@@ -94,25 +106,9 @@ namespace ZNFramework::Platform
 	{
 		return Native::CreateDepthStencilBuffer();
 	}
-	inline ZNMaterial* CreateMaterial()
-	{
-		return Native::CreateMaterial();
-	}
 	inline ZNModelLoader* CreateModelLoader()
 	{
 		return Native::CreateModelLoader();
-	}
-	inline ZNDirectionalLight* CreateDirectionalLight()
-	{
-		return Native::CreateDirectionalLight();
-	}
-	inline ZNSpotLight* CreateSpotLight()
-	{
-		return Native::CreateSpotLight();
-	}
-	inline ZNPointLight* CreatePointLight()
-	{
-		return Native::CreatePointLight();
 	}
 #endif
 }

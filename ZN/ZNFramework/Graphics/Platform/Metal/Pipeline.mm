@@ -1,4 +1,5 @@
 #include "Pipeline.h"
+#include "Mesh.h"
 #include "ZNFramework.h"
 #include <fstream>
 #include <sstream>
@@ -57,6 +58,27 @@ Pipeline::Pipeline(const PipelineDesc& desc)
 		target.sourceAlphaBlendFactor = MTLBlendFactorOne;
 		target.destinationAlphaBlendFactor = MTLBlendFactorOne;
 	}
+	else if (desc.blend == BlendMode::Alpha)
+	{
+		target.blendingEnabled = YES;
+		target.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+		target.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+		target.sourceAlphaBlendFactor = MTLBlendFactorOne;
+		target.destinationAlphaBlendFactor = MTLBlendFactorZero;
+	}
+
+	// Shaders over the whole picture take no vertices.
+	if (pipeline.vertexFunction.vertexAttributes.count > 0)
+		pipeline.vertexDescriptor = Mesh::Layout();
+
+	MTLDepthStencilDescriptor* depthDesc = [[MTLDepthStencilDescriptor alloc] init];
+	if (desc.depth != DepthMode::None)
+	{
+		pipeline.depthAttachmentPixelFormat = kDepthFormat;
+		depthDesc.depthCompareFunction = MTLCompareFunctionLess;
+		depthDesc.depthWriteEnabled = desc.depth == DepthMode::Write;
+	}
+	depth = [GetMetalDevice() newDepthStencilStateWithDescriptor:depthDesc];
 
 	NSError* error = nil;
 	state = [GetMetalDevice() newRenderPipelineStateWithDescriptor:pipeline error:&error];

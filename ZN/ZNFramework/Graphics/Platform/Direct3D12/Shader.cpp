@@ -78,14 +78,14 @@ namespace ZNFramework::Platform::Direct3D
 	}
 }
 
-void Shader::Load(const wstring& path)
+void Shader::Load(const std::filesystem::path& path)
 {
 	ComPtr<ID3DBlob> newVS = CompileShader(path, "VS_Main", "vs_5_0");
 	ComPtr<ID3DBlob> newPS = CompileShader(path, "PS_Main", "ps_5_0");
 
 	vsBlob = std::move(newVS);
 	psBlob = std::move(newPS);
-	sourcePath = std::filesystem::path(path).string();
+	sourcePath = path.string();
 	pipelineDesc.VS = { vsBlob->GetBufferPointer(), vsBlob->GetBufferSize() };
 	pipelineDesc.PS = { psBlob->GetBufferPointer(), psBlob->GetBufferSize() };
 

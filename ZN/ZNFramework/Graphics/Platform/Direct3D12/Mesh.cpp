@@ -8,7 +8,7 @@
 #include "Shader.h"
 #include "ShadowMap.h"
 #include "IBLBaker.h"
-#include "DirectionalLight.h"
+#include "Graphics/ZNLight.h"
 
 using namespace ZNFramework;
 
@@ -85,12 +85,8 @@ void Mesh::BindForwardLightData(ZNCamera* camera)
 		fwdLight.dirColor[0] = c.x; fwdLight.dirColor[1] = c.y; fwdLight.dirColor[2] = c.z;
 		fwdLight.dirAmbient = dirLight->GetAmbientIntensity();
 
-		auto* d3dDirLight = dynamic_cast<Platform::Direct3D::DirectionalLight*>(dirLight);
-		if (d3dDirLight)
-		{
-			ZNMatrix4 lvp = d3dDirLight->GetLightViewProjectionMatrix();
-			memcpy(fwdLight.lightVP, lvp.value, sizeof(float) * 16);
-		}
+		ZNMatrix4 lvp = dirLight->GetLightViewProjectionMatrix();
+		memcpy(fwdLight.lightVP, lvp.value, sizeof(float) * 16);
 	}
 	if (camera)
 	{
@@ -177,6 +173,14 @@ void Mesh::Render()
 	tableDescHeap->CommitTable();
 
 	queue->CommandList()->DrawIndexedInstanced(indexCount, 1, 0, 0, 0);
+}
+
+void Mesh::Draw(ID3D12GraphicsCommandList* cmd, uint32 instances) const
+{
+	cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	cmd->IASetVertexBuffers(0, 1, &vertexBufferView);
+	cmd->IASetIndexBuffer(&indexBufferView);
+	cmd->DrawIndexedInstanced(indexCount, instances, 0, 0, 0);
 }
 
 void Mesh::RenderInstanced(const vector<ZNMatrix4>& worldMatrices)

@@ -134,7 +134,7 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DirectionalLight.h" />
+    <ClInclude Include="ZNFramework\Graphics\Lights\DirectionalLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\DeferredLightingRenderPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h" />
@@ -147,8 +147,8 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\LampShadowPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SpotLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.h" />
+    <ClInclude Include="ZNFramework\Graphics\Lights\SpotLight.h" />
+    <ClInclude Include="ZNFramework\Graphics\Lights\PointLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h" />
@@ -197,6 +197,7 @@
     <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h" />
     <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
     <ClInclude Include="ZNFramework\Scene\WaterMesh.h" />
+    <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h" />
     <ClInclude Include="ZNFramework\Scene\BasinMesh.h" />
     <ClInclude Include="ZNFramework\Scene\ZNWorldView.h" />
     <ClInclude Include="ZNFramework\Audio\ZNAudio.h" />
@@ -254,10 +255,10 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DirectionalLight.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Lights\DirectionalLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SpotLight.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Lights\SpotLight.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Lights\PointLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
@@ -283,7 +284,9 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>

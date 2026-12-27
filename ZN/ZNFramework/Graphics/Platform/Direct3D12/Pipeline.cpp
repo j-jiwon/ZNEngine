@@ -16,9 +16,14 @@ Pipeline::Pipeline(const PipelineDesc& desc)
 	const DXGI_FORMAT target = ToDXGI(desc.target);
 	Shader shader;
 	shader.Load(GetResourcePath() / L"Shaders" / desc.shader);
-	shader.DisableDepthTest();
+	if (desc.depth == DepthMode::None)
+		shader.DisableDepthTest();
+	else if (desc.depth == DepthMode::Read)
+		shader.DisableDepthWrite();
 	shader.SetRenderTargetFormats(1, &target);
 	if (desc.blend == BlendMode::Add)
 		shader.EnableAdditiveBlend();
+	else if (desc.blend == BlendMode::Alpha)
+		shader.EnableAlphaBlend();
 	state = shader.GetFilledState();
 }

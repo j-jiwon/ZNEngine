@@ -9,4 +9,5 @@ namespace ZNFramework
 	id<MTLDevice> GetMetalDevice();
 
 	MTLPixelFormat ToMetal(TextureFormat format);
+	constexpr MTLPixelFormat kDepthFormat = MTLPixelFormatDepth32Float;
 }

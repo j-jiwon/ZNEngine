@@ -112,6 +112,8 @@ public:
     // any of it executes (no frame pipelining), so an earlier batch's region must stay untouched
     // until the GPU actually reads it.
     D3D12_CPU_DESCRIPTOR_HANDLE PushInstanceWorlds(const ZNMatrix4* worlds, uint32 count);
+    // The same for structs of any size.
+    D3D12_CPU_DESCRIPTOR_HANDLE PushBuffer(const void* data, uint32 stride, uint32 count);
     // Sized for the Stress-mode worst case (VehicleScene at x50 density): every batch is pushed
     // once per pass and all 7 passes -- shadow, 5 surround views, GBuffer -- now instance, so the
     // per-frame instance total is roughly 7x the on-screen instance count.
@@ -238,7 +240,7 @@ private:
     ComPtr<ID3D12Resource>       instanceWorldBuffer;
     void*                        instanceWorldMapped   = nullptr;
     ComPtr<ID3D12DescriptorHeap> instanceWorldSrvHeap;  // non-shader-visible; copied via TableDescriptorHeap::SetSRV
-    uint32                       instanceWorldCursor    = 0;
+    uint32                       instanceBytesUsed      = 0;
     uint32                       instanceWorldSrvIndex  = 0;
 };
 

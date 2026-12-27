@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <string>
 #include "ZNMaterialParams.h"
 
@@ -13,19 +14,34 @@ namespace ZNFramework
 	{
 	public:
 		ZNMaterial() = default;
-		virtual ~ZNMaterial() = default;
+		virtual ~ZNMaterial();
+		ZNMaterial(const ZNMaterial&) = delete;
+		ZNMaterial& operator=(const ZNMaterial&) = delete;
 
-		virtual void Init() = 0;
-		virtual void SetShader(ZNShader* shader) = 0;
-		virtual void SetTexture(TextureType type, ZNTexture* texture) = 0;
+		virtual void Init() {}
+
+		void SetShader(ZNShader* inShader) { shader = inShader; }
+		void SetTexture(TextureType type, ZNTexture* texture);   // deletes it when done
+		ZNTexture* GetTexture(TextureType type) const { return textures[static_cast<size_t>(type)]; }   // null if none
 		// Use a rendered picture as albedo; null for the texture again. It must live as long as it is used.
-		virtual void SetAlbedo(const ZNRenderTexture* texture) = 0;
+		void SetAlbedo(const ZNRenderTexture* texture) { albedoRendered = texture; }
 		// Copy texture bindings from another material (non-owning — caller keeps ownership)
-		virtual void CopyTexturesFrom(const ZNMaterial* other) = 0;
-		virtual void SetParams(const MaterialParams& params) = 0;
-		virtual const MaterialParams& GetParams() const = 0;
+		void CopyTexturesFrom(const ZNMaterial* other);
+
+		void SetParams(const MaterialParams& inParams) { params = inParams; }
+		const MaterialParams& GetParams() const { return params; }
+
 		virtual void Bind() = 0;
 		// See ZNShader::ReadScene.
-		virtual bool ReadsScene() const { return false; }
+		bool ReadsScene() const;
+
+	protected:
+		static constexpr size_t kTextures = 4;   // TextureType::Count
+
+		ZNShader* shader = nullptr;
+		std::array<ZNTexture*, kTextures> textures = {};
+		std::array<bool, kTextures>       ownsTexture = {};
+		const ZNRenderTexture* albedoRendered = nullptr;   // used in place of the albedo texture
+		MaterialParams params;
 	};
 }

@@ -7,8 +7,6 @@
 #include "CommandQueue.h"
 #include "IBLBaker.h"
 #include "RenderTexture.h"
-#include "DirectionalLight.h"
-#include "PointLight.h"
 #include "LampShadows.h"
 #include "ZNFramework.h"
 #include "../../ZNLight.h"

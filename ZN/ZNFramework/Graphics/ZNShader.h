@@ -1,5 +1,5 @@
 #pragma once
-#include <string>
+#include <filesystem>
 
 namespace ZNFramework
 {
@@ -9,7 +9,7 @@ namespace ZNFramework
 		ZNShader() = default;
 		virtual ~ZNShader() = default;
 
-		virtual void Load(const std::wstring& filepath) = 0;
+		virtual void Load(const std::filesystem::path& file) = 0;
 		virtual void Bind() = 0;
 		virtual void EnableAlphaBlend() {}
 		virtual void EnableAdditiveBlend() {}
