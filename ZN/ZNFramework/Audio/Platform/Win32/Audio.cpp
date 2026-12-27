@@ -23,9 +23,13 @@ Audio::Audio()
 	HRESULT result = XAudio2Create(&engine);
 	if (SUCCEEDED(result))
 		result = engine->CreateMasteringVoice(&output, 2);
+	if (SUCCEEDED(result))
+		result = engine->CreateSubmixVoice(&mix, 2, kSampleRate, XAUDIO2_VOICE_USEFILTER);
+	XAUDIO2_SEND_DESCRIPTOR toMix = { 0, mix };
+	const XAUDIO2_VOICE_SENDS sends = { 1, &toMix };
 	for (IXAudio2SourceVoice*& voice : voices)
 		if (SUCCEEDED(result))
-			result = engine->CreateSourceVoice(&voice, &format, 0, 8.0f);
+			result = engine->CreateSourceVoice(&voice, &format, 0, 8.0f, nullptr, &sends);
 	if (FAILED(result))
 	{
 		ZNLOG_WARN(LogChannel::General, "No sound: 0x%08X", static_cast<unsigned>(result));
@@ -42,6 +46,17 @@ int Audio::AddSound(std::vector<float> samples)
 {
 	sounds.push_back(std::make_unique<std::vector<float>>(std::move(samples)));
 	return static_cast<int>(sounds.size()) - 1;
+}
+
+void Audio::SetMuffled(float amount)
+{
+	if (!engine)
+		return;
+	// Only the low part of a sound is left under water. At kClear the filter lets everything through.
+	constexpr float kClear = kSampleRate / 6.0f, kUnderWater = 450.0f, kPi = 3.1415927f;
+	const float hertz = kClear * std::pow(kUnderWater / kClear, std::clamp(amount, 0.0f, 1.0f));
+	const XAUDIO2_FILTER_PARAMETERS filter = { LowPassFilter, (std::min)(1.0f, 2.0f * std::sin(kPi * hertz / kSampleRate)), 1.0f };
+	mix->SetFilterParameters(&filter);
 }
 
 void Audio::Play(int sound, float volume, float pan, float pitch)
@@ -62,7 +77,7 @@ void Audio::Play(int sound, float volume, float pan, float pitch)
 		buffer.Flags = XAUDIO2_END_OF_STREAM;
 		buffer.AudioBytes = static_cast<UINT32>(sounds[sound]->size() * sizeof(float));
 		buffer.pAudioData = reinterpret_cast<const BYTE*>(sounds[sound]->data());
-		voice->SetOutputMatrix(output, 1, 2, sides);
+		voice->SetOutputMatrix(mix, 1, 2, sides);
 		voice->SetVolume(std::clamp(volume, 0.0f, 1.0f));
 		voice->SetFrequencyRatio(std::clamp(pitch, 0.1f, 8.0f));
 		if (SUCCEEDED(voice->SubmitSourceBuffer(&buffer)))

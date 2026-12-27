@@ -15,6 +15,8 @@ namespace ZNFramework
 		virtual int  AddSound(std::vector<float> samples) = 0;
 		// Volume 0..1, pan -1 (left) to 1 (right), pitch 2 is twice as fast and an octave higher.
 		virtual void Play(int sound, float volume, float pan = 0.0f, float pitch = 1.0f) = 0;
+		// 0 is clear, 1 is heard from under water. Also changes what is already playing.
+		virtual void SetMuffled(float amount) = 0;
 	};
 
 	namespace Platform

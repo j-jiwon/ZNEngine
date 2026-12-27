@@ -15,6 +15,8 @@ public:
 
     // The same kind again within a moment is left out: it would only be louder.
     void Play(Kind kind, float volume, float pan = 0.0f, float pitch = 1.0f);
+    // Heard from under water, or not. Gets there within a moment.
+    void SetUnderWater(bool under, float seconds);
 
     static std::vector<float> Make(Kind kind);
 
@@ -22,6 +24,8 @@ public:
     float volume = 0.6f;
 
 private:
+    float muffled = 0.0f;
+
     Sounds();
 
     std::unique_ptr<ZNFramework::ZNAudio> audio;

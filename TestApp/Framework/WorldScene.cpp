@@ -451,6 +451,8 @@ void WorldScene::Update(float deltaTime)
     }
     UpdateView(deltaTime);
     ShowWater();
+    if (sounds)
+        sounds->SetUnderWater(ZNGraphicsContext::GetInstance().GetUnderWater().density > 0.0f, deltaTime);
     PlayHits();
     ZNScene::Update(deltaTime);
 }
@@ -622,7 +624,11 @@ void WorldScene::PlaySound(Sounds::Kind kind, float volume, const ZNVector3& whe
     const ZNVector3 to = where - cam->GetPosition();
     const float distance = to.Length();
     constexpr float kNear = 5.0f;
-    sounds->Play(kind, volume * (std::min)(1.0f, kNear / (std::max)(distance, 0.01f)),
+    // Little of a sound gets through the surface of water. A splash is at the surface.
+    const ZNSim::World& world = simulation->GetWorld();
+    const bool through = kind != Sounds::Kind::Splash &&
+                         (ZNSim::WaterAt(world, where) == nullptr) != (ZNSim::WaterAt(world, cam->GetPosition()) == nullptr);
+    sounds->Play(kind, (through ? 0.4f : 1.0f) * volume * (std::min)(1.0f, kNear / (std::max)(distance, 0.01f)),
                  0.8f * ZNVector3::Dot(to, cam->GetRight()) / (std::max)(distance, 1.0f),
                  std::clamp(static_cast<float>(simulation->GetSpeed()), 0.25f, 1.0f));
 }

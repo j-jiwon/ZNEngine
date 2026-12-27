@@ -91,6 +91,15 @@ std::shared_ptr<Sounds> Sounds::Get()
     return sounds;
 }
 
+void Sounds::SetUnderWater(bool under, float seconds)
+{
+    constexpr float kTakes = 0.12f;
+    const float before = muffled;
+    muffled = std::clamp(muffled + (under ? seconds : -seconds) / kTakes, 0.0f, 1.0f);
+    if (muffled != before)
+        audio->SetMuffled(muffled);
+}
+
 void Sounds::Play(Kind kind, float strength, float pan, float pitch)
 {
     const auto now = std::chrono::steady_clock::now();
