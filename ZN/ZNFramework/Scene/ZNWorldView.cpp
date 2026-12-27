@@ -23,6 +23,8 @@ namespace
 		}
 	}
 
+	constexpr size_t kMostCopied = 300;    // triangles. More copies cost the GPU more than the draws they save
+
 	constexpr int   kLedLevels = 12;
 	constexpr int   kShadeLevels = 40;
 	constexpr float kLedOff = 0.12f;       // seconds to go out
@@ -100,6 +102,7 @@ void ZNWorldView::CopyLooks(const ZNWorldView& other)
 	looks = other.looks;
 	glows = other.glows;
 	filter = other.filter;
+	merging = other.merging;
 	beadLooks = other.beadLooks;
 	fixtureWater = other.fixtureWater;
 	showerDrops = other.showerDrops;
@@ -212,11 +215,19 @@ void ZNWorldView::ShowLevel(Led& led, int level)
 		return;
 	led.level = level;
 	const Glowing& own = glowing[led.glowing];
-	std::unique_ptr<ZNMaterial>& material = ledMaterials[{ own.name, level }];
+	ZNMaterial* material = MaterialAt(*own.look, own.name, level);
+	ZNGameObject* shown = scene.Resolve(led.handle);
+	shown->SetMesh(MeshFor(led.shape, own.name + "/" + std::to_string(level), material));
+	shown->SetMaterial(material);
+}
+
+ZNMaterial* ZNWorldView::MaterialAt(const GlowLook& look, const std::string& name, int level)
+{
+	std::unique_ptr<ZNMaterial>& material = ledMaterials[{ name, level }];
 	if (!material)
 	{
-		const ZNMaterial* base = own.look->led ? own.look->led : looks[own.name].material;
-		const TouchGlow& glow = own.look->glow;
+		const ZNMaterial* base = look.led ? look.led : looks[name].material;
+		const TouchGlow& glow = look.glow;
 		const float amount = static_cast<float>(level) / (LevelsOf(glow) - 1);
 		const ZNVector3 color = glow.shades.empty() ? glow.color * (glow.idle + (1.0f - glow.idle) * amount)
 		                                            : glow.ShadeAt(amount * amount * glow.shades.back().at);
@@ -227,9 +238,70 @@ void ZNWorldView::ShowLevel(Led& led, int level)
 		material->SetParams(params);
 		material->CopyTexturesFrom(base);
 	}
-	ZNGameObject* shown = scene.Resolve(led.handle);
-	shown->SetMesh(MeshFor(led.shape, own.name + "/" + std::to_string(level), material.get()));
-	shown->SetMaterial(material.get());
+	return material.get();
+}
+
+// Not what has to move, grow or light up in part.
+bool ZNWorldView::CanMerge(const ZNSim::Object& object) const
+{
+	if (!merging || object.shape.type != ZNSim::Shape::Type::Mesh || object.moves || object.drive || !looks.count(object.look))
+		return false;
+	const auto glow = glows.find(object.look);
+	return glow == glows.end() || (!glow->second.led && glow->second.glow.reach == 0.0f && glow->second.glow.swell == 0.0f);
+}
+
+// Its scene object stays when the piece is empty, because the Outliner may point to it.
+void ZNWorldView::ShowPiece(Merged& merged, int level, const std::vector<ZNSim::Object>& objects)
+{
+	Merged::Piece& piece = merged.pieces[level];
+	const Look& look = looks.at(merged.look);
+	if (piece.handle.IsNull())
+	{
+		ZNGameObject* created = new ZNGameObject();
+		created->SetName(merged.look);
+		created->SetCastShadow(!merged.glow || merged.glow->glow.shadow);
+		created->GetTransform().position = offset;
+		piece.handle = look.seeThrough ? scene.AddForwardGameObject(created) : scene.AddGameObject(created);
+	}
+
+	std::vector<ZNVector3> corners;
+	for (size_t i = 0; i < merged.objects.size(); ++i)
+		if (merged.levels[i] == level)
+		{
+			const ZNSim::Object& object = objects[merged.objects[i]];
+			ZNMeshFactory::AddCorners(*object.shape.triangles, object.pose.position, object.pose.rotation, corners);
+		}
+	ZNGameObject* shown = scene.Resolve(piece.handle);
+	shown->SetVisible(!corners.empty());
+	shown->SetMesh(nullptr);
+	piece.mesh.reset(corners.empty() ? nullptr : ZNMeshFactory::CreateFlatShaded(corners));
+	if (!piece.mesh)
+		return;
+	ZNMaterial* material = merged.glow ? MaterialAt(*merged.glow, merged.look, level) : look.material;
+	piece.mesh->SetMaterial(material);
+	shown->SetMesh(piece.mesh.get());
+	shown->SetMaterial(material);
+}
+
+void ZNWorldView::SyncMerged(const std::vector<ZNSim::Object>& objects)
+{
+	for (Merged& merged : mergedLooks)
+	{
+		if (!merged.glow)
+			continue;
+		std::set<int> changed;
+		for (size_t i = 0; i < merged.objects.size(); ++i)
+		{
+			const TouchGlow& glow = merged.glow->glow;
+			const int level = static_cast<int>(std::lround(Brightness(glow, objects[merged.objects[i]]) * (LevelsOf(glow) - 1)));
+			if (merged.levels[i] == level)
+				continue;
+			changed.insert({ merged.levels[i], level });
+			merged.levels[i] = level;
+		}
+		for (const int level : changed)
+			ShowPiece(merged, level, objects);
+	}
 }
 
 void ZNWorldView::Clear()
@@ -246,6 +318,10 @@ void ZNWorldView::Clear()
 	beadRoot = {};
 	streams.clear();
 	fixtures.clear();
+	for (size_t i = mergedLooks.size(); i-- > 0;)
+		for (const auto& [level, piece] : mergedLooks[i].pieces)
+			scene.Destroy(piece.handle);
+	mergedLooks.clear();
 	for (size_t i = handles.size(); i-- > 0;)
 		scene.Destroy(handles[i]);
 	RemoveLights();
@@ -259,14 +335,37 @@ void ZNWorldView::Clear()
 void ZNWorldView::Build(const ZNSim::World& world)
 {
 	Clear();
+	std::map<std::pair<std::string, const void*>, size_t> uses;   // of a mesh, by look
+	for (const ZNSim::Object& object : world.GetObjects())
+		if (object.shape.triangles && (!filter || filter(object)))
+			++uses[{ object.look, object.shape.triangles.get() }];
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
-		ZNGameObject* shown = !filter || filter(object) ? Show(object.name, object.look, object.shape, object.pose) : nullptr;
+		const bool passes = !filter || filter(object);
+		if (passes && CanMerge(object) && (uses[{ object.look, object.shape.triangles.get() }] - 1) * object.shape.triangles->size() / 3 <= kMostCopied)
+		{
+			auto merged = std::find_if(mergedLooks.begin(), mergedLooks.end(), [&](const Merged& one) { return one.look == object.look; });
+			if (merged == mergedLooks.end())
+			{
+				const auto glow = glows.find(object.look);
+				mergedLooks.push_back(Merged{ object.look, glow == glows.end() ? nullptr : &glow->second });
+				merged = std::prev(mergedLooks.end());
+			}
+			if (merged->glow)
+				glowing.push_back({ handles.size(), merged->glow, object.look });   // for the light around it
+			merged->objects.push_back(handles.size());
+			merged->levels.push_back(0);
+			handles.push_back({});
+			continue;
+		}
+		ZNGameObject* shown = passes ? Show(object.name, object.look, object.shape, object.pose) : nullptr;
 		if (!shown)
 			handles.push_back({});
 		else
 			handles.push_back(looks[object.look].seeThrough ? scene.AddForwardGameObject(shown) : scene.AddGameObject(shown));
 	}
+	for (Merged& merged : mergedLooks)
+		ShowPiece(merged, 0, world.GetObjects());
 	if (!glows.empty())
 	{
 		ledRoot = scene.AddModelRoot("LEDs", Transform())->GetHandle();
@@ -329,6 +428,7 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 		shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
 	}
 
+	SyncMerged(objects);
 	SyncLeds(simulation);
 	SyncBeads(simulation);
 	SyncFixtures(simulation);

@@ -46,39 +46,28 @@ ZNMatrix4 ZNGameObject::GetWorldMatrix() const
 
 void ZNGameObject::Render()
 {
-	if (!mesh)
+	if (!mesh || !isVisible)
 		return;
 
 	// Push composed world matrix (walks the parent chain)
 	mesh->SetWorldMatrix(GetWorldMatrix());
 
 	// Render mesh (material is already set on mesh if available)
-	if (isVisible)
-	{
-		++sDrawCalls;
-		sTriangles += static_cast<int>(mesh->GetIndexCount() / 3);
-		sVertices  += static_cast<int>(mesh->GetVertexCount());
-
-		ZNCommandQueue* cq = ZNGraphicsContext::GetInstance().GetCommandQueue();
-		cq->SetWireframeCurrentObject(this);
-		mesh->Render();
-		cq->SetWireframeCurrentObject(nullptr);
-	}
+	RecordDrawCall(static_cast<int>(mesh->GetIndexCount() / 3), static_cast<int>(mesh->GetVertexCount()));
+	ZNCommandQueue* cq = ZNGraphicsContext::GetInstance().GetCommandQueue();
+	cq->SetWireframeCurrentObject(this);
+	mesh->Render();
+	cq->SetWireframeCurrentObject(nullptr);
 }
 
 void ZNGameObject::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader)
 {
-	if (!mesh || !castShadow) return;
+	if (!mesh || !castShadow || !isVisible) return;
 
 	// Push composed world matrix (walks the parent chain)
 	mesh->SetWorldMatrix(GetWorldMatrix());
 
 	// Render mesh for shadow pass
-	if (isVisible)
-	{
-		++sDrawCalls;
-		sTriangles += static_cast<int>(mesh->GetIndexCount() / 3);
-		sVertices  += static_cast<int>(mesh->GetVertexCount());
-		mesh->RenderShadow(lightViewProj, shadowShader);
-	}
+	RecordDrawCall(static_cast<int>(mesh->GetIndexCount() / 3), static_cast<int>(mesh->GetVertexCount()));
+	mesh->RenderShadow(lightViewProj, shadowShader);
 }

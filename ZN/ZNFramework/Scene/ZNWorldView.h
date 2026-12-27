@@ -1,6 +1,7 @@
 #pragma once
 #include "ZNObjectHandle.h"
 #include "ZNSim/World.h"
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -79,6 +80,11 @@ namespace ZNFramework
 		// has the name of an object, only while that passes the filter. Set it before Build().
 		void SetFixtureWater(ZNMaterial* water, ZNMaterial* drops) { fixtureWater = water; showerDrops = drops; }
 
+		// Draws the fixed meshes with the same look as one piece. Far fewer draws, but the scene then has one
+		// object per look (and per brightness, for glows) instead of one each. Large meshes that are there
+		// several times stay as they are: those are drawn instanced already. Set it before Build().
+		void SetMerging(bool on) { merging = on; }
+
 		// The looks, glows and filter of another view, to show a second world the same way.
 		void CopyLooks(const ZNWorldView& other);
 
@@ -156,8 +162,26 @@ namespace ZNFramework
 			size_t                  volume;       // index into World::GetVolumes()
 			std::unique_ptr<ZNMesh> mesh;
 		};
+		// Fixed meshes with the same look, see SetMerging().
+		struct Merged
+		{
+			struct Piece
+			{
+				std::unique_ptr<ZNMesh> mesh;
+				ZNObjectHandle          handle;
+			};
+			std::string          look;
+			const GlowLook*      glow = nullptr;
+			std::vector<size_t>  objects;   // indices into World::GetObjects()
+			std::vector<int>     levels;    // of brightness, as shown now. One per object; 0 without a glow
+			std::map<int, Piece> pieces;    // by level
+		};
+		bool CanMerge(const ZNSim::Object& object) const;
+		void ShowPiece(Merged& merged, int level, const std::vector<ZNSim::Object>& objects);
+		void SyncMerged(const std::vector<ZNSim::Object>& objects);
 		void AddLeds(size_t index, const ZNSim::Object& object);
 		void ShowLevel(Led& led, int level);
+		ZNMaterial* MaterialAt(const GlowLook& look, const std::string& name, int level);
 		void SyncLeds(const ZNSim::Simulation& simulation);
 		void RemoveLights();
 		void AddBeads(const ZNSim::World& world);
@@ -185,6 +209,8 @@ namespace ZNFramework
 		std::unordered_map<std::string, GlowLook> glows;
 		std::vector<Glowing> glowing;
 		std::vector<Led>     leds;
+		std::deque<Merged>   mergedLooks;
+		bool                 merging = false;
 		ZNObjectHandle       ledRoot;   // parent of the ones that are set into something
 		// One material per brightness, shared by all LEDs of a look, so that they are drawn instanced.
 		std::map<std::pair<std::string, int>, std::unique_ptr<ZNMaterial>> ledMaterials;

@@ -265,7 +265,13 @@
     <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNScene.cpp" />
     <ClCompile Include="ZNFramework\Scene\WaterMesh.cpp">

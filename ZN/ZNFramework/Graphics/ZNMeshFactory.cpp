@@ -119,10 +119,18 @@ namespace ZNFramework
 		return mesh;
 	}
 
+	void ZNMeshFactory::AddCorners(const std::vector<ZNVector3>& corners, const ZNVector3& position, const ZNQuaternion& rotation, std::vector<ZNVector3>& out)
+	{
+		for (const ZNVector3& corner : corners)
+			out.push_back(position + rotation.Rotate(corner));
+	}
+
 	ZNMesh* ZNMeshFactory::CreateFlatShaded(const std::vector<ZNVector3>& corners)
 	{
 		std::vector<Vertex> vertices;
 		std::vector<uint32> indices;
+		vertices.reserve(corners.size());
+		indices.reserve(corners.size());
 		for (size_t i = 0; i + 2 < corners.size(); i += 3)
 		{
 			const ZNVector3 normal = ZNVector3::Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).Normalize();

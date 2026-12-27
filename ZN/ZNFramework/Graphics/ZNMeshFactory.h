@@ -1,4 +1,5 @@
 #pragma once
+#include "../Math/ZNQuaternion.h"
 #include "../Math/ZNVector3.h"
 #include <vector>
 
@@ -25,6 +26,9 @@ namespace ZNFramework
 
 		// Creates a mesh from triangles, three corners each, counterclockwise seen from outside
 		static ZNMesh* CreateFlatShaded(const std::vector<ZNVector3>& corners);
+
+		// Adds the corners of such triangles to `out`, turned and moved into place
+		static void AddCorners(const std::vector<ZNVector3>& corners, const ZNVector3& position, const ZNQuaternion& rotation, std::vector<ZNVector3>& out);
 
 		// Creates a closed cylinder standing along y, centred on the origin
 		static ZNMesh* CreateCylinder(float radius, float halfHeight, int slices = 32);

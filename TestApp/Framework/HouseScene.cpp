@@ -139,6 +139,7 @@ void HouseScene::Initialize()
     AddWarmthBeads({ "pipe_cold", "pipe_hot" });
     AddWaterBeads("pipe_drain", ZNVector4(0.50f, 0.50f, 0.54f, 1.0f), ZNVector3(0.32f, 0.32f, 0.38f));
     AddFixtureWater(ZNVector4(0.16f, 0.50f, 0.80f, 0.55f));
+    MergeFixedMeshes(true);
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
     LoadWorldFile();

@@ -80,6 +80,8 @@ protected:
     // Seen from the next frame on.
     void SetShowing(const char* look, Showing showing);
     void SetGroupShown(const std::string& group, bool shown);
+    // For worlds with many fixed meshes: see ZNWorldView::SetMerging. Counts from the next load on.
+    void MergeFixedMeshes(bool on) { view.SetMerging(on); }
     // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.
     void SetSeeThroughOpacity(float opacity);
     float GetSeeThroughOpacity() const { return seeThroughOpacity; }

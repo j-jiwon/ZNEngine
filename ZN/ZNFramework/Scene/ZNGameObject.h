@@ -81,9 +81,9 @@ namespace ZNFramework
 		ZNMatrix4 GetLocalMatrix() const;
 		ZNMatrix4 GetWorldMatrix() const;
 
-		std::string GetName() const { return name; }
+		const std::string& GetName() const { return name; }
 		void SetName(const std::string& newName) { name = newName; }
-		std::string GetTag() const { return tag; }
+		const std::string& GetTag() const { return tag; }
 		void SetTag(const std::string& newTag) { tag = newTag; }
 
 		// stable handle into the owning scene's pool, set when the scene adopts this object.
