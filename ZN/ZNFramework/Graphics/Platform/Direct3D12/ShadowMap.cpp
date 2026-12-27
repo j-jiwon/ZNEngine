@@ -11,7 +11,6 @@ void ShadowMap::Init(uint32 inWidth, uint32 inHeight)
 
     CreateShadowMapResource();
     CreateDSV();
-    CreateSRV();
 }
 
 void ShadowMap::CreateShadowMapResource()
@@ -38,14 +37,16 @@ void ShadowMap::CreateShadowMapResource()
     clearValue.DepthStencil.Depth = 1.0f;
     clearValue.DepthStencil.Stencil = 0;
 
+    ComPtr<ID3D12Resource> resource;
     ThrowIfFailed(device->Device()->CreateCommittedResource(
         &heapProps,
         D3D12_HEAP_FLAG_NONE,
         &texDesc,
         D3D12_RESOURCE_STATE_DEPTH_WRITE,
         &clearValue,
-        IID_PPV_ARGS(&shadowMapTexture)
+        IID_PPV_ARGS(&resource)
     ));
+    texture.Wrap(resource, D3D12_RESOURCE_STATE_DEPTH_WRITE, DXGI_FORMAT_R32_FLOAT);
 }
 
 void ShadowMap::CreateDSV()
@@ -67,38 +68,14 @@ void ShadowMap::CreateDSV()
     dsvDesc.Texture2D.MipSlice = 0;
 
     dsvHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
-    device->Device()->CreateDepthStencilView(shadowMapTexture.Get(), &dsvDesc, dsvHandle);
-}
-
-void ShadowMap::CreateSRV()
-{
-    GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-
-    // Create SRV descriptor heap (non-shader-visible for CPU copy source)
-    D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
-    heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    heapDesc.NumDescriptors = 1;
-    heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-
-    ThrowIfFailed(device->Device()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&srvHeap)));
-
-    // Create SRV with R32_FLOAT format for shader sampling
-    D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-    srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srvDesc.Format = DXGI_FORMAT_R32_FLOAT;
-    srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = 1;
-
-    srvHandle = srvHeap->GetCPUDescriptorHandleForHeapStart();
-    device->Device()->CreateShaderResourceView(shadowMapTexture.Get(), &srvDesc, srvHandle);
+    device->Device()->CreateDepthStencilView(texture.GetResource(), &dsvDesc, dsvHandle);
 }
 
 void ShadowMap::Resize(uint32 inWidth, uint32 inHeight)
 {
     // Release old resources
-    shadowMapTexture.Reset();
+    texture = RenderTexture();
     dsvHeap.Reset();
-    srvHeap.Reset();
 
     // Reinitialize with new size
     Init(inWidth, inHeight);

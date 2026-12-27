@@ -4,6 +4,7 @@ namespace ZNFramework
 {
 	// Forward declarations
 	class ZNVector3;
+	class ZNMatrix4;
 	struct LightData;
 
 	enum class LightType
@@ -51,6 +52,7 @@ namespace ZNFramework
 		// Shadow mapping
 		virtual void SetShadowFocusPoint(const ZNVector3& focusPoint) = 0;
 		virtual void SetShadowBounds(float orthoSize, float nearPlane, float farPlane) = 0;
+		virtual ZNMatrix4 GetLightViewProjectionMatrix() const = 0;
 	};
 
 	// Spot Light

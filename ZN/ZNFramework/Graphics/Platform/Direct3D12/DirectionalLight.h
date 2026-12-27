@@ -32,7 +32,7 @@ namespace ZNFramework::Platform::Direct3D
 		virtual void SetShadowFocusPoint(const ZNVector3& focusPoint) override { shadowFocusPoint = focusPoint; }
 		ZNMatrix4 GetLightViewMatrix() const;
 		ZNMatrix4 GetLightProjectionMatrix() const;
-		ZNMatrix4 GetLightViewProjectionMatrix() const;
+		ZNMatrix4 GetLightViewProjectionMatrix() const override;
 
 	private:
 		ZNVector3 direction = ZNVector3(0.0f, -1.0f, 0.0f);

@@ -8,7 +8,10 @@
 #include "GBufferManager.h"
 #include "DeferredLightingPass.h"
 #include "ShadowMap.h"
+#include "Graphics/Effects/ZNAntialias.h"
 #include "Graphics/Effects/ZNBloom.h"
+#include "Graphics/Effects/ZNOcclusion.h"
+#include "Graphics/Effects/ZNToneMapping.h"
 #include "IBLBaker.h"
 #include "SkyboxRenderer.h"
 #include "Passes/ShadowPass.h"
@@ -16,10 +19,7 @@
 #include "Passes/GBufferPass.h"
 #include "Passes/DeferredLightingRenderPass.h"
 #include "Passes/ForwardRenderPass.h"
-#include "Passes/BloomPass.h"
-#include "Passes/ToneMappingPass.h"
-#include "Passes/AntialiasPass.h"
-#include "Passes/OcclusionPass.h"
+#include "Passes/EffectPass.h"
 #include "Passes/ImGuiRenderPass.h"
 #include "Passes/OffscreenCameraPass.h"
 #include "Passes/CubeCapturePass.h"
@@ -164,25 +164,17 @@ void CommandQueue::BuildRenderGraph()
     // Shadow map starts as DEPTH_WRITE (fresh depth buffer).
     // Back buffer starts as PRESENT (swap chain initialises it that way).
     if (shadowMap)
-        renderGraph.Import("ShadowMap", shadowMap->GetResource(), D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        renderGraph.Import("ShadowMap", shadowMap->GetTexture());
 
-    if (gbufferManager) {
-        renderGraph.Import("GBuf_BaseColor", gbufferManager->GetBaseColorResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-        renderGraph.Import("GBuf_Normal",    gbufferManager->GetNormalResource(),    D3D12_RESOURCE_STATE_RENDER_TARGET);
-        renderGraph.Import("GBuf_DepthCopy", gbufferManager->GetDepthCopyResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-        renderGraph.Import("GBuf_WorldPos",  gbufferManager->GetWorldPosResource(),  D3D12_RESOURCE_STATE_RENDER_TARGET);
-        renderGraph.Import("GBuf_ARM",       gbufferManager->GetARMResource(),       D3D12_RESOURCE_STATE_RENDER_TARGET);
-        renderGraph.Import("GBuf_Emissive",  gbufferManager->GetEmissiveResource(),  D3D12_RESOURCE_STATE_RENDER_TARGET);
-    }
+    if (gbufferManager)
+        ImportGBuffer();
 
-    renderGraph.Import("BackBuffer", swapChain->GetBackRTVBuffer().Get(), D3D12_RESOURCE_STATE_PRESENT);
+    renderGraph.Import("BackBuffer", swapChain->GetBackBuffer());
 
     if (sceneColorRT)
         renderGraph.Import("SceneColor", *sceneColorRT);
 
-    if (bloom)
-        renderGraph.Import("Bloom", static_cast<RenderTexture&>(bloom->GetResult()));
-
+    ImportEffects();
     ImportScreenTargets();
 
     // Get concrete types needed by the passes
@@ -246,9 +238,10 @@ void CommandQueue::BuildRenderGraph()
     }
 
     // --- Occlusion pass (corners and the shadow of the sun, for the lighting pass) ---
-    if (gbufferManager && screenTargets.occlusion) {
-        renderGraph.AddPass(std::make_unique<OcclusionPass>(
-            gbufferManager, shadowMap, screenTargets.occlusionRaw, screenTargets.occlusion));
+    if (gbufferManager && shadowMap) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("Occlusion", [this]() {
+            occlusion->Draw(commands, gbufferManager->Get(GBufferManager::WorldPos), gbufferManager->Get(GBufferManager::Normal), shadowMap->GetTexture());
+        }));
     }
 
     // --- Deferred lighting pass (writes HDR SceneColor) ---
@@ -273,20 +266,15 @@ void CommandQueue::BuildRenderGraph()
             [this]() { if (forwardRenderCallback) forwardRenderCallback(); }));
     }
 
-    // --- Bloom pass (bright-pass extract + downsample/upsample chain from SceneColor) ---
-    if (sceneColorRT && bloom) {
-        renderGraph.AddPass(std::make_unique<BloomPass>(commands, *sceneColorRT, *bloom));
-    }
-
-    // --- Tone mapping pass (HDR SceneColor + Bloom -> LDR picture, ACES + gamma) ---
-    if (sceneColorRT && bloom && gbufferManager && screenTargets.picture) {
-        auto pass = std::make_unique<ToneMappingPass>(
-            sceneColorRT, static_cast<RenderTexture*>(&bloom->GetResult()), gbufferManager, screenTargets.picture);
-        toneMappingPass = pass.get(); // borrowed for the Debug panel's bloom sliders
-        // The active scene pushed its bloom grade during SetScene(), before this pass existed.
-        toneMappingPass->SetBloomIntensity(bloomIntensity);
-        renderGraph.AddPass(std::move(pass));
-        renderGraph.AddPass(std::make_unique<AntialiasPass>(screenTargets.picture, swapChain));
+    // --- Effects over the whole picture: SceneColor -> Bloom, both -> Picture -> back buffer ---
+    if (sceneColorRT && gbufferManager && screenTargets.picture) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("Bloom", [this]() { bloom->Draw(commands, *sceneColorRT); }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("ToneMapping", [this]() {
+            toneMapping->Draw(commands, *sceneColorRT, bloom->GetResult(), gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.picture);
+        }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Antialias", [this]() {
+            antialias->Draw(commands, *screenTargets.picture, swapChain->GetBackBuffer());
+        }));
     }
 
     // --- ImGui pass ---
@@ -349,18 +337,21 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushInstanceWorlds(const ZNMatrix4* wo
     return handle;
 }
 
+void CommandQueue::ImportGBuffer()
+{
+    for (int i = 0; i < GBufferManager::Count; ++i) {
+        const auto target = static_cast<GBufferManager::Target>(i);
+        renderGraph.Import(GBufferManager::GetName(target), gbufferManager->Get(target));
+    }
+}
+
 void CommandQueue::RefreshGBufferResources()
 {
     if (!gbufferManager || !renderGraphBuilt) return;
 
     // After GBufferManager::Resize() the old D3D12 resources are released and new ones created.
     // Re-import so the RenderGraph state tracker points at the new resources.
-    renderGraph.Import("GBuf_BaseColor", gbufferManager->GetBaseColorResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("GBuf_Normal",    gbufferManager->GetNormalResource(),    D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("GBuf_DepthCopy", gbufferManager->GetDepthCopyResource(), D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("GBuf_WorldPos",  gbufferManager->GetWorldPosResource(),  D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("GBuf_ARM",       gbufferManager->GetARMResource(),       D3D12_RESOURCE_STATE_RENDER_TARGET);
-    renderGraph.Import("GBuf_Emissive",  gbufferManager->GetEmissiveResource(),  D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ImportGBuffer();
 }
 
 void CommandQueue::RefreshSceneColorResource()
@@ -375,8 +366,6 @@ void CommandQueue::ImportScreenTargets()
 {
     if (!screenTargets.picture)
         return;
-    renderGraph.Import("OcclusionRaw", *screenTargets.occlusionRaw);
-    renderGraph.Import("Occlusion", *screenTargets.occlusion);
     renderGraph.Import("SceneCopy", *screenTargets.sceneCopy);
     renderGraph.Import("Picture", *screenTargets.picture);
 }
@@ -398,12 +387,10 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()
     return screenTargets.sceneCopy->GetSRVCpuHandle();
 }
 
-void CommandQueue::RefreshBloomResource()
+void CommandQueue::ImportEffects()
 {
-    if (!bloom || !renderGraphBuilt) return;
-
-    // After ZNBloom::Resize() the result's old D3D12 resource is released and a new one created.
-    renderGraph.Import("Bloom", static_cast<RenderTexture&>(bloom->GetResult()));
+    if (occlusion)
+        renderGraph.Import("Occlusion", static_cast<RenderTexture&>(occlusion->GetResult()));
 }
 
 void CommandQueue::RenderBegin()
@@ -459,7 +446,7 @@ void CommandQueue::RenderBegin()
     instanceWorldSrvIndex = 0;
 
     // Update back buffer pointer — it changes every frame after SwapIndex()
-    renderGraph.UpdateResource("BackBuffer", swapChain->GetBackRTVBuffer().Get());
+    renderGraph.Import("BackBuffer", swapChain->GetBackBuffer());
 
     // Execute all render passes (shadow → gbuffer → deferred lighting → forward → imgui)
     renderGraph.Execute(commandList.Get(), passTimestampQueryHeap.Get(), 0);
@@ -543,13 +530,12 @@ void CommandQueue::SetBloomThreshold(float t)
 
 float CommandQueue::GetBloomIntensity() const
 {
-    return bloomIntensity;
+    return toneMapping ? toneMapping->GetBloomIntensity() : 0.0f;
 }
 
 void CommandQueue::SetBloomIntensity(float i)
 {
-    bloomIntensity = i;
-    if (toneMappingPass) toneMappingPass->SetBloomIntensity(i);
+    if (toneMapping) toneMapping->SetBloomIntensity(i);
 }
 
 void CommandQueue::WaitSync()

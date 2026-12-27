@@ -11,6 +11,10 @@ public:
               DXGI_FORMAT colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM,
               DXGI_FORMAT depthFormat = DXGI_FORMAT_D32_FLOAT);
 
+    // Stands for a texture that something else made: a back buffer, a shadow map. Without a format to
+    // read it in, it is only drawn into.
+    void Wrap(ComPtr<ID3D12Resource> resource, D3D12_RESOURCE_STATES state, DXGI_FORMAT readAs = DXGI_FORMAT_UNKNOWN);
+
     void Resize(uint32 width, uint32 height) override;
 
     ID3D12Resource*             GetResource()     const { return colorResource.Get(); }
@@ -25,6 +29,7 @@ public:
     // What the graphics card uses it for right now. The render graph and RenderCommands share this.
     D3D12_RESOURCE_STATES& State() { return state; }
 
+    // Clearing is fastest with the color that was set before Init.
     // Background/clear colour used when this RT is the target of an offscreen pass. Defaults to
     // black; a scene can set it (e.g. to match a uniform-grey studio environment) so offscreen
     // views aren't a black void. For a NON-uniform skybox, draw the actual skybox instead.

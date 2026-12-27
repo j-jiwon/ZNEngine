@@ -1,5 +1,5 @@
 #pragma once
-#include "D3D12Utils.h"
+#include "RenderTexture.h"
 
 namespace ZNFramework
 {
@@ -13,10 +13,10 @@ namespace ZNFramework
         D3D12_CPU_DESCRIPTOR_HANDLE GetDSV() const { return dsvHandle; }
 
         // SRV for sampling in lighting pass
-        D3D12_CPU_DESCRIPTOR_HANDLE GetSRV() const { return srvHandle; }
+        D3D12_CPU_DESCRIPTOR_HANDLE GetSRV() const { return texture.GetSRVCpuHandle(); }
 
-        ID3D12Resource* GetResource() const { return shadowMapTexture.Get(); }
-        ID3D12DescriptorHeap* GetSRVHeap() const { return srvHeap.Get(); }
+        ID3D12Resource* GetResource() const { return texture.GetResource(); }
+        RenderTexture& GetTexture() { return texture; }
 
         uint32 GetWidth() const { return width; }
         uint32 GetHeight() const { return height; }
@@ -24,15 +24,12 @@ namespace ZNFramework
     private:
         void CreateShadowMapResource();
         void CreateDSV();
-        void CreateSRV();
 
     private:
-        ComPtr<ID3D12Resource> shadowMapTexture;
+        RenderTexture texture;   // only read as one; drawn into through dsvHandle
         ComPtr<ID3D12DescriptorHeap> dsvHeap;
-        ComPtr<ID3D12DescriptorHeap> srvHeap;
 
         D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = {};
-        D3D12_CPU_DESCRIPTOR_HANDLE srvHandle = {};
 
         uint32 width = 2048;
         uint32 height = 2048;

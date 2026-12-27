@@ -19,7 +19,9 @@ class DeferredLightingPass;
 class ShadowMap;
 class LampShadows;
 class ZNBloom;
-class ToneMappingPass;
+class ZNOcclusion;
+class ZNToneMapping;
+class ZNAntialias;
 class IBLBaker;
 class SkyboxRenderer;
 class ZNCamera;
@@ -29,10 +31,8 @@ namespace Platform::Direct3D { class ImGuiLayer; }
 // Window-sized textures between the passes.
 struct ScreenTargets
 {
-    RenderTexture* occlusionRaw = nullptr;   // see OcclusionPass
-    RenderTexture* occlusion    = nullptr;
     RenderTexture* sceneCopy    = nullptr;   // SceneColor before water is drawn into it
-    RenderTexture* picture      = nullptr;   // tone mapped, before AntialiasPass
+    RenderTexture* picture      = nullptr;   // tone mapped, before ZNAntialias
 };
 
 class CommandQueue : public ZNCommandQueue
@@ -59,6 +59,7 @@ public:
     LampShadows*          GetLampShadows()       { return lampShadows; }
     RenderTexture*        GetSceneColorRT()      { return sceneColorRT; }
     ZNBloom*              GetBloom()             { return bloom; }
+    ZNOcclusion*          GetOcclusion()         { return occlusion; }
     IBLBaker*             GetIBLBaker()          { return iblBaker; }
     SkyboxRenderer*       GetSkyboxRenderer()    { return skyboxRenderer; }
 
@@ -70,12 +71,12 @@ public:
     void SetScreenTargets(const ScreenTargets& targets)        { screenTargets = targets; }
     const ScreenTargets& GetScreenTargets() const              { return screenTargets; }
     void SetBloom(ZNBloom* inBloom)                            { bloom = inBloom; }
+    void SetOcclusion(ZNOcclusion* effect)                     { occlusion = effect; }
+    void SetToneMapping(ZNToneMapping* effect)                 { toneMapping = effect; }
+    void SetAntialias(ZNAntialias* effect)                     { antialias = effect; }
     void SetIBLBaker(IBLBaker* baker)                          { iblBaker = baker; }
     void SetSkyboxRenderer(SkyboxRenderer* renderer)           { skyboxRenderer = renderer; }
-    // Bloom tuning — forwards to bloom (bright-pass cutoff) and toneMappingPass (how much
-    // of the chain is added back). ZNScene::ApplyBloom pushes these on scene switch, which
-    // happens before the render graph builds toneMappingPass, so the intensity is cached here
-    // and applied once that pass exists.
+    // How bright something has to be to glow, and how much of the glow is added.
     bool  HasBloomControls() const  override { return bloom != nullptr; }
     float GetBloomThreshold() const override;
     void  SetBloomThreshold(float t) override;
@@ -96,8 +97,8 @@ public:
     // call of a frame, so scenes without such a shader do not pay for it.
     D3D12_CPU_DESCRIPTOR_HANDLE CopySceneForReading();
 
-    // Re-import Bloom's resource pointer after a resize (resource is recreated)
-    void RefreshBloomResource();
+    // The same for the results of the effects.
+    void ImportEffects();
 
     bool IsForwardPass() const { return isForwardPass; }
 
@@ -116,6 +117,8 @@ public:
     // per-frame instance total is roughly 7x the on-screen instance count.
     static constexpr uint32 kInstanceWorldCapacity        = 65536; // total instances/frame, all batches
     static constexpr uint32 kMaxInstanceBatchesPerFrame    = 256;  // distinct (mesh, pass) batches/frame
+
+    void ImportGBuffer();
 
     // Re-import GBuffer resource pointers after a resize (resources are recreated)
     void RefreshGBufferResources();
@@ -174,8 +177,9 @@ private:
     ScreenTargets          screenTargets;
     bool                   sceneCopied           = false;   // in this frame
     ZNBloom*               bloom                 = nullptr;
-    ToneMappingPass*       toneMappingPass       = nullptr; // owned by renderGraph; borrowed for bloom tuning
-    float                  bloomIntensity        = 0.35f;   // cached until toneMappingPass exists
+    ZNOcclusion*           occlusion             = nullptr;
+    ZNToneMapping*         toneMapping           = nullptr;
+    ZNAntialias*           antialias             = nullptr;
     IBLBaker*              iblBaker              = nullptr;
     SkyboxRenderer*        skyboxRenderer        = nullptr;
 

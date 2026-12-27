@@ -37,30 +37,16 @@ public:
         cmd->SetGraphicsRootSignature(rootSig);
         cmd->SetDescriptorHeaps(1, &tableDescHeap);
 
-        // Transition all GBuffer targets → RENDER_TARGET
-        static const char* names[] = {
-            "GBuf_BaseColor","GBuf_Normal","GBuf_DepthCopy","GBuf_WorldPos","GBuf_ARM",
-            "GBuf_Emissive"
-        };
-        for (auto n : names)
-            rg.Transition(cmd, rg.GetResource(n), D3D12_RESOURCE_STATE_RENDER_TARGET);
-
         if (gbufShader) gbufShader->Bind();
 
-        // Clear values come from GBufferManager so they match the resources' optimised clear
-        // values (see GBufferManager::ClearColor) and take the fast clear path.
-        cmd->ClearRenderTargetView(gbufMgr->GetBaseColorRTV(), GBufferManager::ClearColor(0), 0, nullptr);
-        cmd->ClearRenderTargetView(gbufMgr->GetNormalRTV(),    GBufferManager::ClearColor(1), 0, nullptr);
-        cmd->ClearRenderTargetView(gbufMgr->GetDepthCopyRTV(), GBufferManager::ClearColor(2), 0, nullptr);
-        cmd->ClearRenderTargetView(gbufMgr->GetWorldPosRTV(),  GBufferManager::ClearColor(3), 0, nullptr);
-        cmd->ClearRenderTargetView(gbufMgr->GetARMRTV(),       GBufferManager::ClearColor(4), 0, nullptr);
-        cmd->ClearRenderTargetView(gbufMgr->GetEmissiveRTV(),  GBufferManager::ClearColor(5), 0, nullptr);
-
-        D3D12_CPU_DESCRIPTOR_HANDLE rtvs[6] = {
-            gbufMgr->GetBaseColorRTV(), gbufMgr->GetNormalRTV(),
-            gbufMgr->GetDepthCopyRTV(), gbufMgr->GetWorldPosRTV(),
-            gbufMgr->GetARMRTV(),       gbufMgr->GetEmissiveRTV()
-        };
+        D3D12_CPU_DESCRIPTOR_HANDLE rtvs[GBufferManager::Count];
+        for (int i = 0; i < GBufferManager::Count; ++i) {
+            const auto target = static_cast<GBufferManager::Target>(i);
+            const RenderTexture& texture = gbufMgr->Get(target);
+            rg.Transition(cmd, rg.GetResource(GBufferManager::GetName(target)), D3D12_RESOURCE_STATE_RENDER_TARGET);
+            rtvs[i] = texture.GetRTV();
+            cmd->ClearRenderTargetView(rtvs[i], texture.GetClearColor(), 0, nullptr);
+        }
         D3D12_CPU_DESCRIPTOR_HANDLE dsv = dsBuffer->GetDSVCpuHandle();
         cmd->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
         cmd->OMSetRenderTargets(_countof(rtvs), rtvs, FALSE, &dsv);
@@ -68,8 +54,8 @@ public:
         if (renderCb) renderCb();
 
         // Transition all GBuffer targets → PIXEL_SHADER_RESOURCE for lighting pass
-        for (auto n : names)
-            rg.Transition(cmd, rg.GetResource(n), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        for (int i = 0; i < GBufferManager::Count; ++i)
+            rg.Transition(cmd, rg.GetResource(GBufferManager::GetName(static_cast<GBufferManager::Target>(i))), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
 
 private:

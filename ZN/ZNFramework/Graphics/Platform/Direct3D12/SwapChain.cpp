@@ -27,7 +27,7 @@ void SwapChain::Init(ZNCommandQueue* inQueue)
 
     // initialize
     CreateSwapChainInternal();
-    CreateRTV();
+    WrapBuffers();
 }
 
 void SwapChain::Resize(uint32 inWidth, uint32 inHeight)
@@ -43,7 +43,7 @@ void SwapChain::Resize(uint32 inWidth, uint32 inHeight)
     queue->WaitSync();
 
     for (int i = 0; i < SWAP_CHAIN_BUFFER_COUNT; i++)
-        rtvBuffer[i].Reset();
+        buffers[i] = RenderTexture(); // nothing may hold them during ResizeBuffers
 
     ThrowIfFailed(swapChain->ResizeBuffers(
         SWAP_CHAIN_BUFFER_COUNT,
@@ -53,12 +53,7 @@ void SwapChain::Resize(uint32 inWidth, uint32 inHeight)
         swapChainFlags // must match creation (ALLOW_TEARING when supported)
     ));
 
-    for (int i = 0; i < SWAP_CHAIN_BUFFER_COUNT; i++)
-    {
-        ThrowIfFailed(swapChain->GetBuffer(i, IID_PPV_ARGS(&rtvBuffer[i])));
-        rtvHandle[i] = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtvHeap->GetCPUDescriptorHandleForHeapStart(), i * rtvHeapSize);
-        device->Device()->CreateRenderTargetView(rtvBuffer[i].Get(), nullptr, rtvHandle[i]);
-    }
+    WrapBuffers();
 }
 
 void SwapChain::Present()
@@ -130,31 +125,14 @@ void SwapChain::CreateSwapChainInternal()
     device->Factory()->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
 
     ThrowIfFailed(swapChain1.As(&swapChain)); // QI to IDXGISwapChain3 for GetCurrentBackBufferIndex()
-
-    for (int i = 0; i < SWAP_CHAIN_BUFFER_COUNT; i++)
-    {
-        swapChain->GetBuffer(i, IID_PPV_ARGS(&rtvBuffer[i]));
-    }
 }
 
-void SwapChain::CreateRTV()
+void SwapChain::WrapBuffers()
 {
-    device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-    rtvHeapSize = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-
-    D3D12_DESCRIPTOR_HEAP_DESC rtvDesc;
-    rtvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    rtvDesc.NumDescriptors = SWAP_CHAIN_BUFFER_COUNT;
-    rtvDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-    rtvDesc.NodeMask = 0;
-
-    device->Device()->CreateDescriptorHeap(&rtvDesc, IID_PPV_ARGS(&rtvHeap));
-    D3D12_CPU_DESCRIPTOR_HANDLE rtvHeapBegin = rtvHeap->GetCPUDescriptorHandleForHeapStart();
-
     for (int i = 0; i < SWAP_CHAIN_BUFFER_COUNT; i++)
     {
-        rtvHandle[i] = CD3DX12_CPU_DESCRIPTOR_HANDLE(rtvHeapBegin, i * rtvHeapSize);
-        device->Device()->CreateRenderTargetView(rtvBuffer[i].Get(), nullptr, rtvHandle[i]);
+        ComPtr<ID3D12Resource> buffer;
+        ThrowIfFailed(swapChain->GetBuffer(i, IID_PPV_ARGS(&buffer)));
+        buffers[i].Wrap(buffer, D3D12_RESOURCE_STATE_PRESENT);
     }
 }
-

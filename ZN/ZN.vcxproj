@@ -128,6 +128,9 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNAntialias.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNOcclusion.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNToneMapping.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.h" />
@@ -137,10 +140,9 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ImGuiRenderPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\PostProcessPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\BloomPass.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\EffectPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\IBLBakePass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\SkyboxPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ToneMappingPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ShadowPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\LampShadowPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.h" />
@@ -153,9 +155,6 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ScreenEffect.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OcclusionPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\AntialiasPass.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h" />
@@ -249,12 +248,14 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DeferredLightingPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNAntialias.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNOcclusion.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\IBLBaker.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SkyboxRenderer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DirectionalLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ToneMappingPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SpotLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\PointLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp" />
@@ -262,8 +263,6 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ScreenEffect.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OcclusionPass.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\LampShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">

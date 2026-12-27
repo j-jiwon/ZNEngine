@@ -26,6 +26,8 @@ public:
         RGResource* sceneColorRes = rg.GetResource("SceneColor");
         rg.Transition(cmd, sceneColorRes, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
+        rg.Transition(cmd, rg.GetResource("Occlusion"), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+
         D3D12_CPU_DESCRIPTOR_HANDLE rtv = sceneColor->GetRTV();
         float black[4] = { 0.f, 0.f, 0.f, 1.f };
         cmd->ClearRenderTargetView(rtv, black, 0, nullptr);

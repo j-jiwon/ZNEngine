@@ -1,4 +1,4 @@
-// One triangle over the whole target, without a vertex buffer (see ScreenEffect).
+// One triangle over the whole target, without a vertex buffer (see Graphics/Effects).
 
 struct VS_OUT
 {

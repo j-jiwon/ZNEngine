@@ -1,6 +1,7 @@
 #include "DeferredLightingPass.h"
 #include "GBufferManager.h"
 #include "ShadowMap.h"
+#include "Graphics/Effects/ZNOcclusion.h"
 #include "Shader.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
@@ -104,7 +105,7 @@ void DeferredLightingPass::Init()
     lightingShader->Load(lightingShaderPath);
     lightingShader->DisableDepthTest();
 
-    // Deferred lighting now writes into the HDR SceneColor target; ToneMappingPass
+    // Deferred lighting now writes into the HDR SceneColor target; ZNToneMapping
     // reads it back later and writes the LDR back buffer.
     DXGI_FORMAT sceneColorFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
     lightingShader->SetRenderTargetFormats(1, &sceneColorFormat);
@@ -390,10 +391,10 @@ void DeferredLightingPass::Render(GBufferManager* gbufferManager, ShadowMap* sha
             device->Device()->CopyDescriptorsSimple(1, cpuHandle, iblBaker->GetBRDFLUTSRV(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     }
 
-    // t11: what OcclusionPass found, the shadow of the sun included
+    // t11: what ZNOcclusion found, the shadow of the sun included
     cpuHandle.ptr += lightingDescSize;
-    if (RenderTexture* occlusion = queue->GetScreenTargets().occlusion)
-        device->Device()->CopyDescriptorsSimple(1, cpuHandle, occlusion->GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    if (const ZNOcclusion* occlusion = queue->GetOcclusion())
+        device->Device()->CopyDescriptorsSimple(1, cpuHandle, static_cast<RenderTexture&>(occlusion->GetResult()).GetSRVCpuHandle(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
     // t12: the shadows of the lamps
     cpuHandle.ptr += lightingDescSize;

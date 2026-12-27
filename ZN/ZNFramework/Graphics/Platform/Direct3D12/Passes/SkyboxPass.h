@@ -11,7 +11,7 @@ namespace ZNFramework {
 // Main-camera skybox resolve: reads GBuf_DepthCopy (to skip pixels with real geometry)
 // and writes into SceneColor, filling background pixels with the active scene's skybox
 // (or black, via SkyboxRenderer's own fallback, if none is registered). Registered right
-// after DeferredLightingRenderPass and before BloomPass, so a bright skybox still
+// after DeferredLightingRenderPass and before ZNBloom, so a bright skybox still
 // contributes to bloom.
 class SkyboxPass : public PostProcessPass {
 public:

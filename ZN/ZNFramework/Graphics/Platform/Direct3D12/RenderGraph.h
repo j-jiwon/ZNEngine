@@ -45,9 +45,6 @@ public:
     // A RenderTexture knows its own state.
     RGResource* Import(const std::string& name, RenderTexture& texture);
 
-    // Update only the resource pointer (e.g. swap chain back buffer changes each frame)
-    void UpdateResource(const std::string& name, ID3D12Resource* res);
-
     // Look up a registered resource (returns nullptr if not found)
     RGResource* GetResource(const std::string& name);
 

@@ -29,6 +29,22 @@ void RenderTexture::Init(uint32 inWidth, uint32 inHeight,
     CreateDSV();
 }
 
+void RenderTexture::Wrap(ComPtr<ID3D12Resource> resource, D3D12_RESOURCE_STATES inState, DXGI_FORMAT readAs)
+{
+    const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+    colorResource = std::move(resource);
+    state         = inState;
+    width         = static_cast<uint32>(desc.Width);
+    height        = desc.Height;
+    colorFormat   = readAs;
+    depthFormat   = DXGI_FORMAT_UNKNOWN;
+
+    if (desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET)
+        CreateRTV();
+    if (readAs != DXGI_FORMAT_UNKNOWN)
+        CreateSRV();
+}
+
 void RenderTexture::Resize(uint32 inWidth, uint32 inHeight)
 {
     colorResource.Reset();
@@ -59,10 +75,7 @@ void RenderTexture::CreateColorResource()
 
     D3D12_CLEAR_VALUE clearValue = {};
     clearValue.Format   = colorFormat;
-    clearValue.Color[0] = 0.0f;
-    clearValue.Color[1] = 0.0f;
-    clearValue.Color[2] = 0.0f;
-    clearValue.Color[3] = 1.0f;
+    memcpy(clearValue.Color, clearColor, sizeof(clearValue.Color));
 
     ThrowIfFailed(device->Device()->CreateCommittedResource(
         &heapProps, D3D12_HEAP_FLAG_NONE, &desc,

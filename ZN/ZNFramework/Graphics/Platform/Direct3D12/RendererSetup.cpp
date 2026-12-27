@@ -5,7 +5,10 @@
 #include "CommandQueue.h"
 #include "GBufferManager.h"
 #include "RenderTexture.h"
+#include "Graphics/Effects/ZNAntialias.h"
 #include "Graphics/Effects/ZNBloom.h"
+#include "Graphics/Effects/ZNOcclusion.h"
+#include "Graphics/Effects/ZNToneMapping.h"
 #include "IBLBaker.h"
 #include "SkyboxRenderer.h"
 #include "DeferredLightingPass.h"
@@ -95,13 +98,14 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
         return target;
     };
     ScreenTargets targets;
-    targets.occlusionRaw = createTarget(DXGI_FORMAT_R8G8_UNORM);
-    targets.occlusion = createTarget(DXGI_FORMAT_R8G8_UNORM);
     targets.sceneCopy = createTarget(DXGI_FORMAT_R16G16B16A16_FLOAT);
     targets.picture = createTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
     queue.SetScreenTargets(targets);
 
+    queue.SetOcclusion(new ZNOcclusion(width, height));
     queue.SetBloom(new ZNBloom(width, height));
+    queue.SetToneMapping(new ZNToneMapping());
+    queue.SetAntialias(new ZNAntialias());
 
     // Fixed small resolutions independent of window size, so no resize needed.
     IBLBaker* ibl = new IBLBaker();
@@ -131,14 +135,14 @@ void RendererSetup::ResizeResources(CommandQueue& queue, uint32 width, uint32 he
     const ScreenTargets& targets = queue.GetScreenTargets();
     if (targets.picture)
     {
-        for (RenderTexture* target : { targets.occlusionRaw, targets.occlusion, targets.sceneCopy, targets.picture })
+        for (RenderTexture* target : { targets.sceneCopy, targets.picture })
             target->Resize(width, height);
         queue.ImportScreenTargets();
     }
 
     if (ZNBloom* bloom = queue.GetBloom())
-    {
         bloom->Resize(width, height);
-        queue.RefreshBloomResource();
-    }
+    if (ZNOcclusion* occlusion = queue.GetOcclusion())
+        occlusion->Resize(width, height);
+    queue.ImportEffects();
 }
