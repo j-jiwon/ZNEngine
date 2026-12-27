@@ -1,16 +1,17 @@
 #pragma once
+#include "Graphics/ZNRenderTexture.h"
 #include "D3D12Utils.h"
 
 namespace ZNFramework {
 
-class RenderTexture {
+class RenderTexture : public ZNRenderTexture {
 public:
     // With DXGI_FORMAT_UNKNOWN for depth there is none.
     void Init(uint32 width, uint32 height,
               DXGI_FORMAT colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM,
               DXGI_FORMAT depthFormat = DXGI_FORMAT_D32_FLOAT);
 
-    void Resize(uint32 width, uint32 height);
+    void Resize(uint32 width, uint32 height) override;
 
     ID3D12Resource*             GetResource()     const { return colorResource.Get(); }
     D3D12_CPU_DESCRIPTOR_HANDLE GetRTV()          const { return rtvHandle; }
@@ -24,7 +25,7 @@ public:
     // Background/clear colour used when this RT is the target of an offscreen pass. Defaults to
     // black; a scene can set it (e.g. to match a uniform-grey studio environment) so offscreen
     // views aren't a black void. For a NON-uniform skybox, draw the actual skybox instead.
-    void         SetClearColor(float r, float g, float b, float a = 1.0f) { clearColor[0]=r; clearColor[1]=g; clearColor[2]=b; clearColor[3]=a; }
+    void         SetClearColor(float r, float g, float b, float a = 1.0f) override { clearColor[0]=r; clearColor[1]=g; clearColor[2]=b; clearColor[3]=a; }
     const float* GetClearColor() const { return clearColor; }
 
 private:

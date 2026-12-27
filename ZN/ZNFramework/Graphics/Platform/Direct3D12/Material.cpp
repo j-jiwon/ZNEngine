@@ -58,7 +58,6 @@ Material::~Material()
 			textures[i] = nullptr;
 		}
 	}
-	// albedoSRVOverride is externally owned — not deleted here
 }
 
 void Material::Init()
@@ -114,6 +113,11 @@ void Material::SetParams(const MaterialParams& inParams)
 bool Material::ReadsScene() const
 {
 	return shader && shader->ReadsScene();
+}
+
+void Material::SetAlbedo(const ZNRenderTexture* texture)
+{
+	albedoRendered = static_cast<const RenderTexture*>(texture);
 }
 
 void Material::Bind()
@@ -214,8 +218,8 @@ void Material::Bind()
 			continue;
 
 		SRV_REGISTER srvRegister = kTextureRegister[i];
-		if (i == 0 && hasAlbedoSRVOverride)
-			tableDescHeap->SetSRV(albedoSRVOverride, SRV_REGISTER::t0);
+		if (i == 0 && albedoRendered)
+			tableDescHeap->SetSRV(albedoRendered->GetSRVCpuHandle(), SRV_REGISTER::t0);
 		else if (textures[i])
 			tableDescHeap->SetSRV(textures[i]->GetCpuHandle(), srvRegister);
 		else

@@ -8,6 +8,7 @@ namespace ZNFramework
 	class ZNShader;
 	class ZNTexture;
 	class Texture;
+	class RenderTexture;
 
 	class Material : public ZNMaterial
 	{
@@ -22,13 +23,7 @@ namespace ZNFramework
 		void Bind() override;
 		bool ReadsScene() const override;
 
-		// Override t0 (albedo) slot with an externally managed SRV — e.g. a RenderTexture.
-		// The caller must keep the descriptor heap alive for the lifetime of this material.
-		void SetAlbedoSRVHandle(D3D12_CPU_DESCRIPTOR_HANDLE handle) {
-			albedoSRVOverride    = handle;
-			hasAlbedoSRVOverride = true;
-		}
-		void ClearAlbedoSRVHandle() { hasAlbedoSRVOverride = false; }
+		void SetAlbedo(const ZNRenderTexture* texture) override;
 
 	private:
 		ZNShader* shader = nullptr;
@@ -36,7 +31,6 @@ namespace ZNFramework
 		std::array<bool,     static_cast<size_t>(TextureType::Count)> ownsTexture = {};
 		MaterialParams params;
 
-		D3D12_CPU_DESCRIPTOR_HANDLE albedoSRVOverride   = {};
-		bool                         hasAlbedoSRVOverride = false;
+		const RenderTexture* albedoRendered = nullptr;   // used in place of the albedo texture
 	};
 }

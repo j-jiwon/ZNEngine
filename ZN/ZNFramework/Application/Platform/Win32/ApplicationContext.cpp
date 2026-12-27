@@ -165,8 +165,7 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
     guiLayer->Init(hwnd, gfxDevice->Device().Get(), d3dCmdQueue->Queue(), SWAP_CHAIN_BUFFER_COUNT, DXGI_FORMAT_R8G8B8A8_UNORM);
     imguiLayer = guiLayer;
 
-    commandQueue->SetImGuiDescriptorHeap(guiLayer->GetSrvHeap());
-    d3dCmdQueue->SetImGuiLayer(guiLayer); // let scenes turn RT SRVs into ImGui thumbnails
+    d3dCmdQueue->SetImGuiLayer(guiLayer);
 
     commandQueue->SetImGuiRenderCallback([guiLayer, gfxDevice, d3dCmdQueue]()
     {

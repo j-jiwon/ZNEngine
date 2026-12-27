@@ -92,6 +92,14 @@ void ConvertFromSRGB(const Image& image)
 
 } // namespace
 
+namespace ZNFramework::Platform::Direct3D
+{
+    std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb)
+    {
+        return EquirectCubeTexture::Load(path, faceSize, srgb);
+    }
+}
+
 std::shared_ptr<EquirectCubeTexture> EquirectCubeTexture::Load(const std::wstring& path, uint32 faceSize, bool srgb)
 {
     static std::map<std::tuple<std::wstring, uint32, bool>, std::weak_ptr<EquirectCubeTexture>> loaded;

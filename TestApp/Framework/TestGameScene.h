@@ -2,9 +2,6 @@
 #include <ZNFramework.h>
 #include <vector>
 
-// Forward declare D3D12-specific type to avoid pulling in platform headers here
-namespace ZNFramework { class RenderTexture; }
-
 class TestGameScene : public ZNFramework::ZNScene
 {
 public:

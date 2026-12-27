@@ -5,6 +5,7 @@
 #include "RenderTexture.h"
 #include "CubeRenderTexture.h"
 #include <functional>
+#include <memory>
 #include <vector>
 #include <string>
 
@@ -125,49 +126,27 @@ public:
 
     static constexpr uint32 kFwdPLBufSize = 512; // 256-aligned; fits 8 × 48B lights + 16B header
 
-    // Off-screen camera: renders to a RenderTexture before the main passes.
-    // resourceName identifies the texture in the RenderGraph (e.g. "CCTV").
-    // Must be called before the first frame (before BuildRenderGraph runs).
-    void AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
-                            const std::string& resourceName,
-                            std::function<void()> cb)
-    {
-        offscreenCameras.push_back({ cam, rt, resourceName, std::move(cb) });
-    }
+    // The passes for these are made by BuildRenderGraph, at the first frame.
+    void AddOffscreenCamera(ZNCamera* camera, ZNRenderTexture* target, const std::string& name,
+                            std::function<void()> draw) override;
+    std::shared_ptr<ZNCubeTexture> AddCubemapCapture(const std::vector<ZNCamera*>& cameras, uint32 resolution,
+                                                     const std::string& name, std::function<ZNCubeTexture*()> sky,
+                                                     std::function<void(uint32 side)> draw) override;
 
-    // The ImGui layer, so content (scenes) can turn an RT SRV into an ImGui thumbnail via its
-    // SetTexture() — same machinery the engine uses for the GBuffer preview.
-    void        SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer) { imguiLayer = layer; }
-    Platform::Direct3D::ImGuiLayer* GetImGuiLayer() const { return imguiLayer; }
+    void   SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer);
+    uint64 GetUIImage(const ZNRenderTexture& texture, int slot) override;
 
-    // One-shot cubemap capture: renders into all 6 faces on the first frame only, then
-    // the CubeRenderTexture is a stable static environment map. Must be called before the
-    // first frame (before BuildRenderGraph runs). cb receives the face index (0-5) being
-    // rendered, so callers can draw a per-face skybox background before scene geometry.
-    void AddCubemapCapture(std::vector<ZNCamera*> cams, CubeRenderTexture* rt,
-                           const std::string& resourceName,
-                           std::function<void(uint32)> cb)
-    {
-        cubemapCaptures.push_back({ std::move(cams), rt, resourceName, std::move(cb) });
-    }
+    // Used by the deferred lighting pass for reflections and IBL. Falls back to a black cube (no
+    // reflection) when the scene has none.
+    void SetEnvironment(const ZNCubeTexture* cube) override { environment = static_cast<const CubeTexture*>(cube); }
+    bool HasEnvCubemap() const { return environment != nullptr; }
+    D3D12_CPU_DESCRIPTOR_HANDLE GetEnvCubemapSRV() const { return environment ? environment->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
 
-    // The most recently captured (or currently-being-captured) environment cubemap, used by
-    // the deferred lighting pass for metallic-surface reflections. Falls back to a black
-    // cube (no reflection contribution) when no scene has registered one.
-    void SetEnvCubemapSRV(D3D12_CPU_DESCRIPTOR_HANDLE handle) { envCubemapSRV = handle; hasEnvCubemap = true; }
-    // Deactivates the env cubemap slot (e.g. the newly active scene never registered one) —
-    // does not touch envCubemapSRV, so re-activating a scene that did doesn't need a re-set.
-    void ClearEnvCubemapSRV() { hasEnvCubemap = false; }
-    D3D12_CPU_DESCRIPTOR_HANDLE GetEnvCubemapSRV() const { return envCubemapSRV; }
-    bool HasEnvCubemap() const { return hasEnvCubemap; }
-
-    // Visible background skybox (separate from the reflection env cubemap above — this one
-    // is actually drawn where the depth buffer has no geometry, see deferred_lighting.hlsli).
-    // Same single-slot-per-active-scene pattern as the env cubemap.
-    void SetSkyboxSRV(D3D12_CPU_DESCRIPTOR_HANDLE handle) { skyboxSRV = handle; hasSkybox = true; }
-    void ClearSkyboxSRV() { hasSkybox = false; }
-    D3D12_CPU_DESCRIPTOR_HANDLE GetSkyboxSRV() const { return skyboxSRV; }
-    bool HasSkybox() const { return hasSkybox; }
+    // Visible background, separate from the reflections above: drawn where the depth buffer has no
+    // geometry (see skybox_resolve.hlsli).
+    void SetSkybox(const ZNCubeTexture* cube) override { skybox = static_cast<const CubeTexture*>(cube); }
+    bool HasSkybox() const { return skybox != nullptr; }
+    D3D12_CPU_DESCRIPTOR_HANDLE GetSkyboxSRV() const { return skybox ? skybox->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
 
 private:
     void BuildRenderGraph();
@@ -208,12 +187,13 @@ private:
 
     struct CubemapCaptureEntry {
         std::vector<ZNCamera*>      cams;
-        CubeRenderTexture*          output;
+        std::shared_ptr<CubeRenderTexture> output;
         std::string                 resourceName;
         std::function<void(uint32)> renderCb;
     };
 
-    Platform::Direct3D::ImGuiLayer* imguiLayer = nullptr;
+    Platform::Direct3D::ImGuiLayer* imguiLayer   = nullptr;
+    ID3D12DescriptorHeap*           imguiSrvHeap = nullptr;
 
     std::function<void()> shadowRenderCallback;
     std::function<void()> lampShadowRenderCallback;
@@ -221,11 +201,8 @@ private:
     std::vector<OffscreenCameraEntry> offscreenCameras;
     std::vector<CubemapCaptureEntry>  cubemapCaptures;
 
-    D3D12_CPU_DESCRIPTOR_HANDLE envCubemapSRV = {};
-    bool                        hasEnvCubemap = false;
-
-    D3D12_CPU_DESCRIPTOR_HANDLE skyboxSRV = {};
-    bool                        hasSkybox = false;
+    const CubeTexture* environment = nullptr;
+    const CubeTexture* skybox      = nullptr;
 
     // Dedicated forward-pass point light upload buffer (not shared with transform/material CB)
     ComPtr<ID3D12Resource>       fwdPointLightBuffer;

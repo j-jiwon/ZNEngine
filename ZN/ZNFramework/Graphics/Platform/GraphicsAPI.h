@@ -1,5 +1,7 @@
 #pragma once
 #include "ZNFramework.h"
+#include <memory>
+#include <string>
 
 namespace ZNFramework::Platform
 {
@@ -13,6 +15,8 @@ namespace ZNFramework::Platform
 		ZNShader* CreateShader();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
+		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height);
+		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
 		ZNDepthStencilBuffer* CreateDepthStencilBuffer();
@@ -51,6 +55,15 @@ namespace ZNFramework::Platform
 	inline ZNTexture* CreateTexture()
 	{
 		return Direct3D::CreateTexture();
+	}
+	inline ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height)
+	{
+		return Direct3D::CreateRenderTexture(width, height);
+	}
+	// From a panorama picture. The same picture at the same size is loaded once and shared.
+	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb)
+	{
+		return Direct3D::LoadCubeTexture(path, faceSize, srgb);
 	}
 	inline ZNConstantBuffer* CreateConstantBuffer()
 	{

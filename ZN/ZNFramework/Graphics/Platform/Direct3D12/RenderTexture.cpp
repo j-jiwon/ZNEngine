@@ -4,6 +4,16 @@
 
 using namespace ZNFramework;
 
+namespace ZNFramework::Platform::Direct3D
+{
+    ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height)
+    {
+        auto* texture = new RenderTexture();
+        texture->Init(width, height);
+        return texture;
+    }
+}
+
 void RenderTexture::Init(uint32 inWidth, uint32 inHeight,
                          DXGI_FORMAT inColorFormat, DXGI_FORMAT inDepthFormat)
 {

@@ -44,6 +44,8 @@ using uint64 = unsigned __int64;
 #include "ZNFramework/Graphics/ZNConstantBuffer.h"
 #include "ZNFramework/Graphics/ZNTableDescriptorHeap.h"
 #include "ZNFramework/Graphics/ZNTexture.h"
+#include "ZNFramework/Graphics/ZNRenderTexture.h"
+#include "ZNFramework/Graphics/ZNCubeTexture.h"
 #include "ZNFramework/Graphics/ZNDepthStencilBuffer.h"
 #include "ZNFramework/Graphics/ZNMaterial.h"
 #include "ZNFramework/Graphics/ZNModelLoader.h"

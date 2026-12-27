@@ -25,6 +25,7 @@
 #include "Passes/CubeCapturePass.h"
 #include "Passes/IBLBakePass.h"
 #include "Passes/SkyboxPass.h"
+#include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
 #include "ZNFramework.h"
 #include "ZNLog.h"
 
@@ -109,6 +110,52 @@ void CommandQueue::Init(ZNSwapChain* inSwapChain)
     }
 }
 
+void CommandQueue::AddOffscreenCamera(ZNCamera* camera, ZNRenderTexture* target, const std::string& name,
+                                      std::function<void()> draw)
+{
+    offscreenCameras.push_back({ camera, static_cast<RenderTexture*>(target), name, std::move(draw) });
+}
+
+std::shared_ptr<ZNCubeTexture> CommandQueue::AddCubemapCapture(const std::vector<ZNCamera*>& cameras, uint32 resolution,
+                                                               const std::string& name, std::function<ZNCubeTexture*()> sky,
+                                                               std::function<void(uint32 side)> draw)
+{
+    auto cube = std::make_shared<CubeRenderTexture>();
+    cube->Init(resolution);
+    CubeRenderTexture* target = cube.get();   // the entry keeps it alive
+
+    cubemapCaptures.push_back({ cameras, cube, name, [this, target, sky = std::move(sky), draw = std::move(draw)](uint32 side)
+    {
+        const D3D12_CPU_DESCRIPTOR_HANDLE rtv = target->GetRTV(side);
+        if (skyboxRenderer)
+        {
+            const auto* behind = static_cast<const CubeTexture*>(sky());
+            skyboxRenderer->DrawBackground(commandList.Get(), side, behind != nullptr,
+                                           behind ? behind->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{},
+                                           rtv, target->GetSize());
+
+            // DrawBackground bound the side without a depth buffer, which the scene needs.
+            const D3D12_CPU_DESCRIPTOR_HANDLE dsv = target->GetDSV();
+            commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+        }
+        draw(side);
+    } });
+    return cube;
+}
+
+void CommandQueue::SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer)
+{
+    imguiLayer   = layer;
+    imguiSrvHeap = layer->GetSrvHeap();
+}
+
+uint64 CommandQueue::GetUIImage(const ZNRenderTexture& texture, int slot)
+{
+    if (!imguiLayer)
+        return 0;
+    return imguiLayer->SetTexture(device->Device().Get(), static_cast<const RenderTexture&>(texture).GetSRVCpuHandle(), slot);
+}
+
 void CommandQueue::BuildRenderGraph()
 {
     // Import all tracked resources with their initial D3D12 resource states.
@@ -177,7 +224,7 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.AddPass(std::make_unique<CubeCapturePass>(
             entry.resourceName,
             entry.cams,
-            entry.output,
+            entry.output.get(),
             rootSig->GetSignature().Get(),
             tdh->GetDescriptorHeap().Get(),
             isForwardPass,
@@ -244,7 +291,7 @@ void CommandQueue::BuildRenderGraph()
     }
 
     // --- ImGui pass ---
-    // Pass &imguiSrvHeap so that a late SetImGuiDescriptorHeap() call is picked up automatically
+    // Pass &imguiSrvHeap so that a late SetImGuiLayer() call is picked up automatically
     renderGraph.AddPass(std::make_unique<ImGuiRenderPass>(
         &imguiSrvHeap,
         [this]() { if (imguiRenderCallback) imguiRenderCallback(); }));

@@ -8,7 +8,7 @@ namespace ZNFramework {
 class ImGuiRenderPass : public RenderPass {
 public:
     // heapPtr: pointer to the CommandQueue's imguiSrvHeap member,
-    // so that late binding via SetImGuiDescriptorHeap() is picked up automatically.
+    // so that late binding via SetImGuiLayer() is picked up automatically.
     ImGuiRenderPass(ID3D12DescriptorHeap** heapPtr, std::function<void()> cb)
         : RenderPass("ImGui"), heapPtr(heapPtr), renderCb(std::move(cb)) {}
 

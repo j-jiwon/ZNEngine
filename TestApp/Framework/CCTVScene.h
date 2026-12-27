@@ -2,7 +2,7 @@
 #include <ZNFramework.h>
 #include "SceneModels.h"
 
-namespace ZNFramework { class RenderTexture; }
+namespace ZNFramework { class ZNRenderTexture; }
 
 // Surveillance-room demo: overhead CCTV camera watches monitored objects,
 // feeds into a TV screen the player stands in front of.
@@ -35,7 +35,7 @@ private:
 
     // CCTV infrastructure
     ZNFramework::ZNCamera*      cctvCamera = nullptr;
-    ZNFramework::RenderTexture* cctvRT     = nullptr;
+    ZNFramework::ZNRenderTexture* cctvRT     = nullptr;
     ZNFramework::ZNGameObject*  tvScreen   = nullptr;
     ZNFramework::ZNMaterial*    tvMat      = nullptr;
 

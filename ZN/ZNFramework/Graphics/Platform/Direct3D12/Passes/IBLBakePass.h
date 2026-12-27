@@ -7,7 +7,7 @@ namespace ZNFramework {
 
 // Bakes the BRDF LUT (always, once — self-guarded internally) and updates the
 // irradiance/prefiltered env maps every frame from whichever env cubemap the active
-// scene registered (see CommandQueue::SetEnvCubemapSRV/ClearEnvCubemapSRV, driven by
+// scene registered (see CommandQueue::SetEnvironment, driven by
 // ZNScene::ApplyEnvCubemap() on scene switch). IBLBaker::UpdateEnvironment() itself
 // only actually re-bakes when the source changes (or falls back to black when the
 // active scene has none), so this is cheap to call unconditionally every frame.

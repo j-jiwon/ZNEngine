@@ -3,9 +3,6 @@
 #include "UILayout.h"
 #include <imgui.h>
 #include <iostream>
-#include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Material.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Shader.h"
 
 using namespace ZNFramework;
 
@@ -28,9 +25,8 @@ void CCTVScene::Initialize()
 
     glassShader = Platform::CreateShader();
     glassShader->Load(GetResourcePath() / L"Shaders" / L"forward_lit.hlsli");
-    DXGI_FORMAT hdrFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
-    dynamic_cast<Shader*>(tvUnlitShader)->SetRenderTargetFormats(1, &hdrFormat);
-    dynamic_cast<Shader*>(glassShader)->SetRenderTargetFormats(1, &hdrFormat);
+    tvUnlitShader->TargetSceneColor();
+    glassShader->TargetSceneColor();
     glassShader->EnableAlphaBlend();
     glassShader->DisableDepthWrite();
 
@@ -53,8 +49,7 @@ void CCTVScene::Initialize()
     SetDirectionalLight(dirLight);
 
     // --- CCTV infrastructure ---
-    cctvRT = new RenderTexture();
-    cctvRT->Init(512, 288);
+    cctvRT = Platform::CreateRenderTexture(512, 288);
 
     // Overhead camera: positioned high, pitching sharply down
     cctvCamera = new ZNCamera();
@@ -65,7 +60,7 @@ void CCTVScene::Initialize()
     // TV screen: CreatePlane is XZ; after -90°X rotation X=width, Z(local)=height(world)
     tvMat = ZNMaterialFactory::CreatePBR(tvUnlitShader,
         ZNVector4(1.0f, 1.0f, 1.0f, 1.0f), 0.0f, 1.0f);
-    static_cast<Material*>(tvMat)->SetAlbedoSRVHandle(cctvRT->GetSRVCpuHandle());
+    tvMat->SetAlbedo(cctvRT);
 
     tvScreen = new ZNGameObject();
     tvScreen->SetMesh(ZNMeshFactory::CreatePlane(0.5f));

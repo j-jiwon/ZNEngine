@@ -8,11 +8,9 @@
 #include "../Graphics/ZNMaterialFactory.h"
 #include "../Graphics/ZNMesh.h"
 #include "../Graphics/ZNShader.h"
-#include "../Graphics/Platform/Direct3D12/CommandQueue.h"
-#include "../Graphics/Platform/Direct3D12/RenderTexture.h"
-#include "../Graphics/Platform/Direct3D12/CubeRenderTexture.h"
-#include "../Graphics/Platform/Direct3D12/EquirectCubeTexture.h"
-#include "../Graphics/Platform/Direct3D12/SkyboxRenderer.h"
+#include "../Graphics/ZNCommandQueue.h"
+#include "../Graphics/ZNCubeTexture.h"
+#include "../Graphics/Platform/GraphicsAPI.h"
 #include "../Math/ZNMatrix4.h"
 #include "../Math/ZNVector3.h"
 #include <algorithm>
@@ -413,14 +411,14 @@ ZNGameObject* ZNScene::FindGameObjectWithName(const std::string& name)
 	return nullptr;
 }
 
-void ZNScene::AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
+void ZNScene::AddOffscreenCamera(ZNCamera* cam, ZNRenderTexture* rt,
                                   const std::string& resourceName, ZNShader* forwardShader,
                                   ZNShader* forwardInstancedShader)
 {
 	offscreenCamEntries.push_back({ cam, rt, resourceName, forwardShader, forwardInstancedShader, {} });
 	const size_t idx = offscreenCamEntries.size() - 1;
 
-	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
+	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
 	cmdQ->AddOffscreenCamera(cam, rt, resourceName, [this, idx]()
 	{
 		// Every scene's offscreen passes stay registered (eager init); skip the geometry work
@@ -526,9 +524,6 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 	cubemapCaptureEntries.push_back({ forwardShader, excludeObjects, {} });
 	const size_t idx = cubemapCaptureEntries.size() - 1;
 
-	auto* cubeRT = new CubeRenderTexture();
-	cubeRT->Init(resolution);
-
 	// Standard cubemap face basis (Y-up, left-handed): direction to look + up vector per face.
 	static const struct { ZNVector3 dir; ZNVector3 up; } kFaces[6] = {
 		{ ZNVector3( 1.f,  0.f,  0.f), ZNVector3(0.f, 1.f,  0.f) }, // +X
@@ -549,35 +544,13 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 		cams.push_back(cam);
 	}
 
-	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-	cmdQ->AddCubemapCapture(cams, cubeRT, resourceName, [this, idx, cubeRT, resolution](uint32 face)
+	// Directions with no scene geometry show this scene's own skybox. Not the globally active one: this
+	// one-shot capture runs on the first frame regardless of which scene is active (that leak is what made
+	// MirrorBall's reflection pick up another scene's background).
+	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
+	environment = cmdQ->AddCubemapCapture(cams, resolution, resourceName, [this]() { return skybox.get(); }, [this, idx](uint32)
 	{
 		CubemapCaptureEntry& entry = cubemapCaptureEntries[idx];
-
-		// Fill the whole face with THIS scene's own skybox first (if any), so directions with no
-		// scene geometry show sky instead of the render target's black clear color. Use the scene's
-		// own skybox — not the globally-active one — because this one-shot capture runs on the first
-		// frame regardless of which scene is currently active, so the global skybox may belong to a
-		// different scene (that leak is what made MirrorBall's reflection pick up another scene's
-		// background). Real geometry rendered below naturally overwrites it via depth test.
-		CommandQueue* cmdQ2 = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-		SkyboxRenderer* skyboxRenderer = cmdQ2->GetSkyboxRenderer();
-		if (skyboxRenderer)
-		{
-			ID3D12GraphicsCommandList* cmd = cmdQ2->CommandList();
-			skyboxRenderer->DrawBackground(cmd, face, hasOwnedSkybox, ownedSkyboxSRV,
-			                               cubeRT->GetRTV(face), resolution);
-		}
-
-		// DrawBackground above re-bound the face RTV with NO depth buffer. Restore RTV + DSV so the
-		// geometry below actually depth-tests — otherwise it renders in draw order (wrong occlusion
-		// in the captured reflection) and its D32_FLOAT PSO mismatches the null DSV (debug-layer spam).
-		{
-			ID3D12GraphicsCommandList* cmd = cmdQ2->CommandList();
-			D3D12_CPU_DESCRIPTOR_HANDLE rtv = cubeRT->GetRTV(face);
-			D3D12_CPU_DESCRIPTOR_HANDLE dsv = cubeRT->GetDSV();
-			cmd->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
-		}
 
 		// CubeCapturePass executes before GBufferPass in the render graph, which is the
 		// only place ZNScene::Render() (and thus SetSpotLights/SetDirectionalLight) normally
@@ -619,41 +592,26 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 			obj->GetMesh()->SetMaterial(origMat);
 		});
 	});
-
-	ownedEnvCubemapSRV = cubeRT->GetSRVCpuHandle();
-	hasOwnedEnvCubemap = true;
 }
 
 void ZNScene::SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 faceSize)
 {
-	envPanorama = EquirectCubeTexture::Load(panoramaPath, faceSize, true);
-	ownedEnvCubemapSRV = envPanorama->GetSRVCpuHandle();
-	hasOwnedEnvCubemap = true;
+	environment = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
 }
 
 void ZNScene::ApplyEnvCubemap()
 {
-	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-	if (hasOwnedEnvCubemap)
-		cmdQ->SetEnvCubemapSRV(ownedEnvCubemapSRV);
-	else
-		cmdQ->ClearEnvCubemapSRV();
+	ZNGraphicsContext::GetInstance().GetCommandQueue()->SetEnvironment(environment.get());
 }
 
 void ZNScene::SetSkyboxTexture(const std::wstring& panoramaPath, uint32 faceSize)
 {
-	skyboxPanorama = EquirectCubeTexture::Load(panoramaPath, faceSize, true);
-	ownedSkyboxSRV = skyboxPanorama->GetSRVCpuHandle();
-	hasOwnedSkybox = true;
+	skybox = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
 }
 
 void ZNScene::ApplySkybox()
 {
-	CommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-	if (hasOwnedSkybox)
-		cmdQ->SetSkyboxSRV(ownedSkyboxSRV);
-	else
-		cmdQ->ClearSkyboxSRV();
+	ZNGraphicsContext::GetInstance().GetCommandQueue()->SetSkybox(skybox.get());
 }
 
 void ZNScene::SetBloom(float threshold, float intensity)

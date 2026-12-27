@@ -9,7 +9,7 @@
 #include <string>
 #include <filesystem>
 
-namespace ZNFramework { class RenderTexture; }
+namespace ZNFramework { class ZNRenderTexture; }
 
 // Automotive 3D-viz demo. Ego fixed at the origin; a data source emits ego-relative FrameData each
 // tick, SceneBinding maps it onto pool objects. Cars (ego + Car-class tracks) share one low-poly
@@ -119,7 +119,7 @@ private:
     struct SurroundView {
         std::string              name;
         ZNFramework::ZNCamera*   cam = nullptr;
-        ZNFramework::RenderTexture* rt = nullptr;
+        ZNFramework::ZNRenderTexture* rt = nullptr;
     };
     std::vector<SurroundView> surroundViews;
 

@@ -3,7 +3,6 @@
 #include "../ZNInputDef.h"
 #include "../Graphics/ZNGraphicsContext.h" // for DiscoSource
 #include "ZNObjectHandle.h"
-#include <d3d12.h>
 #include <vector>
 #include <string>
 #include <memory>
@@ -17,12 +16,12 @@ namespace ZNFramework
 	class ZNDirectionalLight;
 	class ZNSpotLight;
 	class ZNPointLight;
-	class EquirectCubeTexture;
+	class ZNCubeTexture;
 	class ZNShader;
 	class ZNMatrix4;
 	class ZNMaterial;
 	class ZNMesh;
-	class RenderTexture;
+	class ZNRenderTexture;
 
 	class ZNScene
 	{
@@ -112,7 +111,7 @@ namespace ZNFramework
 		// Pass `forwardInstancedShader` (the forward_pbr_instanced.hlsli variant) to let objects
 		// that share a Mesh be drawn into this RT with one instanced call each, the same way
 		// Render() batches the main GBuffer pass. Null keeps the pass fully per-object.
-		void AddOffscreenCamera(ZNCamera* cam, RenderTexture* rt,
+		void AddOffscreenCamera(ZNCamera* cam, ZNRenderTexture* rt,
 		                        const std::string& resourceName, ZNShader* forwardShader,
 		                        ZNShader* forwardInstancedShader = nullptr);
 
@@ -128,7 +127,7 @@ namespace ZNFramework
 
 		// Loads a static equirectangular panorama image, resamples it into a cubemap on the
 		// CPU, and sets it as the active environment reflection — overrides (or replaces)
-		// whatever AddCubemapCapture set, since only one env cubemap SRV is bound at a time.
+		// whatever AddCubemapCapture set, since only one environment is used at a time.
 		void SetEnvCubemapTexture(const std::wstring& panoramaPath, uint32 faceSize = 512);
 
 		// Re-applies this scene's own env cubemap (or clears it, if this scene never called
@@ -227,7 +226,7 @@ namespace ZNFramework
 
 		struct OffscreenCamEntry {
 			ZNCamera*    cam;
-			RenderTexture* rt;
+			ZNRenderTexture* rt;
 			std::string  resourceName;
 			ZNShader*    forwardShader;
 			ZNShader*    forwardInstancedShader;   // null -> this pass stays fully per-object
@@ -244,14 +243,11 @@ namespace ZNFramework
 
 		// Set by AddCubemapCapture/SetEnvCubemapTexture (whichever was called last, if both
 		// were), applied to CommandQueue only via ApplyEnvCubemap().
-		D3D12_CPU_DESCRIPTOR_HANDLE ownedEnvCubemapSRV = {};
-		bool hasOwnedEnvCubemap = false;
+		std::shared_ptr<ZNCubeTexture> environment;
 
 		// Set by SetSkyboxTexture(), applied to CommandQueue only via ApplySkybox().
-		D3D12_CPU_DESCRIPTOR_HANDLE ownedSkyboxSRV = {};
-		// Keep the textures behind the two handles alive; scenes with the same panorama share them.
-		std::shared_ptr<EquirectCubeTexture> envPanorama, skyboxPanorama;
-		bool hasOwnedSkybox = false;
+		// Scenes with the same panorama share the texture.
+		std::shared_ptr<ZNCubeTexture> skybox;
 
 		// Bloom grade (see SetBloom). Defaults mirror BloomChain/ToneMappingPass's own.
 		float bloomThreshold = 1.6f;

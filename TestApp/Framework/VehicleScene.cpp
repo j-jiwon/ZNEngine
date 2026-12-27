@@ -2,10 +2,8 @@
 #include "UILayout.h"
 #include "SceneDebugUI.h"
 #include "SceneModels.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/RenderTexture.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
-#include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
+#include "ZNFramework/Graphics/ZNCommandQueue.h"
+#include "ZNFramework/Graphics/ZNRenderTexture.h"
 #include "ZNFramework/ZNLog.h"
 #include <imgui.h>
 #include <string>
@@ -457,8 +455,7 @@ void VehicleScene::BuildSurroundViews()
     // One perspective surround camera + square RT, looking outward from the ego edge.
     auto addSurround = [&](const char* name, ZNVector3 pos, float pitchDeg, float yawDeg)
     {
-        auto* rt = new RenderTexture();
-        rt->Init(512, 512);
+        auto* rt = Platform::CreateRenderTexture(512, 512);
         rt->SetClearColor(kBg[0], kBg[1], kBg[2]);
 
         auto* cam = new ZNCamera();
@@ -481,8 +478,7 @@ void VehicleScene::BuildSurroundViews()
     // Bird's-eye: orthographic, straight down. SetView (explicit up) sidesteps the pitch=-90
     // gimbal in the pitch/yaw path; image "up" = +Z = ego forward.
     {
-        auto* rt = new RenderTexture();
-        rt->Init(512, 512);
+        auto* rt = Platform::CreateRenderTexture(512, 512);
         rt->SetClearColor(kBg[0], kBg[1], kBg[2]);
 
         auto* cam = new ZNCamera();
@@ -643,19 +639,13 @@ void VehicleScene::RenderCameras()
     swatch("Pedestrian", ZNVector4(0.95f, 0.45f, 0.35f, 1.0f)); ImGui::SameLine(0.0f, 16.0f);
     swatch("Cyclist",    ZNVector4(0.95f, 0.62f, 0.15f, 1.0f));
 
-    // Turn each surround RT into an ImGui thumbnail via the shared ImGui layer (same machinery as
-    // the engine's G-buffer strip). Slots 1-7 are reserved for its channels, so start at 8.
-    auto* cq  = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-    auto* gui = cq ? cq->GetImGuiLayer() : nullptr;
-    auto* dev = static_cast<GraphicsDevice*>(ZNGraphicsContext::GetInstance().GetDevice());
-    if (!gui || !dev)
-        return;
+    ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue();
     const float cell = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     int slot = 8;
     for (size_t i = 0; i < surroundViews.size(); ++i)
     {
         const SurroundView& sv = surroundViews[i];
-        ImTextureID tex = gui->SetTexture(dev->Device().Get(), sv.rt->GetSRVCpuHandle(), slot++);
+        ImTextureID tex = queue->GetUIImage(*sv.rt, slot++);
         if (i % 2 == 1)
             ImGui::SameLine();
         ImGui::BeginGroup();
