@@ -1,15 +1,23 @@
-#include <windows.h>
 #include "ZNTimer.h"
+#include <chrono>
 
 using namespace ZNFramework;
+
+namespace
+{
+	using Clock = std::chrono::steady_clock;
+
+	std::int64_t Now()
+	{
+		return Clock::now().time_since_epoch().count();
+	}
+}
 
 ZNTimer::ZNTimer()
 	: mSecondsPerCount(0.0), mDeltaTime(-1.0), mBaseTime(0),
 	mPausedTime(0), mPrevTime(0), mCurrTime(0), mStopped(false)
 {
-	__int64 countsPerSec;
-	QueryPerformanceFrequency((LARGE_INTEGER*)&countsPerSec);
-	mSecondsPerCount = 1.0 / (double)countsPerSec;
+	mSecondsPerCount = static_cast<double>(Clock::period::num) / Clock::period::den;
 }
 
 // Returns the total time elapsed since Reset() was called, NOT counting any
@@ -53,8 +61,7 @@ float ZNTimer::DeltaTime()const
 
 void ZNTimer::Reset()
 {
-	__int64 currTime;
-	QueryPerformanceCounter((LARGE_INTEGER*)&currTime);
+	const std::int64_t currTime = Now();
 
 	mBaseTime = currTime;
 	mPrevTime = currTime;
@@ -64,8 +71,7 @@ void ZNTimer::Reset()
 
 void ZNTimer::Start()
 {
-	__int64 startTime;
-	QueryPerformanceCounter((LARGE_INTEGER*)&startTime);
+	const std::int64_t startTime = Now();
 
 
 	// Accumulate the time elapsed between stop and start pairs.
@@ -88,8 +94,7 @@ void ZNTimer::Stop()
 {
 	if (!mStopped)
 	{
-		__int64 currTime;
-		QueryPerformanceCounter((LARGE_INTEGER*)&currTime);
+		const std::int64_t currTime = Now();
 
 		mStopTime = currTime;
 		mStopped = true;
@@ -104,9 +109,7 @@ void ZNTimer::Tick()
 		return;
 	}
 
-	__int64 currTime;
-	QueryPerformanceCounter((LARGE_INTEGER*)&currTime);
-	mCurrTime = currTime;
+	mCurrTime = Now();
 
 	// Time difference between this frame and the previous.
 	mDeltaTime = (mCurrTime - mPrevTime) * mSecondsPerCount;

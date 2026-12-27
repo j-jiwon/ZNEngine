@@ -1,4 +1,5 @@
-# Builds on Windows and on a Mac. On the Mac only the world and its tests so far, as the renderer needs D3D12.
+# Builds on Windows and on a Mac. On the Mac the world, its tests, and MacTest: a window with the engine's
+# screen effects in Metal. The rest of the renderer still needs D3D12.
 #   cmake -S . -B Build/CMake                        (Mac: add -DCMAKE_BUILD_TYPE=Release)
 #   cmake --build Build/CMake --config Release -j 8
 #   ctest --test-dir Build/CMake -C Release -j 6 --output-on-failure
@@ -61,6 +62,54 @@ endforeach()
 
 set_target_properties(Jolt ZNSim ZNSimTests PROPERTIES FOLDER World)
 
+# ---- MacTest: a window on the Mac. Shaders are HLSL everywhere, and turned into Metal's language here.
+if(APPLE)
+	find_program(GLSLANG NAMES glslang glslangValidator)
+	find_program(SPIRV_CROSS spirv-cross)
+	if(NOT GLSLANG OR NOT SPIRV_CROSS)
+		message(WARNING "MacTest is left out, as it needs two programs: brew install glslang spirv-cross")
+	else()
+		enable_language(OBJCXX)
+		set(CMAKE_OBJCXX_STANDARD 20)
+		set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+
+		set(SHADERS "${CMAKE_SOURCE_DIR}/Resources/Shaders")
+		file(GLOB SHADER_FILES CONFIGURE_DEPENDS "${SHADERS}/*.hlsli")
+		set(METAL_FILES)
+		foreach(name test_picture bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
+			foreach(stage vert:VS_Main frag:PS_Main)
+				string(REGEX REPLACE ":.*" "" kind ${stage})
+				string(REGEX REPLACE ".*:" "" entry ${stage})
+				set(spirv "${CMAKE_BINARY_DIR}/Spirv/${name}.${kind}.spv")
+				set(metal "${CMAKE_BINARY_DIR}/Metal/${name}.${kind}.metal")
+				# decoration-binding: t0, b0 and s0 become texture 0, buffer 0 and sampler 0.
+				add_custom_command(OUTPUT "${metal}"
+					COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/Spirv" "${CMAKE_BINARY_DIR}/Metal"
+					COMMAND ${GLSLANG} -D -V -S ${kind} -e ${entry} --hlsl-offsets -o "${spirv}" "${SHADERS}/${name}.hlsli"
+					COMMAND ${SPIRV_CROSS} "${spirv}" --msl --msl-version 20300 --msl-decoration-binding --output "${metal}"
+					DEPENDS ${SHADER_FILES}
+					COMMENT "Metal shader ${name}.${kind}"
+					VERBATIM)
+				list(APPEND METAL_FILES "${metal}")
+			endforeach()
+		endforeach()
+		add_custom_target(MetalShaders DEPENDS ${METAL_FILES})
+
+		file(GLOB MAC_FILES CONFIGURE_DEPENDS
+			MacTest/*.mm
+			ZN/ZNFramework/Graphics/Effects/*.cpp ZN/ZNFramework/Graphics/Effects/*.h
+			ZN/ZNFramework/Graphics/Platform/Metal/*.mm ZN/ZNFramework/Graphics/Platform/Metal/*.h
+			ZN/ZNFramework/Window/Platform/Mac/*.mm ZN/ZNFramework/Window/Platform/Mac/*.h)
+		add_executable(MacTest ${MAC_FILES} ZN/ZNFramework/ZNTimer.cpp)
+		target_include_directories(MacTest PRIVATE ZN/ZNFramework)
+		target_compile_options(MacTest PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+		target_link_libraries(MacTest PRIVATE ZNSim "-framework Cocoa" "-framework Metal" "-framework QuartzCore")
+		add_dependencies(MacTest MetalShaders)
+		add_custom_command(TARGET MacTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory
+			"${CMAKE_BINARY_DIR}/Metal" "$<TARGET_FILE_DIR:MacTest>/Shaders")
+	endif()
+endif()
+
 option(ZN_ENGINE "Build the engine and TestApp too, not only the world" ${WIN32})
 if(NOT ZN_ENGINE)
 	return()
@@ -68,7 +117,7 @@ endif()
 
 # ---- ZN: the engine. Direct3D 12 and Windows only for now.
 file(GLOB_RECURSE ENGINE_FILES CONFIGURE_DEPENDS ZN/ZNFramework/*.cpp ZN/ZNFramework/*.h)
-list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/Math/")
+list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/Math/|/Platform/(Mac|Metal)/")
 add_library(ZN STATIC ${ENGINE_FILES})
 target_include_directories(ZN PUBLIC Library/Include ZN/ZNFramework ZN/ZNFramework/ThirdParty/imgui)
 target_compile_definitions(ZN PUBLIC UNICODE _UNICODE PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)

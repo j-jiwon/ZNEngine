@@ -3,6 +3,7 @@
 #include "../ZNRenderCommands.h"
 #include "../ZNRenderTexture.h"
 #include "../Platform/GraphicsAPI.h"
+#include <cstring>
 
 using namespace ZNFramework;
 

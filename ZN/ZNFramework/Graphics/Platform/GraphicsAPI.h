@@ -27,79 +27,92 @@ namespace ZNFramework::Platform
 		ZNSpotLight* CreateSpotLight();
 		ZNPointLight* CreatePointLight();
 	}
+	namespace Native = Direct3D;
+#elif defined(__APPLE__)
+	// What the effects need. The rest of the list above is still to come.
+	namespace Metal
+	{
+		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
+		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
+	}
+	namespace Native = Metal;
 #endif
 
-	inline ZNGraphicsDevice* CreateGraphicsDevice()
-	{
-		return Direct3D::CreateGraphicsDevice();
-	}
-	inline ZNCommandQueue* CreateCommandQueue()
-	{
-		return Direct3D::CreateCommandQueue();
-	}
-	inline ZNSwapChain* CreateSwapChain()
-	{
-		return Direct3D::CreateSwapChain();
-	}
-	inline ZNRootSignature* CreateRootSignature()
-	{
-		return Direct3D::CreateRootSignature();
-	}
-	inline ZNShader* CreateShader()
-	{
-		return Direct3D::CreateShader();
-	}
-	inline ZNMesh* CreateMesh()
-	{
-		return Direct3D::CreateMesh();
-	}
-	inline ZNTexture* CreateTexture()
-	{
-		return Direct3D::CreateTexture();
-	}
 	inline ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format = TextureFormat::RGBA8, bool depth = true)
 	{
-		return Direct3D::CreateRenderTexture(width, height, format, depth);
+		return Native::CreateRenderTexture(width, height, format, depth);
 	}
 	inline ZNPipeline* CreatePipeline(const PipelineDesc& desc)
 	{
-		return Direct3D::CreatePipeline(desc);
+		return Native::CreatePipeline(desc);
+	}
+
+#if defined(_WIN32)
+
+	inline ZNGraphicsDevice* CreateGraphicsDevice()
+	{
+		return Native::CreateGraphicsDevice();
+	}
+	inline ZNCommandQueue* CreateCommandQueue()
+	{
+		return Native::CreateCommandQueue();
+	}
+	inline ZNSwapChain* CreateSwapChain()
+	{
+		return Native::CreateSwapChain();
+	}
+	inline ZNRootSignature* CreateRootSignature()
+	{
+		return Native::CreateRootSignature();
+	}
+	inline ZNShader* CreateShader()
+	{
+		return Native::CreateShader();
+	}
+	inline ZNMesh* CreateMesh()
+	{
+		return Native::CreateMesh();
+	}
+	inline ZNTexture* CreateTexture()
+	{
+		return Native::CreateTexture();
 	}
 	// From a panorama picture. The same picture at the same size is loaded once and shared.
 	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::wstring& path, uint32 faceSize, bool srgb)
 	{
-		return Direct3D::LoadCubeTexture(path, faceSize, srgb);
+		return Native::LoadCubeTexture(path, faceSize, srgb);
 	}
 	inline ZNConstantBuffer* CreateConstantBuffer()
 	{
-		return Direct3D::CreateConstantBuffer();
+		return Native::CreateConstantBuffer();
 	}
 	inline ZNTableDescriptorHeap* CreateTableDescriptorHeap()
 	{
-		return Direct3D::CreateTableDescriptorHeap();
+		return Native::CreateTableDescriptorHeap();
 	}
 	inline ZNDepthStencilBuffer* CreateDepthStencilBuffer()
 	{
-		return Direct3D::CreateDepthStencilBuffer();
+		return Native::CreateDepthStencilBuffer();
 	}
 	inline ZNMaterial* CreateMaterial()
 	{
-		return Direct3D::CreateMaterial();
+		return Native::CreateMaterial();
 	}
 	inline ZNModelLoader* CreateModelLoader()
 	{
-		return Direct3D::CreateModelLoader();
+		return Native::CreateModelLoader();
 	}
 	inline ZNDirectionalLight* CreateDirectionalLight()
 	{
-		return Direct3D::CreateDirectionalLight();
+		return Native::CreateDirectionalLight();
 	}
 	inline ZNSpotLight* CreateSpotLight()
 	{
-		return Direct3D::CreateSpotLight();
+		return Native::CreateSpotLight();
 	}
 	inline ZNPointLight* CreatePointLight()
 	{
-		return Direct3D::CreatePointLight();
+		return Native::CreatePointLight();
 	}
+#endif
 }

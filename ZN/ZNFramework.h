@@ -1,16 +1,21 @@
 #pragma once
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
+#include <cstdint>
 #include <filesystem>
+#include <string>
+#include <vector>
 
-using int8 = __int8;
-using int16 = __int16;
-using int32 = __int32;
-using int64 = __int64;
-using uint8 = unsigned __int8;
-using uint16 = unsigned __int16;
-using uint32 = unsigned __int32;
-using uint64 = unsigned __int64;
+using int8 = std::int8_t;
+using int16 = std::int16_t;
+using int32 = std::int32_t;
+using int64 = std::int64_t;
+using uint8 = std::uint8_t;
+using uint16 = std::uint16_t;
+using uint32 = std::uint32_t;
+using uint64 = std::uint64_t;
 
 #include "ZNFramework/Math/ZNPoint.h"
 #include "ZNFramework/Math/ZNVector2.h"
@@ -149,12 +154,24 @@ namespace ZNFramework
 #include "ZNFramework/Scene/ZNScene.h"
 #include "ZNFramework/Scene/ZNGameObject.h"
 
+#ifdef __APPLE__
+extern "C" int _NSGetExecutablePath(char* path, uint32_t* size);   // from <mach-o/dyld.h>
+#endif
+
 inline std::filesystem::path GetExecutablePath()
 {
+#ifdef __APPLE__
+	char buffer[4096];
+	uint32_t size = sizeof(buffer);
+	if (_NSGetExecutablePath(buffer, &size) != 0)
+		return std::filesystem::current_path();
+	return std::filesystem::canonical(buffer).parent_path();
+#else
 	wchar_t buffer[MAX_PATH];
 	GetModuleFileNameW(nullptr, buffer, MAX_PATH);
 	std::filesystem::path exePath(buffer);
 	return exePath.parent_path();
+#endif
 }
 
 inline std::filesystem::path GetResourcePath()
