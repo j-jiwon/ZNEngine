@@ -228,7 +228,7 @@ void ApplicationContext::SetScene(ZNScene* scene)
     {
         ZNCamera* camera = currentScene->GetCamera();
         float aspect = static_cast<float>(swapChain->Width()) / static_cast<float>(swapChain->Height());
-        camera->SetPerspective(3.141592f / 4.0f, aspect, 0.1f, 100.0f);
+        camera->SetPerspective(camera->GetFieldOfView(), aspect, 0.1f, 100.0f);
     }
 }
 
@@ -253,7 +253,7 @@ void ApplicationContext::OnResize(uint32 width, uint32 height)
     {
         ZNCamera* camera = currentScene->GetCamera();
         float aspect = static_cast<float>(width) / static_cast<float>(height);
-        camera->SetPerspective(3.141592f / 4.0f, aspect, 0.1f, 100.0f);
+        camera->SetPerspective(camera->GetFieldOfView(), aspect, 0.1f, 100.0f);
     }
 }
 
@@ -295,7 +295,7 @@ void ApplicationContext::Update()
     // combine naturally. Skipped while ImGui owns the keyboard (typing in a field).
     ZNCamera* camera = currentScene->GetCamera();
     ZNWindow*  win    = ZNWindowContext::GetInstance().GetWindow();
-    if (camera && win && !ImGui::GetIO().WantCaptureKeyboard)
+    if (camera && win && currentScene->CameraMovesFreely() && !ImGui::GetIO().WantCaptureKeyboard)
     {
         ZNVector3 intent(0.0f, 0.0f, 0.0f);
         if (win->IsKeyDown('D')) intent.x += 1.0f;  // right

@@ -152,7 +152,7 @@ bool UILayout::Toggle(const char* label, bool on, const ImVec2& size)
     return pressed;
 }
 
-bool UILayout::Choose(const char* id, std::initializer_list<const char*> names, int& chosen, float width, const ImU32* colors)
+bool UILayout::Choose(const char* id, const std::vector<const char*>& names, int& chosen, float width, const ImU32* colors)
 {
     constexpr float kGap = 4.0f;
     const int count = static_cast<int>(names.size()), before = chosen;

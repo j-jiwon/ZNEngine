@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <imgui.h>
-#include <initializer_list>
+#include <vector>
 
 // Where the panels are and how their rows look, the same in every scene:
 //   a bar along the top      scene, playing, tools        SceneDebugUI::RenderTopBar
@@ -48,5 +48,5 @@ namespace UILayout
     // A button that stays lit while `on`.
     bool Toggle(const char* label, bool on, const ImVec2& size = ImVec2(0.0f, 0.0f));
     // One of several, side by side. Fills the row, or `width`. Colors, one each, are for the text.
-    bool Choose(const char* id, std::initializer_list<const char*> names, int& chosen, float width = 0.0f, const ImU32* colors = nullptr);
+    bool Choose(const char* id, const std::vector<const char*>& names, int& chosen, float width = 0.0f, const ImU32* colors = nullptr);
 }

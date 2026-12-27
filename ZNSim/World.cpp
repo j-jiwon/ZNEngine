@@ -22,6 +22,7 @@ World::World(const WorldDesc& desc)
 		objects.push_back({ d.name, d.shape, d.moves, d.drive, d.pose, d.pose, d.velocity, ZNVector3(),
 			d.density, d.bounce, d.friction, d.look, d.group, d.room, d.kick, d.oneWay, d.portal });
 		objects.back().solid = d.solid;
+		objects.back().walk = d.walk;
 	}
 }
 

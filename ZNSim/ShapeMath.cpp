@@ -7,6 +7,7 @@ using namespace ZNSim;
 namespace
 {
 	constexpr float kPi = 3.14159265f;
+	constexpr float kThick = 100.0f;   // kg/m3, from which on something carries: no gas does
 }
 
 ZNVector3 ZNSim::Extents(const Shape& shape)
@@ -53,6 +54,24 @@ float ZNSim::Distance(const Shape& shape, const ZNVector3& p)
 	default:
 		return p.Length() - shape.radius;
 	}
+}
+
+float ZNSim::Distance(const Volume& volume, const Surface& surface, const ZNVector3& point)
+{
+	const ZNVector3 p = ToLocal(volume.pose, point - volume.pose.position);
+	if (surface.height.empty())
+		return Distance(volume.shape, p);
+	const ZNVector3& half = volume.shape.halfExtents;   // waves only move the top of a box
+	return (std::max)({ std::fabs(p.x) - half.x, std::fabs(p.z) - half.z, -half.y - p.y, p.y - half.y - surface.At(p.x, p.z, half) });
+}
+
+const Volume* ZNSim::WaterAt(const World& world, const ZNVector3& point)
+{
+	const Volume* found = nullptr;
+	for (size_t i = 0; i < world.GetVolumes().size(); ++i)
+		if (const Volume& volume = world.GetVolumes()[i]; volume.on && volume.density.value_or(0.0f) > kThick && Distance(volume, world.GetSurfaces()[i], point) < 0.0f)
+			found = &volume;
+	return found;
 }
 
 ZNVector3 ZNSim::ToLocal(const Pose& pose, const ZNVector3& direction)

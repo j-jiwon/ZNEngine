@@ -8,6 +8,9 @@ namespace ZNSim
 	float     VolumeOf(const Shape& shape);
 	float     Distance(const Shape& shape, const ZNVector3& p);   // to the surface, negative inside
 
+	float     Distance(const Volume& volume, const Surface& surface, const ZNVector3& point);   // of a point in the world, with its waves
+	const Volume* WaterAt(const World& world, const ZNVector3& point);   // null when it is dry there
+
 	// The first visible thing on a ray: what is under the mouse. Not meshes, and nothing without a look.
 	struct RayHit
 	{

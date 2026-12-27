@@ -125,6 +125,7 @@ void WorldScene::AddWaterLook(const char* look, ZNVector4 color)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(waterShader.get(), color));
     view.SetLook(look, materials.back().get());
+    waterColors[look] = color;
 }
 
 ZNMaterial* WorldScene::CreateLedMaterial(ZNVector4 off)
@@ -289,6 +290,13 @@ void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
         auto created = std::make_unique<ZNSim::Simulation>(std::move(from));
         AddRules(*created);
         records[index] = nullptr;
+        hits[index] = nullptr;
+        if (!hitSounds.empty())
+        {
+            auto rule = std::make_unique<ZNSim::HitRule>();
+            hits[index] = rule.get();
+            created->AddRule(std::move(rule));
+        }
         if (other)
         {
             auto record = std::make_unique<ZNSim::RecordRule>();
@@ -305,6 +313,7 @@ void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
 
     secondView.reset();
     second.reset();
+    hits[1] = nullptr;
     if (other)
         second = create(*other, 1);
     simulation = create(std::move(desc), 0);
@@ -329,8 +338,11 @@ void WorldScene::SetComparing(bool on)
     Start(desc, on ? &desc : nullptr);
     for (const std::string& control : controls)
         SetControl(control, true);
-    if (ZNCamera* cam = GetCamera())
-        cam->SetPosition(cam->GetPosition() + cameraMove * (on ? 1.0f : -1.0f));
+    const ZNVector3 move = cameraMove * (on ? 1.0f : -1.0f);
+    if (shownView != View::Free)
+        freePosition += move;
+    else if (ZNCamera* cam = GetCamera())
+        cam->SetPosition(cam->GetPosition() + move);
     SetShadowArea(shadowMiddle, shadowSize, shadowFar);
 }
 
@@ -419,6 +431,7 @@ void WorldScene::Update(float deltaTime)
         RebuildViews();
     wantsReload = wantsCompare = wantsRebuild = false;
 
+    Walk();
     if (simulation)
     {
         simulation->Advance(deltaTime);
@@ -429,7 +442,193 @@ void WorldScene::Update(float deltaTime)
         second->Advance(deltaTime);   // the same number of steps, as both have the same clock
         secondView->Sync(*second);
     }
+    UpdateView(deltaTime);
+    PlayHits();
     ZNScene::Update(deltaTime);
+}
+
+namespace
+{
+    constexpr float kDegrees = 57.2957795f;
+
+    // The part of the way to go in this frame, to be there in about 1 / perSecond.
+    float Ease(float perSecond, float seconds) { return 1.0f - std::exp(-perSecond * seconds); }
+
+    ZNSim::Object* FindPerson(ZNSim::World& world)
+    {
+        for (ZNSim::Object& object : world.GetObjects())
+            if (object.walk)
+                return &object;
+        return nullptr;
+    }
+}
+
+bool WorldScene::IsHeld(KEY_TYPE key)
+{
+    const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
+    return window && !ImGui::GetIO().WantTextInput && window->IsKeyDown(static_cast<int>(key));
+}
+
+void WorldScene::SetViews(std::vector<View> newViews, std::string object, float distance)
+{
+    views = std::move(newViews);
+    viewed = std::move(object);
+    viewDistance = distance;
+    ShowView(views.front());
+}
+
+void WorldScene::ShowView(View view)
+{
+    ZNCamera* cam = GetCamera();
+    if (!cam || view == shownView)
+        return;
+    if (shownView == View::Free)
+    {
+        freePosition = cam->GetPosition();
+        freePitch = cam->GetPitch() * kDegrees;
+        freeYaw = cam->GetYaw() * kDegrees;
+    }
+    if (shownView == View::Walk)
+    {
+        walkPitch = cam->GetPitch() * kDegrees;
+        walkYaw = cam->GetYaw() * kDegrees;
+    }
+    shownView = view;
+    viewStarts = true;
+    heading = 0.0f;
+    cam->SetFieldOfView((view == View::Ride ? 75.0f : view == View::Walk ? 65.0f : 45.0f) / kDegrees);
+    if (view == View::Free || view == View::Follow)   // Follow starts with what the free camera looked like
+        cam->SetRotation(freePitch, freeYaw);
+    if (view == View::Free)
+        cam->SetPosition(freePosition);
+    if (view == View::Walk)
+        cam->SetRotation(walkPitch, walkYaw);
+    OnView(view);
+}
+
+// What the keys mean for the person. In water they go where the eyes look, on land only around.
+void WorldScene::Walk()
+{
+    if (!simulation || !FindPerson(simulation->GetWorld()))
+        return;
+    ZNVector3 wish;
+    bool up = false, hurry = false;
+    if (const ZNCamera* cam = GetCamera(); cam && shownView == View::Walk)
+    {
+        const auto axis = [](KEY_TYPE more, KEY_TYPE less) { return (IsHeld(more) ? 1.0f : 0.0f) - (IsHeld(less) ? 1.0f : 0.0f); };
+        const bool swims = FindPerson(simulation->GetWorld())->walk->submerged > 0.6f;
+        const ZNVector3 ahead = swims ? cam->GetForward() : ZNVector3(std::sin(cam->GetYaw()), 0.0f, std::cos(cam->GetYaw()));
+        wish = ahead * axis(KEY_TYPE::KEY_W, KEY_TYPE::KEY_S) + cam->GetRight() * axis(KEY_TYPE::KEY_D, KEY_TYPE::KEY_A);
+        if (swims)
+            wish.y += axis(KEY_TYPE::KEY_E, KEY_TYPE::KEY_Q);
+        up = IsHeld(KEY_TYPE::KEY_SPACE);
+        hurry = IsHeld(KEY_TYPE::KEY_SHIFT);
+        if (wish.LengthSq() > 0.0f || up)
+            ImGui::SetWindowFocus(nullptr);   // a focused panel would take Space too
+        if (wish.LengthSq() > 1.0f)
+            wish = wish.Normalize();
+        // When time runs fast, only the world hurries.
+        wish = wish * (1.0f / (std::max)(1.0f, static_cast<float>(simulation->GetSpeed())));
+    }
+    for (ZNSim::Simulation* world : { simulation.get(), second.get() })
+        if (ZNSim::Object* person = world ? FindPerson(world->GetWorld()) : nullptr)
+        {
+            person->walk->wish = wish;
+            person->walk->up = up;
+            person->walk->hurry = hurry;
+        }
+}
+
+void WorldScene::UpdateView(float deltaTime)
+{
+    ZNCamera* cam = GetCamera();
+    if (!cam || !simulation || shownView == View::Free)
+        return;
+    const ZNSim::Object* object = shownView == View::Walk ? FindPerson(simulation->GetWorld()) : simulation->GetWorld().Find(viewed);
+    if (!object)
+        return;
+    const ZNVector3 position = simulation->GetBlendedPose(*object).position;
+    const ZNVector3 before = seenFrom;
+    if (shownView == View::Follow)
+    {
+        seenFrom = viewStarts ? position : before + (position - before) * Ease(8.0f, deltaTime);
+        cam->SetPosition(seenFrom - cam->GetForward() * viewDistance);
+    }
+    else if (shownView == View::Ride)
+    {
+        // Turns smoothly to where it goes, the short way around. Too slow to tell: keeps looking.
+        const float speed = std::sqrt(object->velocity.x * object->velocity.x + object->velocity.z * object->velocity.z);
+        if (speed > 0.5f)
+        {
+            const float turn = std::remainder(std::atan2(object->velocity.x, object->velocity.z) - heading, 6.2831853f);
+            heading += turn * Ease((std::min)(6.0f, speed), simulation->IsPlaying() ? deltaTime * (std::min)(1.0f, static_cast<float>(simulation->GetSpeed())) : 0.0f);
+        }
+        seenFrom = position;
+        cam->SetPosition(position + ZNVector3(0.0f, 2.2f * object->shape.radius, 0.0f));
+        cam->SetRotation(-10.0f, heading * kDegrees);
+    }
+    else
+    {
+        seenFrom = position + ZNVector3(0.0f, 0.88f * object->shape.halfLength, 0.0f);
+        // Steps are no jolts. Falling and floating are followed as they are.
+        if (!viewStarts && object->walk->onGround && std::fabs(seenFrom.y - before.y) < 0.5f)
+            seenFrom.y = before.y + (seenFrom.y - before.y) * Ease(12.0f, deltaTime);
+        cam->SetPosition(seenFrom);
+    }
+    viewStarts = false;
+}
+
+void WorldScene::AddSound(const char* look, Sounds::Kind kind, float loud)
+{
+    if (!sounds)
+        sounds = Sounds::Get();
+    hitSounds[look] = { kind, loud };
+}
+
+// Quieter from further away, from the side it is on, and lower while time is slow.
+void WorldScene::PlaySound(Sounds::Kind kind, float volume, const ZNVector3& where)
+{
+    const ZNCamera* cam = GetCamera();
+    if (!sounds || !simulation || !cam)
+        return;
+    const ZNVector3 to = where - cam->GetPosition();
+    const float distance = to.Length();
+    constexpr float kNear = 5.0f;
+    sounds->Play(kind, volume * (std::min)(1.0f, kNear / (std::max)(distance, 0.01f)),
+                 0.8f * ZNVector3::Dot(to, cam->GetRight()) / (std::max)(distance, 1.0f),
+                 std::clamp(static_cast<float>(simulation->GetSpeed()), 0.25f, 1.0f));
+}
+
+void WorldScene::PlayHits()
+{
+    constexpr float kQuiet = 0.04f;   // of full volume: not worth a sound
+    const ZNSim::Simulation* worlds[2] = { simulation.get(), second.get() };
+    for (int i = 0; i < 2; ++i)
+    {
+        if (!worlds[i] || !hits[i])
+            continue;
+        const std::vector<ZNSim::Object>& objects = worlds[i]->GetWorld().GetObjects();
+        for (const ZNSim::Contact& hit : hits[i]->Take())
+            for (const size_t which : { hit.a, hit.b })
+            {
+                const ZNSim::Object& object = objects[which];
+                const auto sound = hitSounds.find(object.look);
+                if (sound == hitSounds.end())
+                    continue;
+                // What does something when touched is heard at any speed.
+                const bool acts = !object.solid || object.kick || object.portal;
+                const float volume = (std::max)(acts ? 0.5f : 0.0f, hit.speed / sound->second.loud);
+                if (volume > kQuiet)
+                    PlaySound(sound->second.kind, (std::min)(1.0f, volume), hit.point + (i ? offset : ZNVector3()));
+            }
+    }
+
+    if (ZNSim::Object* person = simulation && sounds ? FindPerson(simulation->GetWorld()) : nullptr)
+    {
+        if (person->walk->submerged > 0.05f && wet <= 0.05f && person->velocity.y < -1.0f)
+            PlaySound(Sounds::Kind::Splash, 0.2f * -person->velocity.y, person->pose.position);
+        wet = person->walk->submerged;
+    }
 }
 
 void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
@@ -443,6 +642,16 @@ void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
     case KEY_TYPE::KEY_N: StepAll(); break;
     case KEY_TYPE::KEY_R: ResetAll(); break;
     case KEY_TYPE::KEY_C: wantsCompare = true; break;
+    case KEY_TYPE::KEY_M:
+        if (sounds)
+            sounds->on = !sounds->on;
+        break;
+    case KEY_TYPE::KEY_V:
+    {
+        const auto now = std::find(views.begin(), views.end(), shownView);
+        ShowView(now == views.end() || now + 1 == views.end() ? views.front() : *(now + 1));
+        break;
+    }
     default: break;
     }
 }
@@ -488,7 +697,22 @@ void WorldScene::RenderForward()
     ui.onToolsExtras = [this] {
         if (ImGui::MenuItem("Reload world file"))
             wantsReload = true;
+        if (sounds)
+        {
+            ImGui::Checkbox("Sound", &sounds->on);
+            ImGui::SetItemTooltip("M");
+            ImGui::SetNextItemWidth(130.0f);
+            ImGui::SliderFloat("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
+        }
     };
+    // Under water everything is blue.
+    if (const ZNCamera* cam = GetCamera(); cam && simulation)
+        if (const ZNSim::Volume* water = ZNSim::WaterAt(simulation->GetWorld(), cam->GetPosition()))
+        {
+            const ZNVector4 color = waterColors[water->look];
+            const ImVec2 size = ImGui::GetIO().DisplaySize;
+            ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), size, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.38f)));
+        }
     if (ui.IsVisible())
         RenderScenePanel();
 }
@@ -754,7 +978,38 @@ void WorldScene::RenderTopBar()
     if (UILayout::Toggle("Compare", second != nullptr))
         wantsCompare = true;
     ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    if (views.size() > 1)
+    {
+        std::vector<const char*> names;
+        for (const View view : views)
+            names.push_back(view == View::Free ? "Free" : view == View::Follow ? "Follow" : view == View::Ride ? "Ride" : "Walk");
+        int chosen = static_cast<int>(std::find(views.begin(), views.end(), shownView) - views.begin());
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        if (UILayout::Choose("views", names, chosen, 64.0f * names.size()))
+            ShowView(views[chosen]);
+        ImGui::EndGroup();
+        ImGui::SetItemTooltip("Where to see it from   (V)");
+    }
     RenderBarExtras();
+}
+
+void WorldScene::RenderWalkHelp()
+{
+    if (shownView != View::Walk || !simulation)
+        return;
+    const ZNSim::Object* person = FindPerson(simulation->GetWorld());
+    if (!person)
+        return;
+    const ZNSim::Walk& walk = *person->walk;
+    UILayout::Section("Walking");
+    UILayout::Value("Now", "%s, %.1f m/s", walk.climbs ? "climbing out" : walk.submerged > 0.6f ? "swimming" : walk.submerged > 0.05f ? "wading" : walk.onGround ? "on foot" : "in the air",
+                    person->velocity.Length());
+    UILayout::Value("W A S D", "go, with Shift faster");
+    UILayout::Value("Mouse", "drag to look around");
+    UILayout::Value("Space", walk.submerged > 0.6f ? "up, and out at the edge" : "jump");
+    if (walk.submerged > 0.6f)
+        UILayout::Value("Q, E", "down, up");
 }
 
 void WorldScene::RenderScenePanel()

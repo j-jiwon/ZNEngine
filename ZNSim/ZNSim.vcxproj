@@ -73,8 +73,22 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="DriveRule.cpp" />
+    <ClCompile Include="HitRule.cpp" />
+    <ClCompile Include="WalkRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="KickRule.cpp" />
-    <ClCompile Include="PhysicsRule.cpp" />
+    <ClCompile Include="PhysicsRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="PortalRule.cpp" />
     <ClCompile Include="ShapeMath.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
@@ -120,8 +134,20 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="RecordRule.cpp" />
-    <ClCompile Include="ReturnFallenRule.cpp" />
-    <ClCompile Include="Simulation.cpp" />
+    <ClCompile Include="ReturnFallenRule.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="Simulation.cpp">
+      <!-- Goes through all objects every step -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldFile.cpp" />
     <ClCompile Include="..\ZN\ZNFramework\Math\ZNAffineTransform2.cpp" />
@@ -150,6 +176,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DriveRule.h" />
+    <ClInclude Include="HitRule.h" />
+    <ClInclude Include="WalkRule.h" />
     <ClInclude Include="KickRule.h" />
     <ClInclude Include="PhysicsRule.h" />
     <ClInclude Include="PortalRule.h" />

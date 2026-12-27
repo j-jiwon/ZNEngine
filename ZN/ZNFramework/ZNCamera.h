@@ -31,6 +31,9 @@ namespace ZNFramework
 
 		// projection matrix
 		void SetPerspective(float fov, float aspect, float nearZ, float farZ);
+		// Up and down, in radians. Keeps the rest of the perspective.
+		void SetFieldOfView(float fov);
+		float GetFieldOfView() const { return fieldOfView; }
 		void SetOrthographic(float width, float height, float nearZ, float farZ);
 
 		// Camera transform
@@ -85,6 +88,9 @@ namespace ZNFramework
 	private:
 		ZNMatrix4 viewMatrix;
 		ZNMatrix4 projectionMatrix;
+		float fieldOfView = 3.14159265f / 4.0f;
+		float aspectRatio = 0.0f;   // 0: no perspective yet
+		float nearest = 0.1f, farthest = 100.0f;
 
 		// Transform-based camera
 		ZNVector3 position;

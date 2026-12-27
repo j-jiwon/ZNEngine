@@ -66,6 +66,27 @@ namespace ZNSim
 		float     holdSeconds = 0.0f;   // spent inside
 	};
 
+	// A person: an upright Cylinder that stays upright, goes where it is told to, climbs steps, is stopped
+	// by walls and pushes light things away. See WalkRule.
+	struct Walk
+	{
+		float speed = 1.6f, runSpeed = 4.0f, swimSpeed = 1.2f;   // m/s
+		float jumpSpeed = 3.0f;
+
+		// What it wants to do, set by whoever controls it.
+		ZNVector3 wish;                 // which way; its length up to 1 is a part of the full speed. Up and down only count in water
+		bool      hurry = false;
+		bool      up = false;           // jumps, swims up, climbs out of the water
+
+		// What it is doing, from WalkRule and PhysicsRule.
+		bool      onGround = false;
+		bool      atWall = false;       // something is in the way it wants to go
+		bool      climbs = false;
+		float     submerged = 0.0f;     // part of it that is in water, 0..1
+		ZNVector3 groundVelocity;       // of what it stands on
+		ZNVector3 trying;               // the velocity it would have if nothing was in the way; Object::velocity is the real one
+	};
+
 	// How an object starts out. `look` is only a name: whoever draws the world decides what it means.
 	struct ObjectDesc
 	{
@@ -85,6 +106,7 @@ namespace ZNSim
 		std::optional<ZNVector3> oneWay;  // moving objects pass through this way and are stopped the other way
 		std::optional<Portal>    portal;
 		bool        solid = true;         // false: moving objects pass through it, but touching it still counts
+		std::optional<Walk>      walk;    // neither moves nor drive
 	};
 
 	// A region where things are different: other gravity, water, slime. What is left out stays as it is
@@ -265,6 +287,7 @@ namespace ZNSim
 		ZNVector3   torque;            // N m
 		float       drag = 0.0f;       // part of the velocity lost per second...
 		float       spinDrag = 0.0f;   // ...and of the spin
+		std::optional<Walk> walk;
 	};
 
 	// Two objects that began to touch during the last step. Objects that stay in touch are not repeated.

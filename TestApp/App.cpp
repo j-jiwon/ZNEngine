@@ -10,6 +10,7 @@
 #include "Framework/ElectricRoomScene.h"
 #include "Framework/HouseScene.h"
 #include "Framework/PinballScene.h"
+#include "Framework/PoolScene.h"
 #include "Framework/SceneManager.h"
 #include "Framework/SceneDebugUI.h"
 
@@ -69,6 +70,7 @@ void TestApp::OnInitialize()
     initializeScene("Volumes", new VolumeScene());
     initializeScene("Electric Room", new ElectricRoomScene());
     initializeScene("House", new HouseScene());
+    initializeScene("Pool", new PoolScene());
 
     // Wire up SceneManager so ImGui buttons can trigger switches
     std::vector<std::string> names;

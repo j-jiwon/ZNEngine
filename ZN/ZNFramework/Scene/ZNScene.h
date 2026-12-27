@@ -40,6 +40,9 @@ namespace ZNFramework
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
 		virtual void OnMouseEvent(const MouseEvent& event) {}   // not over panels; the camera gets them too
 
+		// False while the scene moves the camera itself: then W, A, S, D, Q and E are its own.
+		virtual bool CameraMovesFreely() const { return true; }
+
 		// Debug camera registration — call from scene's Initialize() to get free indicators
 		struct DebugCameraEntry { ZNCamera* cam; std::string name; };
 		void RegisterDebugCamera(ZNCamera* cam, const std::string& name);

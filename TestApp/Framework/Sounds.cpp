@@ -1,0 +1,101 @@
+#include "Sounds.h"
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <random>
+
+using namespace ZNFramework;
+
+namespace
+{
+    constexpr float kTurn = 6.2831853f;
+
+    struct Tone
+    {
+        float hertz, strength, fades;   // seconds until about a third is left
+        float bends = 1.0f;             // times the pitch at the end
+    };
+    struct Noise
+    {
+        float strength, fades;
+        float dull = 0.0f;              // 0 hisses, towards 1 it rumbles
+    };
+
+    std::vector<float> Mix(std::initializer_list<Tone> tones, Noise noise)
+    {
+        float longest = noise.fades;
+        for (const Tone& tone : tones)
+            longest = (std::max)(longest, tone.fades);
+        const float seconds = 6.0f * longest;
+        std::vector<float> samples(static_cast<size_t>(seconds * ZNAudio::kSampleRate));
+
+        for (const Tone& tone : tones)
+        {
+            float phase = 0.0f;
+            for (size_t i = 0; i < samples.size(); ++i)
+            {
+                const float t = static_cast<float>(i) / ZNAudio::kSampleRate;
+                phase += kTurn * tone.hertz * std::pow(tone.bends, (std::min)(1.0f, t / (2.0f * tone.fades))) / ZNAudio::kSampleRate;
+                samples[i] += tone.strength * std::sin(phase) * std::exp(-t / tone.fades);
+            }
+        }
+        std::mt19937 random(7);
+        float smooth = 0.0f;
+        for (size_t i = 0; i < samples.size(); ++i)
+        {
+            const float hiss = static_cast<float>(random()) / 2147483648.0f - 1.0f;
+            smooth += (hiss - smooth) * (1.0f - noise.dull);
+            samples[i] += noise.strength * smooth * std::exp(-static_cast<float>(i) / ZNAudio::kSampleRate / noise.fades);
+        }
+
+        // As loud as the others, without a click at either end.
+        float peak = 1e-6f;
+        for (const float sample : samples)
+            peak = (std::max)(peak, std::fabs(sample));
+        const float in = 0.0008f * ZNAudio::kSampleRate, out = 0.01f * ZNAudio::kSampleRate;
+        for (size_t i = 0; i < samples.size(); ++i)
+            samples[i] *= 0.8f / peak * (std::min)({ 1.0f, i / in, (samples.size() - 1 - i) / out });
+        return samples;
+    }
+}
+
+std::vector<float> Sounds::Make(Kind kind)
+{
+    switch (kind)
+    {
+    case Kind::Metal:   return Mix({ { 1850, 0.40f, 0.10f }, { 2970, 0.25f, 0.07f }, { 4410, 0.15f, 0.04f } }, { 0.4f, 0.004f });
+    case Kind::Wood:    return Mix({ { 260, 0.60f, 0.045f }, { 545, 0.30f, 0.030f }, { 1130, 0.15f, 0.015f } }, { 0.5f, 0.006f, 0.5f });
+    case Kind::Rubber:  return Mix({ { 150, 0.80f, 0.060f, 0.8f }, { 310, 0.25f, 0.035f } }, { 0.3f, 0.006f, 0.8f });
+    case Kind::Bumper:  return Mix({ { 420, 0.60f, 0.080f, 0.6f }, { 1260, 0.35f, 0.120f }, { 2090, 0.15f, 0.080f } }, { 0.5f, 0.008f });
+    case Kind::Bell:    return Mix({ { 1320, 0.40f, 0.180f }, { 2645, 0.20f, 0.120f }, { 3970, 0.08f, 0.060f } }, { 0.0f, 0.01f });
+    case Kind::Flipper: return Mix({ { 115, 0.70f, 0.030f }, { 230, 0.30f, 0.020f } }, { 0.8f, 0.010f, 0.6f });
+    case Kind::Warp:    return Mix({ { 260, 0.50f, 0.160f, 5.0f }, { 390, 0.30f, 0.160f, 5.0f } }, { 0.05f, 0.1f });
+    case Kind::Splash:  return Mix({ { 90, 0.20f, 0.080f } }, { 1.0f, 0.180f, 0.85f });
+    default:            return Mix({ { 430, 0.50f, 0.030f }, { 985, 0.35f, 0.020f } }, { 0.5f, 0.006f, 0.3f });
+    }
+}
+
+Sounds::Sounds()
+    : audio(Platform::CreateAudio())
+{
+    for (const Kind kind : { Kind::Knock, Kind::Metal, Kind::Wood, Kind::Rubber, Kind::Bumper, Kind::Bell, Kind::Flipper, Kind::Warp, Kind::Splash })
+        numbers[kind] = audio->AddSound(Make(kind));
+}
+
+std::shared_ptr<Sounds> Sounds::Get()
+{
+    static std::weak_ptr<Sounds> shared;   // gone with the last scene
+    std::shared_ptr<Sounds> sounds = shared.lock();
+    if (!sounds)
+        shared = sounds = std::shared_ptr<Sounds>(new Sounds());
+    return sounds;
+}
+
+void Sounds::Play(Kind kind, float strength, float pan, float pitch)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (!on || strength <= 0.0f || now - last[kind] < std::chrono::milliseconds(25))
+        return;
+    last[kind] = now;
+    audio->Play(numbers[kind], (std::min)(strength, 1.0f) * volume, pan, pitch);
+}

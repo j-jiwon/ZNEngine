@@ -37,6 +37,10 @@ void FallingBallScene::Initialize()
     AddLook("mark", ZNVector4(0.95f, 0.70f, 0.10f, 1.0f), 0.50f);
     AddBallLook("ball");
 
+    AddSound("ball", Sounds::Kind::Rubber, 10.0f);
+    AddSound("crate", Sounds::Kind::Wood, 10.0f);
+
+    SetViews({ View::Free, View::Follow }, "ball", 7.0f);
     LoadWorldFile();
 }
 

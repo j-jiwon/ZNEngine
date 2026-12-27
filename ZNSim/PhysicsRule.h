@@ -6,6 +6,7 @@ namespace ZNSim
 {
 	// Gravity, collisions, bouncing, friction and rolling, computed by Jolt Physics. Objects with a
 	// Drive push others but are not pushed back.
+	// Objects with a Walk are moved with the velocity they have, up steps and along walls.
 	// Reports what began to touch as the world's contacts.
 	//
 	// The World stays the truth: each step starts from the poses and velocities in it, so other rules

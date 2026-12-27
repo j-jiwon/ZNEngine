@@ -1151,7 +1151,11 @@ def main():
                     room = room_of(entry["position"], rooms)
                     if room:
                         entry["room"] = room
+                if look == "door":
+                    entry["solid"] = False   # they cannot open, so people walk through them
                 objects.append(entry)
+    # Not in the file: whoever looks around in the house, in a living room.
+    objects.append({"name": "person", "shape": {"cylinder": {"radius": 0.2, "height": 1.7}}, "position": [0.2, 0.9, 7.2], "walk": {}})
 
     pipes = plumbing(water, [(water_names[a], water_names[b]) for a, b in links if a in water_names and b in water_names])
     circuit, wires = electricity(devices)
@@ -1183,8 +1187,8 @@ def main():
     for name, count in sorted(counts.items()):
         print("%6d %s" % (count, name))
     print("%6d objects, %d meshes with %d triangles" % (len(objects), len(meshes), sum(len(t) for _, _, t in meshes)))
-    print("looks:", dict(collections.Counter(o["look"] for o in objects)))
-    print("groups:", dict(collections.Counter(o["group"] for o in objects)))
+    print("looks:", dict(collections.Counter(o.get("look", "none") for o in objects)))
+    print("groups:", dict(collections.Counter(o.get("group", "none") for o in objects)))
 
 
 main()

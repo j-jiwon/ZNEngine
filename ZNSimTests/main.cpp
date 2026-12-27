@@ -13,6 +13,8 @@
 #include "ZNSim/RecordRule.h"
 #include "ZNSim/TouchRule.h"
 #include "ZNSim/VolumeRule.h"
+#include "ZNSim/HitRule.h"
+#include "ZNSim/WalkRule.h"
 #include "ZNSim/WaveRule.h"
 #include "ZNSim/WorldFile.h"
 #include "ZNFramework/ZNTransform.h"
@@ -2548,6 +2550,301 @@ namespace
 	}
 
 	// What the renderer shows (Transform's Euler angles) must match the simulated rotation.
+	ObjectDesc Person(ZNVector3 feet)
+	{
+		ObjectDesc person;
+		person.name = "person";
+		person.shape.type = Shape::Type::Cylinder;
+		person.shape.radius = 0.25f;
+		person.shape.halfLength = 0.85f;
+		person.pose.position = feet + ZNVector3(0.0f, 0.85f, 0.0f);
+		person.walk.emplace();
+		return person;
+	}
+
+	void AddWalking(Simulation& sim)
+	{
+		sim.AddRule(std::make_unique<WaveRule>());
+		sim.AddRule(std::make_unique<VolumeRule>());
+		sim.AddRule(std::make_unique<WalkRule>());
+		sim.AddRule(std::make_unique<PhysicsRule>());
+		sim.AddRule(std::make_unique<ReturnFallenRule>(-10.0f));
+	}
+
+	float FeetOf(const Object& person) { return person.pose.position.y - person.shape.halfLength; }
+
+	void TestWalking()
+	{
+		WorldDesc desc;
+		desc.objects = { Person(ZNVector3(0, 0.3f, 0)), Box("floor", ZNVector3(0, -0.5f, 0), ZNVector3(40, 1, 40)),
+			Box("wall", ZNVector3(5.0f, 1.0f, 0), ZNVector3(0.2f, 2, 6)), Box("light", ZNVector3(0, 0.2f, 3.0f), ZNVector3(0.4f, 0.4f, 0.4f)),
+			Box("step_1", ZNVector3(-3.25f, 0.1f, 0), ZNVector3(0.5f, 0.2f, 4)), Box("step_2", ZNVector3(-3.75f, 0.2f, 0), ZNVector3(0.5f, 0.4f, 4)),
+			Box("top", ZNVector3(-5.0f, 0.3f, 0), ZNVector3(2.0f, 0.6f, 4)), Box("low", ZNVector3(0, 2.2f, -3.0f), ZNVector3(2.0f, 0.2f, 2.0f)) };
+		desc.objects[3].moves = true;
+		desc.objects[3].density = 150.0f;
+		Simulation sim(desc);
+		AddWalking(sim);
+		const auto person = [&]() -> Object& { return *sim.GetWorld().Find("person"); };
+
+		sim.Step(240);
+		CHECK(person().walk->onGround);
+		CHECK(Near(FeetOf(person()), 0.0f, 0.03f));
+		const ZNVector3 rest = person().pose.position;
+		sim.Step(480);
+		CHECK(Near(person().pose.position, rest, 0.001f));   // stands still
+
+		// A second of walking and of running, after getting up to speed.
+		for (const bool runs : { false, true })
+		{
+			sim.Reset();
+			sim.Step(120);
+			person().walk->wish = ZNVector3(0, 0, -1);
+			person().walk->hurry = runs;
+			sim.Step(120);
+			const float from = person().pose.position.z;
+			sim.Step(120);
+			CHECK(Near(from - person().pose.position.z, 0.5f * (runs ? 4.0f : 1.6f), 0.05f));
+			person().walk->wish = ZNVector3();
+			sim.Step(120);
+			CHECK(person().velocity.Length() < 0.02f);
+		}
+
+		// Stopped by a wall, and along it when going at an angle.
+		sim.Reset();
+		person().walk->wish = ZNVector3(1, 0, 0);
+		sim.Step(240 * 5);
+		CHECK(Near(person().pose.position.x, 4.9f - 0.25f, 0.05f));
+		CHECK(person().walk->atWall);
+		person().walk->wish = ZNVector3(0.7f, 0, 0.7f);
+		sim.Step(240);
+		CHECK(person().pose.position.z > 0.5f && person().pose.position.x < 4.7f);
+
+		// Up the steps and down again, always near the ground.
+		sim.Reset();
+		person().walk->wish = ZNVector3(-1, 0, 0);
+		sim.Step(240 * 3);
+		CHECK(Near(person().pose.position.x, -4.6f, 0.4f));
+		CHECK(Near(FeetOf(person()), 0.6f, 0.03f));
+		person().walk->wish = ZNVector3(1, 0, 0);
+		float highest = 0.0f;
+		for (int i = 0; i < 240 * 3; ++i)
+		{
+			sim.Step();
+			const float x = person().pose.position.x;
+			const float ground = x < -4.0f ? 0.6f : x < -3.5f ? 0.4f : x < -3.0f ? 0.2f : 0.0f;
+			highest = (std::max)(highest, FeetOf(person()) - ground);
+		}
+		CHECK(highest < 0.25f);
+		CHECK(Near(FeetOf(person()), 0.0f, 0.03f));
+
+		// A jump goes v^2 / 2g high, unless a ceiling is in the way.
+		for (const bool below : { false, true })
+		{
+			sim.Reset();
+			if (below)
+				person().pose.position = ZNVector3(0, 0.87f, -3.0f);
+			sim.Step(120);
+			person().walk->up = true;
+			sim.Step(2);
+			person().walk->up = false;
+			float top = 0.0f;
+			for (int i = 0; i < 240; ++i)
+			{
+				sim.Step();
+				top = (std::max)(top, FeetOf(person()));
+			}
+			CHECK(Near(top, below ? 2.1f - 1.7f : 9.0f / (2.0f * 9.81f), 0.05f));
+			CHECK(person().walk->onGround);
+		}
+
+		// Pushes a light box away.
+		sim.Reset();
+		person().walk->wish = ZNVector3(0, 0, 1);
+		sim.Step(240 * 4);
+		CHECK(sim.GetWorld().Find("light")->pose.position.z > 3.5f || std::fabs(sim.GetWorld().Find("light")->pose.position.x) > 0.3f);
+
+		// Off the edge of the world and back to the start.
+		sim.Reset();
+		person().pose.position = ZNVector3(25, 1, 0);
+		sim.Step(240 * 2);
+		CHECK(Near(person().pose.position, rest, 0.4f));
+
+		// The same twice, and after a reset.
+		std::vector<ZNVector3> ends;
+		for (int i = 0; i < 2; ++i)
+		{
+			sim.Reset();
+			person().walk->wish = ZNVector3(-0.6f, 0, 0.8f);
+			sim.Step(600);
+			ends.push_back(person().pose.position);
+		}
+		CHECK(ends[0] == ends[1]);
+
+		// Sensors are no obstacle.
+		desc.objects[2].solid = false;
+		Simulation open(desc);
+		AddWalking(open);
+		open.GetWorld().Find("person")->walk->wish = ZNVector3(1, 0, 0);
+		open.Step(240 * 5);
+		CHECK(open.GetWorld().Find("person")->pose.position.x > 6.0f);
+
+		// Weak gravity jumps higher.
+		desc.environment.gravity = ZNVector3(0, -1.62f, 0);
+		Simulation moon(desc);
+		AddWalking(moon);
+		moon.Step(480);
+		moon.GetWorld().Find("person")->walk->up = true;
+		float top = 0.0f;
+		for (int i = 0; i < 480; ++i)
+		{
+			moon.Step();
+			top = (std::max)(top, FeetOf(*moon.GetWorld().Find("person")));
+		}
+		CHECK(Near(top, 9.0f / (2.0f * 1.62f), 0.1f));
+	}
+
+	void TestSwimming(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "pool.json", desc, error));
+		Simulation sim(desc);
+		AddWalking(sim);
+		const auto person = [&]() -> Object& { return *sim.GetWorld().Find("person"); };
+		const auto go = [&](ZNVector3 wish, float seconds, bool up = false) {
+			person().walk->wish = wish;
+			person().walk->up = up;
+			sim.Step(static_cast<int>(seconds * 240));
+		};
+		constexpr float kWater = -0.15f, kEye = 0.75f;   // above the middle of the person
+
+		go(ZNVector3(), 1.0f);
+		CHECK(person().walk->onGround && person().walk->submerged == 0.0f);
+
+		// Down the steps: wades in the shallow part, slower than on land.
+		go(ZNVector3(1, 0, 0), 4.5f);
+		CHECK(person().walk->submerged > 0.3f);
+		CHECK(Near(FeetOf(person()), -1.2f, 0.1f));
+		CHECK(person().walk->onGround);
+		CHECK(person().velocity.Length() < 1.3f && person().velocity.Length() > 0.5f);
+
+		// On into the deep: floats with the eyes over the water, and stays there.
+		go(ZNVector3(1, 0, -0.2f), 5.0f);
+		go(ZNVector3(), 6.0f);
+		CHECK(person().walk->submerged > 0.7f && !person().walk->onGround);
+		float low = 10.0f, high = -10.0f;
+		for (int i = 0; i < 480; ++i)
+		{
+			sim.Step();
+			low = (std::min)(low, person().pose.position.y + kEye);
+			high = (std::max)(high, person().pose.position.y + kEye);
+		}
+		CHECK(low > kWater + 0.02f && high < kWater + 0.35f);
+
+		// Dives to the bottom, and comes up again without doing anything.
+		go(ZNVector3(0, -1, 0), 4.0f);
+		CHECK(Near(FeetOf(person()), -2.8f, 0.1f));
+		CHECK(person().walk->submerged > 0.99f);
+		go(ZNVector3(), 5.0f);
+		CHECK(person().pose.position.y + kEye > kWater);
+
+		// As fast as it is said to swim.
+		person().pose.position = ZNVector3(4.5f, -1.3f, -1.5f);
+		person().velocity = ZNVector3();
+		go(ZNVector3(-1, -0.35f, 0), 1.0f);
+		const float from = person().pose.position.x;
+		go(ZNVector3(-1, -0.35f, 0), 1.0f);
+		CHECK(Near(from - person().pose.position.x, 1.13f, 0.12f));
+
+		// Out over the edge.
+		sim.Reset();
+		person().pose.position = ZNVector3(3.0f, -0.8f, -2.4f);
+		go(ZNVector3(0, 0, -1), 2.0f);
+		CHECK(person().walk->atWall && person().walk->submerged > 0.6f);
+		go(ZNVector3(0, 0, -1), 2.0f, true);
+		person().walk->up = false;
+		go(ZNVector3(), 1.0f);
+		CHECK(person().walk->onGround && Near(FeetOf(person()), 0.0f, 0.03f));
+		CHECK(person().pose.position.z < -3.0f);
+
+		// Up the steps to the board, off it, and the water moves.
+		sim.Reset();
+		person().pose.position = ZNVector3(9.5f, 0.87f, 0);
+		go(ZNVector3(-1, 0, 0), 2.0f);
+		CHECK(Near(FeetOf(person()), 1.0f, 0.05f));
+		go(ZNVector3(-1, 0, 0), 1.6f);
+		go(ZNVector3(), 0.7f);
+		CHECK(person().walk->submerged > 0.5f);
+		float wave = 0.0f;
+		for (const float height : sim.GetWorld().GetSurfaces()[0].height)
+			wave = (std::max)(wave, std::fabs(height));
+		CHECK(wave > 0.02f && wave < 1.0f);
+
+		// Everything stays where it can be reached.
+		go(ZNVector3(), 10.0f);
+		for (const Object& object : sim.GetWorld().GetObjects())
+			if (object.moves || object.walk)
+				CHECK(object.pose.position.y > -3.0f && object.pose.position.y < 1.5f);
+	}
+
+	void TestWalkingInHouse(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "duplex.json", desc, error));
+		Simulation sim(desc);
+		sim.AddRule(std::make_unique<WalkRule>());
+		sim.AddRule(std::make_unique<PhysicsRule>());
+		sim.AddRule(std::make_unique<ReturnFallenRule>(-3.0f));
+		const auto person = [&]() -> Object& { return *sim.GetWorld().Find("person"); };
+		sim.Step(240);
+		CHECK(person().walk->onGround);
+		CHECK(Near(FeetOf(person()), 0.02f, 0.04f));
+
+		// Both stairs, up and down.
+		for (const float side : { 1.0f, -1.0f })
+		{
+			person().pose.position = ZNVector3(side * 3.475f, 0.9f, side * -3.5f);
+			person().velocity = person().walk->wish = ZNVector3();
+			sim.Step(120);
+			CHECK(person().walk->onGround);
+			person().walk->wish = ZNVector3(0, 0, side);
+			int steps = 0;
+			while (steps < 240 * 6 && FeetOf(person()) < 3.08f)
+			{
+				sim.Step();
+				++steps;
+			}
+			CHECK(Near(FeetOf(person()), 3.1f, 0.05f));
+			person().walk->wish = ZNVector3(0, 0, -side);
+			sim.Step(240 * 5);
+			CHECK(Near(FeetOf(person()), 0.02f, 0.05f));
+		}
+	}
+
+	void TestHits()
+	{
+		WorldDesc desc;
+		desc.objects = { Ball(ZNVector3(0, 2.0f, 0), 0.25f), Box("floor", ZNVector3(0, -0.5f, 0), ZNVector3(10, 1, 10)) };
+		desc.objects[0].bounce = 0.5f;
+		Simulation sim(desc);
+		AddPhysics(sim);
+		auto rule = std::make_unique<HitRule>();
+		HitRule& hits = *rule;
+		sim.AddRule(std::move(rule));
+		sim.Step(60);
+		CHECK(hits.Take().empty());
+		sim.Step(180);
+		const std::vector<Contact> found = hits.Take();
+		CHECK(!found.empty());
+		CHECK(!found.empty() && Near(found[0].speed, std::sqrt(2.0f * 9.81f * 1.75f), 0.1f));
+		CHECK(found.size() < 2 || Near(found[1].speed, 0.5f * found[0].speed, 0.2f));
+		CHECK(hits.Take().empty());
+		sim.Step(240);
+		sim.Reset();
+		CHECK(hits.Take().empty());
+	}
+
 	void TestQuaternion()
 	{
 		const ZNVector3 axes[] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 2, 3 }, { -1, 0.5f, 0.2f } };
@@ -2628,6 +2925,13 @@ int main(int argc, char** argv)
 		TestHouseCircuit(resources);
 		TestWarmWater();
 		TestHouseBoilers(resources);
+	}
+	if (part.empty() || part == "walk")
+	{
+		TestWalking();
+		TestSwimming(resources);
+		TestWalkingInHouse(resources);
+		TestHits();
 	}
 	if (part.empty() || part == "waves")
 		TestWaves();

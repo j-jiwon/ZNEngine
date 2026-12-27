@@ -1,0 +1,25 @@
+#pragma once
+#include "../../ZNAudio.h"
+#include <array>
+#include <memory>
+#include <wrl/client.h>
+#include <xaudio2.h>
+
+namespace ZNFramework
+{
+	class Audio : public ZNAudio
+	{
+	public:
+		Audio();
+		~Audio() override;
+
+		int  AddSound(std::vector<float> samples) override;
+		void Play(int sound, float volume, float pan, float pitch) override;
+
+	private:
+		Microsoft::WRL::ComPtr<IXAudio2>       engine;            // null without a device
+		IXAudio2MasteringVoice*                output = nullptr;  // these belong to the engine
+		std::array<IXAudio2SourceVoice*, 24>   voices = {};       // each plays one sound at a time
+		std::vector<std::unique_ptr<std::vector<float>>> sounds;  // must stay where they are while they play
+	};
+}

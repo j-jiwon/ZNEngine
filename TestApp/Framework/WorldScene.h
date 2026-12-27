@@ -1,6 +1,8 @@
 #pragma once
 #include <ZNFramework.h>
 #include "ZNFramework/Scene/ZNWorldView.h"
+#include "Sounds.h"
+#include "ZNSim/HitRule.h"
 #include "ZNSim/RecordRule.h"
 #include "ZNSim/Simulation.h"
 #include <memory>
@@ -11,7 +13,7 @@
 
 // A scene that shows a simulated world from Resources/Worlds. Derived scenes set up the camera, light
 // and looks, and choose the rules; playing, stepping, resetting and reloading are handled here.
-// P play/pause, N one step, R back to the start, C compare two worlds.
+// P play/pause, N one step, R back to the start, C compare two worlds, V the next view, M sound.
 // Two worlds can run side by side: same start, same controls, other conditions. Changing a condition
 // starts both again, so what differs in the end comes from the conditions alone.
 class WorldScene : public ZNFramework::ZNScene
@@ -24,6 +26,7 @@ public:
     void RenderForward() override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
     void OnMouseEvent(const ZNFramework::MouseEvent& event) override;
+    bool CameraMovesFreely() const override { return shownView == View::Free; }
 
 protected:
     virtual void AddRules(ZNSim::Simulation& simulation) = 0;
@@ -51,6 +54,26 @@ protected:
 
     // A switch that rules read, in both worlds.
     void SetControl(const std::string& control, bool on);
+    // Where the scene can be seen from. V and the bar go through those a scene has; it starts with the first.
+    enum class View
+    {
+        Free,     // the camera goes wherever the keys and the mouse take it
+        Follow,   // looks at one object and moves along with it; the mouse turns around it
+        Ride,     // sits on top of it and looks where it goes
+        Walk,     // through the eyes of the world's person, who goes where the keys say
+    };
+    void SetViews(std::vector<View> views, std::string object = {}, float distance = 5.0f);
+    void ShowView(View view);
+    void SetWalkingYaw(float degrees) { walkYaw = degrees; }   // which way the person looks at first
+    virtual void OnView(View view) {}   // the view changed
+    void RenderWalkHelp();              // the keys, and what the person is doing
+
+    // What is heard when something with this look is hit, or hits. Full volume from `loud` m/s on.
+    void AddSound(const char* look, Sounds::Kind kind, float loud);
+    void PlaySound(Sounds::Kind kind, float volume, const ZNFramework::ZNVector3& where);
+    // Nobody is typing, and this key is down.
+    static bool IsHeld(ZNFramework::KEY_TYPE key);
+
     // How the second world is shown: how far from the first, how the camera moves to see both, and
     // what to call the two.
     void SetComparison(ZNFramework::ZNVector3 offset, ZNFramework::ZNVector3 cameraMove, const char* first, const char* second);
@@ -106,6 +129,9 @@ private:
     void RestartKeepingControls();
     void StepAll();
     void RenderTopBar();
+    void UpdateView(float deltaTime);
+    void Walk();
+    void PlayHits();
     void RenderScenePanel();
     bool RenderConditions(ZNSim::Simulation& world);
     void RenderComparison();
@@ -125,6 +151,7 @@ private:
         ZNFramework::ZNMaterial* volume = nullptr;       // from AddVolumeLook(): never solid
     };
     std::unordered_map<std::string, LookMaterials> lookMaterials;
+    std::unordered_map<std::string, ZNFramework::ZNVector4> waterColors;   // by look, for the view under water
     std::set<std::string> hiddenLooks, hiddenGroups;
     float seeThroughOpacity = 0.08f;   // low: several walls are behind each other
     float seeThroughLight = 1.0f;
@@ -137,6 +164,23 @@ private:
     ZNFramework::ZNVector3 shadowMiddle;
     float                  shadowSize = 10.0f, shadowFar = 60.0f;
     const char*            names[2] = { "First", "Second" };
+    ZNSim::HitRule*        hits[2] = {};        // owned by the simulations; null in scenes without sounds
+    std::shared_ptr<Sounds> sounds;
+    struct HitSound { Sounds::Kind kind; float loud; };
+    std::unordered_map<std::string, HitSound> hitSounds;   // by look
+
+    std::vector<View> views = { View::Free };
+    View        shownView = View::Free;
+    std::string viewed;                  // the object that Follow and Ride are about
+    float       viewDistance = 5.0f;     // of Follow
+    ZNFramework::ZNVector3 freePosition; // where the free camera was, in degrees which way
+    float       freePitch = 0.0f, freeYaw = 0.0f;
+    ZNFramework::ZNVector3 seenFrom;     // Follow: the object, Walk: the eyes. Evened out a little
+    float       walkPitch = -5.0f, walkYaw = 0.0f;   // degrees, kept while in another view
+    float       heading = 0.0f;          // Ride, radians
+    bool        viewStarts = false;      // jump there instead of moving
+    float       wet = 0.0f;              // the person, one frame ago
+
     int  pressedX = -1, pressedY = -1;   // where the left button went down
     int  followed = 0;           // index into the tracks
     int  quantity = 0;           // what the graph shows

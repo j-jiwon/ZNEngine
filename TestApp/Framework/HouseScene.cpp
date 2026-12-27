@@ -2,7 +2,10 @@
 #include "UILayout.h"
 #include "ZNSim/CircuitRule.h"
 #include "ZNSim/HeatRule.h"
+#include "ZNSim/PhysicsRule.h"
 #include "ZNSim/PlumbingRule.h"
+#include "ZNSim/ReturnFallenRule.h"
+#include "ZNSim/WalkRule.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -213,6 +216,8 @@ void HouseScene::Initialize()
     MergeFixedMeshes(true);
     ShowHouse(house);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
+    SetViews({ View::Free, View::Walk });
+    SetWalkingYaw(180.0f);   // from the window into the room
     LoadWorldFile();
     if (simulation)
         simulation->Play();   // nothing happens until something is clicked
@@ -223,6 +228,9 @@ void HouseScene::AddRules(ZNSim::Simulation& sim)
     sim.AddRule(std::make_unique<ZNSim::PlumbingRule>());
     sim.AddRule(std::make_unique<ZNSim::CircuitRule>());
     sim.AddRule(std::make_unique<ZNSim::HeatRule>());
+    sim.AddRule(std::make_unique<ZNSim::WalkRule>());
+    sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
+    sim.AddRule(std::make_unique<ZNSim::ReturnFallenRule>(-3.0f));   // there is no ground around the house
     FindFixtures(sim.GetWorld());
     FindFamilies(sim.GetWorld());
 }
@@ -500,6 +508,23 @@ void HouseScene::ShowHouse(Showing showing)
     house = showing;
     for (const char* look : kHouseLooks)
         SetShowing(look, showing);
+    if (!doors)
+        SetShowing("door", Showing::Hidden);
+}
+
+// Nobody should walk into furniture they cannot see, or wonder which doors are open.
+void HouseScene::OnView(View view)
+{
+    const bool walks = view == View::Walk;
+    const size_t furniture = std::size(kParts) - 1;
+    doors = !walks;
+    if (walks)
+    {
+        before = { house, partsShown[furniture] };
+        tab = 2;   // tells the keys
+    }
+    ShowHouse(walks ? Showing::Solid : before.house);
+    ShowPart(furniture, walks || before.furniture);
 }
 
 void HouseScene::ShowPart(size_t index, bool shown)
@@ -857,10 +882,15 @@ void HouseScene::RenderView()
 bool HouseScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     UILayout::Choose("tab", { "Water", "Electricity", "View" }, tab);
+    bool changed = false;
     if (tab == 0)
-        return RenderWater(sim);
-    if (tab == 1)
-        return RenderPower(sim);
-    RenderView();
-    return false;
+        changed = RenderWater(sim);
+    else if (tab == 1)
+        changed = RenderPower(sim);
+    else
+    {
+        RenderView();
+        RenderWalkHelp();
+    }
+    return changed;
 }

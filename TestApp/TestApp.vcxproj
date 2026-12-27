@@ -129,6 +129,8 @@
     <ClCompile Include="Framework\VolumeScene.cpp" />
     <ClCompile Include="Framework\MirrorBallScene.cpp" />
     <ClCompile Include="Framework\PinballScene.cpp" />
+    <ClCompile Include="Framework\PoolScene.cpp" />
+    <ClCompile Include="Framework\Sounds.cpp" />
     <ClCompile Include="Framework\SceneDebugUI.cpp" />
     <ClCompile Include="Framework\UILayout.cpp" />
     <ClCompile Include="Framework\SceneModels.cpp" />
@@ -157,6 +159,8 @@
     <ClInclude Include="Framework\VolumeScene.h" />
     <ClInclude Include="Framework\MirrorBallScene.h" />
     <ClInclude Include="Framework\PinballScene.h" />
+    <ClInclude Include="Framework\PoolScene.h" />
+    <ClInclude Include="Framework\Sounds.h" />
     <ClInclude Include="Framework\SceneDebugUI.h" />
     <ClInclude Include="Framework\SceneManager.h" />
     <ClInclude Include="Framework\SceneModels.h" />

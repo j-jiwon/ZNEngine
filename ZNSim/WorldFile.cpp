@@ -233,6 +233,17 @@ namespace
 		return p;
 	}
 
+	Walk ReadWalk(const json& j, const std::string& where)
+	{
+		CheckKeys(j, where, { "speed", "run", "swim", "jump" });
+		Walk w;
+		if (j.contains("speed")) w.speed     = ReadPositive(j["speed"], where + ".speed");
+		if (j.contains("run"))   w.runSpeed  = ReadPositive(j["run"], where + ".run");
+		if (j.contains("swim"))  w.swimSpeed = ReadPositive(j["swim"], where + ".swim");
+		if (j.contains("jump"))  w.jumpSpeed = ReadPositive(j["jump"], where + ".jump");
+		return w;
+	}
+
 	void ReadSurface(const json& j, ObjectDesc& d, const std::string& where)
 	{
 		if (j.contains("kick"))     d.kick     = ReadKick(j["kick"], where + ".kick");
@@ -407,7 +418,7 @@ namespace
 	{
 		const std::string at = "objects[" + std::to_string(index) + "]";
 		CheckKeys(j, at, { "name", "shape", "moves", "drive", "position", "rotation", "velocity",
-			"density", "bounce", "friction", "look", "group", "room", "kick", "oneWay", "portal", "solid" });
+			"density", "bounce", "friction", "look", "group", "room", "kick", "oneWay", "portal", "solid", "walk" });
 
 		ObjectDesc d;
 		d.name = ReadName(j, at);
@@ -443,6 +454,14 @@ namespace
 		d.solid = j.value("solid", true);
 		if (!d.solid && (d.moves || d.drive))
 			Fail(where + ".solid: something that moves has to be solid");
+		if (j.contains("walk"))
+		{
+			if (d.moves || d.drive || !d.solid)
+				Fail(where + ": what has a 'walk' cannot have 'moves', 'drive' or 'solid'");
+			if (d.shape.type != Shape::Type::Cylinder || j.contains("rotation") || !(d.shape.halfLength > d.shape.radius))
+				Fail(where + ".walk: needs an upright 'cylinder', higher than it is wide");
+			d.walk = ReadWalk(j["walk"], where + ".walk");
+		}
 		return d;
 	}
 

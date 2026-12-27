@@ -80,7 +80,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -112,7 +112,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -187,6 +187,8 @@
     <ClInclude Include="ZNFramework\Scene\WaterMesh.h" />
     <ClInclude Include="ZNFramework\Scene\BasinMesh.h" />
     <ClInclude Include="ZNFramework\Scene\ZNWorldView.h" />
+    <ClInclude Include="ZNFramework\Audio\ZNAudio.h" />
+    <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.h" />
@@ -289,6 +291,7 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp" />
+    <ClCompile Include="ZNFramework\Audio\Platform\Win32\Audio.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_impl_dx12.cpp" />

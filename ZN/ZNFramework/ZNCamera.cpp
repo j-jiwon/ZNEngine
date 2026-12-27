@@ -57,6 +57,10 @@ void ZNFramework::ZNCamera::SetPerspective(float fov, float aspect, float nearZ,
 {
 	// DirectX perspective projection (Left-Handed)
 	// For mul(v, M) with row_major in HLSL
+	fieldOfView = fov;
+	aspectRatio = aspect;
+	nearest = nearZ;
+	farthest = farZ;
 	float yScale = 1.0f / tan(fov / 2.0f);
 	float xScale = yScale / aspect;
 	float fRange = farZ / (farZ - nearZ);
@@ -68,6 +72,13 @@ void ZNFramework::ZNCamera::SetPerspective(float fov, float aspect, float nearZ,
 		0.0f, 0.0f, -fRange * nearZ, 0.0f);
 
 	SetProjection(mat);
+}
+
+void ZNFramework::ZNCamera::SetFieldOfView(float fov)
+{
+	fieldOfView = fov;
+	if (aspectRatio > 0.0f)
+		SetPerspective(fov, aspectRatio, nearest, farthest);
 }
 
 void ZNFramework::ZNCamera::SetOrthographic(float width, float height, float nearZ, float farZ)

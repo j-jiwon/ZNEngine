@@ -6,10 +6,12 @@
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/ObjectLayerPairFilterTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayerInterfaceTable.h>
 #include <Jolt/Physics/Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.h>
+#include <Jolt/Physics/Collision/ShapeFilter.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
@@ -20,8 +22,10 @@
 #include "PhysicsRule.h"
 #include "World.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -175,6 +179,17 @@ struct PhysicsRule::Impl
 	std::unique_ptr<JPH::PhysicsSystem> system;   // recreated by Begin(), so every run starts alike
 	std::vector<Link>                   links;    // same order as World::GetObjects()
 
+	// People have no body: they are moved step by step instead, by looking for what is in the way.
+	struct Walker
+	{
+		size_t                          object;
+		JPH::Ref<JPH::CharacterVirtual> character;
+		bool                            pushes = false;   // against something that can move: no step to climb
+	};
+	std::vector<Walker> walkers;
+	// Making the shape of a mesh takes a while. The same triangles keep it from run to run.
+	std::unordered_map<std::shared_ptr<const std::vector<ZNVector3>>, JPH::Ref<JPH::Shape>> meshes;
+
 	Impl()
 	{
 		trees.MapObjectToBroadPhaseLayer(kFixed, kFixedTree);
@@ -190,6 +205,7 @@ struct PhysicsRule::Impl
 		const JPH::uint maxPairs = (std::max)(1024u, count * 16u);
 
 		links.clear();
+		walkers.clear();   // before the system they are in
 		contacts = {};
 		system = std::make_unique<JPH::PhysicsSystem>();
 		system->Init((std::max)(count, 1u), 0, maxPairs, maxPairs, trees, *pairsWithTrees, pairs);
@@ -204,7 +220,23 @@ struct PhysicsRule::Impl
 
 		for (const Object& object : world.GetObjects())
 		{
-			JPH::BodyCreationSettings body(MakeShape(object), ToJolt(object.pose.position), ToJolt(object.pose.rotation),
+			if (object.walk)
+			{
+				AddWalker(object, links.size());
+				links.push_back({ JPH::BodyID(), object.pose, object.velocity, object.spin });
+				continue;
+			}
+			JPH::Ref<JPH::Shape> shape;
+			if (object.shape.type == Shape::Type::Mesh)
+			{
+				JPH::Ref<JPH::Shape>& known = meshes[object.shape.triangles];
+				if (!known)
+					known = MakeShape(object);
+				shape = known;
+			}
+			else
+				shape = MakeShape(object);
+			JPH::BodyCreationSettings body(shape, ToJolt(object.pose.position), ToJolt(object.pose.rotation),
 				object.moves ? JPH::EMotionType::Dynamic : object.drive ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static,
 				object.moves || object.drive ? kMoving : kFixed);
 			body.mUserData = links.size();            // index into World::GetObjects()
@@ -234,6 +266,56 @@ struct PhysicsRule::Impl
 		system->OptimizeBroadPhase();
 	}
 
+	void AddWalker(const Object& object, size_t index)
+	{
+		const float radius = object.shape.radius, half = object.shape.halfLength;
+		JPH::CharacterVirtualSettings settings;
+		settings.mShape = new JPH::CapsuleShape(half - radius, radius);   // round below, so that it does not catch on edges
+		settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), half - radius);   // stands on what is below it, not beside
+		settings.mMass = 70.0f;
+		settings.mMaxStrength = 250.0f;   // N, to push things
+		settings.mEnhancedInternalEdgeRemoval = true;
+		walkers.push_back({ index, new JPH::CharacterVirtual(&settings, ToJolt(object.pose.position), JPH::Quat::sIdentity(), system.get()) });
+	}
+
+	void MoveWalkers(World& world, float dt)
+	{
+		for (Walker& walker : walkers)
+		{
+			Object& object = world.GetObjects()[walker.object];
+			Walk& walk = *object.walk;
+			JPH::CharacterVirtual& character = *walker.character;
+			const ZNVector3 before = object.pose.position;
+			const JPH::DefaultBroadPhaseLayerFilter trees(*pairsWithTrees, kMoving);
+			const JPH::DefaultObjectLayerFilter layers(pairs, kMoving);
+			JPH::CharacterVirtual::ExtendedUpdateSettings settings;
+			settings.mWalkStairsMinStepForward = 0.001f;   // default 2 cm: with steps this short, stairs would be faster than the floor
+			settings.mWalkStairsStepUp = JPH::Vec3(0.0f, walker.pushes ? 0.0f : 0.35f, 0.0f);
+			settings.mStickToFloorStepDown = JPH::Vec3(0.0f, walk.submerged > 0.6f ? 0.0f : -0.35f, 0.0f);
+			character.SetPosition(ToJolt(before));
+			character.SetLinearVelocity(ToJolt(walk.trying));
+			character.ExtendedUpdate(dt, ToJolt(world.GetEnvironment().gravity), settings, trees, layers, {}, {}, scratch);
+
+			object.pose.position = FromJolt(character.GetPosition());
+			// On steep ground too: that is what the edge of a step is on the way up.
+			walk.onGround = character.IsSupported();
+			walk.groundVelocity = walk.onGround ? FromJolt(character.GetGroundVelocity()) : ZNVector3();
+			walk.atWall = walker.pushes = false;
+			for (const JPH::CharacterContact& contact : character.GetActiveContacts())
+				if (contact.mHadCollision && !contact.mIsSensorB && std::fabs(contact.mContactNormal.GetY()) < 0.5f
+					&& contact.mContactNormal.Dot(ToJolt(walk.wish)) < -0.3f)
+				{
+					walk.atWall = true;
+					walker.pushes |= contact.mMotionTypeB == JPH::EMotionType::Dynamic;
+				}
+			// What was really covered, so that running into a wall or a ceiling ends there. A step up is no jump.
+			const ZNVector3 covered = (object.pose.position - before) * (1.0f / dt);
+			const float up = walk.trying.y;
+			object.velocity = ZNVector3(covered.x, walk.onGround ? walk.groundVelocity.y
+				: up > 0.0f ? std::clamp(covered.y, 0.0f, up) : std::clamp(covered.y, up, 0.0f), covered.z);
+		}
+	}
+
 	// Pick up what others changed in the world since our last step.
 	void ReadWorld(const World& world, float dt)
 	{
@@ -242,6 +324,8 @@ struct PhysicsRule::Impl
 		{
 			const Object& object = world.GetObjects()[i];
 			Link& link = links[i];
+			if (object.walk)
+				continue;
 			if (object.drive)
 			{
 				// Reach the new pose by moving through the step, so that it hits things at full speed.
@@ -314,5 +398,6 @@ void PhysicsRule::Step(World& world, float dt)
 	[[maybe_unused]] const JPH::EPhysicsUpdateError error = impl->system->Update(dt, 1, &impl->scratch, &impl->jobs);
 	JPH_ASSERT(error == JPH::EPhysicsUpdateError::None);
 	impl->WriteWorld(world);
+	impl->MoveWalkers(world, dt);
 	world.SetContacts(impl->contacts.began);
 }

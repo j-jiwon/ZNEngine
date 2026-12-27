@@ -9,6 +9,7 @@
 // Electricity comes from the street to a breaker panel per family. Lights, their switches, outlets and
 // machines go on and off with a click; an outlet then has a heater plugged in. The color of a wire
 // shows its load. A click on a panel puts breakers back that let go, or switches the family off.
+// V: walk through it, up the stairs as well. The doors are taken out meanwhile, as they cannot open.
 // X: walls see-through or solid. L: night. The panel hides storeys, furniture and each kind of pipe.
 class HouseScene : public WorldScene
 {
@@ -26,6 +27,7 @@ private:
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
     bool RenderCircuit(ZNSim::Simulation& simulation) override { return false; }   // see RenderPower()
     void RenderBarExtras() override;
+    void OnView(View view) override;
     void ShowHouse(Showing showing);
     void ShowPart(size_t index, bool shown);
     bool RenderWater(ZNSim::Simulation& simulation);
@@ -70,5 +72,7 @@ private:
     int tab = 0, shownFamily = 0;   // in the panel
     Showing house = Showing::SeeThrough;
     std::vector<bool> storeysShown, partsShown;
+    bool doors = true;
+    struct { Showing house; bool furniture; } before = {};   // walking, to put back afterwards
     bool night = false, wantsDaylight = false;   // the light is changed before the next frame, not while one is drawn
 };

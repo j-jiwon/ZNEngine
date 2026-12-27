@@ -39,6 +39,10 @@ void VolumeScene::Initialize()
     AddWaterLook("water", ZNVector4(0.08f, 0.35f, 0.70f, 0.38f));
     AddWaterLook("slime", ZNVector4(0.20f, 0.60f, 0.12f, 0.50f));
 
+    AddSound("ball", Sounds::Kind::Rubber, 8.0f);
+    AddSound("crate", Sounds::Kind::Wood, 8.0f);
+    AddSound("iron", Sounds::Kind::Metal, 8.0f);
+
     LoadWorldFile();
 }
 

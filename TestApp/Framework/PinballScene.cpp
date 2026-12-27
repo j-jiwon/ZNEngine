@@ -71,6 +71,21 @@ void PinballScene::Initialize()
     AddLedLook("lamp_pink",   ZNVector4(0.20f, 0.01f, 0.10f, 1.0f), { pink, 0.90f, 0.03f, 0.0f, 4.0f });
     AddBallLook("ball");
 
+    // By what is hit, not by the ball. The numbers are speeds at ten times the size.
+    AddSound("floor", Sounds::Kind::Wood, 20.0f);
+    AddSound("wall", Sounds::Kind::Knock, 12.0f);
+    AddSound("ramp", Sounds::Kind::Knock, 14.0f);
+    AddSound("guide", Sounds::Kind::Metal, 14.0f);
+    AddSound("gate", Sounds::Kind::Metal, 14.0f);
+    AddSound("flipper", Sounds::Kind::Knock, 10.0f);
+    AddSound("plunger", Sounds::Kind::Knock, 10.0f);
+    AddSound("bumper", Sounds::Kind::Bumper, 8.0f);
+    AddSound("kicker", Sounds::Kind::Bumper, 8.0f);
+    AddSound("wormhole", Sounds::Kind::Warp, 8.0f);
+    for (const char* lamp : { "lamp_yellow", "lamp_red", "lamp_green", "lamp_blue", "lamp_pink" })
+        AddSound(lamp, Sounds::Kind::Bell, 100.0f);
+
+    SetViews({ View::Free, View::Follow, View::Ride }, "ball", 4.5f);
     LoadWorldFile();
     if (simulation)
         simulation->Play();   // the ball only waits on the plunger, so there is nothing to miss
@@ -90,24 +105,31 @@ void PinballScene::AddRules(ZNSim::Simulation& sim)
 
 void PinballScene::Update(float deltaTime)
 {
-    const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
-    if (simulation && window)
+    if (simulation)
     {
-        const bool typing = ImGui::GetIO().WantTextInput;
-        const auto held = [&](KEY_TYPE key) { return !typing && window->IsKeyDown(static_cast<int>(key)); };
-        const bool left   = held(KEY_TYPE::KEY_Z) || held(KEY_TYPE::KEY_LEFT);
-        const bool right  = held(KEY_TYPE::KEY_SLASH) || held(KEY_TYPE::KEY_RIGHT);
-        const bool launch = held(KEY_TYPE::KEY_SPACE);
+        const bool left   = IsHeld(KEY_TYPE::KEY_Z) || IsHeld(KEY_TYPE::KEY_LEFT);
+        const bool right  = IsHeld(KEY_TYPE::KEY_SLASH) || IsHeld(KEY_TYPE::KEY_RIGHT);
+        const bool launch = IsHeld(KEY_TYPE::KEY_SPACE);
 
         // A focused panel would take the arrows and Space too, and press its own buttons.
         if (left || right || launch)
             ImGui::SetWindowFocus(nullptr);
 
-        SetControl("left_flipper", left);
-        SetControl("right_flipper", right);
-        SetControl("plunger", launch);
+        Press("left_flipper", left);
+        Press("right_flipper", right);
+        Press("plunger", launch);
     }
     WorldScene::Update(deltaTime);
+}
+
+// Flippers and the plunger are heard whether they hit anything or not: up, and the spring that is let go.
+void PinballScene::Press(const char* control, bool on)
+{
+    const ZNSim::World& world = simulation->GetWorld();
+    const ZNSim::Object* part = world.Find(control);
+    if (part && on != world.IsControlOn(control) && on != (part->look == "plunger"))
+        PlaySound(Sounds::Kind::Flipper, 0.6f, part->pose.position);
+    SetControl(control, on);
 }
 
 bool PinballScene::RenderPanelControls(ZNSim::Simulation& sim)
