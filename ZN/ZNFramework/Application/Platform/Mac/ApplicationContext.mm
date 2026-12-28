@@ -38,10 +38,9 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* device
 	queue = [GetMetalDevice() newCommandQueue];
 
 	const uint32 width = own.Width(), height = own.Height();
-	sceneColor.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, true));
+	sceneColor.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false));
 	picture.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA8, false));
-	positions.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, true));
-	drawer = std::make_unique<ZNSceneDrawer>();
+	drawer = std::make_unique<ZNSceneDrawer>(width, height);
 	bloom = std::make_unique<ZNBloom>(width, height);
 	toneMapping = std::make_unique<ZNToneMapping>();
 	antialias = std::make_unique<ZNAntialias>();
@@ -58,7 +57,7 @@ void ApplicationContext::OnResize(uint32 width, uint32 height)
 {
 	sceneColor->Resize(width, height);
 	picture->Resize(width, height);
-	positions->Resize(width, height);
+	drawer->Resize(width, height);
 	bloom->Resize(width, height);
 	FitCamera(width, height);
 }
@@ -112,11 +111,9 @@ void ApplicationContext::Render(RenderCommands& commands, RenderTexture& screen)
 {
 	currentScene->SyncGraphicsContext();
 	drawer->Draw(commands, *currentScene, *sceneColor);
-	if (ZNGraphicsContext::GetInstance().GetUnderWater().density > 0.0f)
-		drawer->DrawPositions(commands, *currentScene, *positions);
 	bloom->SetThreshold(currentScene->GetBloomThreshold());
 	bloom->Draw(commands, *sceneColor);
 	toneMapping->SetBloomIntensity(currentScene->GetBloomIntensity());
-	toneMapping->Draw(commands, *sceneColor, bloom->GetResult(), *positions, *picture);
+	toneMapping->Draw(commands, *sceneColor, bloom->GetResult(), drawer->GetPositions(), *picture);
 	antialias->Draw(commands, *picture, screen);
 }

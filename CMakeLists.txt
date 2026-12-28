@@ -78,7 +78,9 @@ if(APPLE)
 	set(SHADERS "${CMAKE_SOURCE_DIR}/Resources/Shaders")
 	file(GLOB SHADER_FILES CONFIGURE_DEPENDS "${SHADERS}/*.hlsli")
 	set(METAL_FILES)
-	foreach(name simple_scene bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
+	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
+			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
+			bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})
@@ -113,16 +115,17 @@ target_include_directories(ZN PUBLIC ZN/ZNFramework ZN/ZNFramework/ThirdParty/im
 target_link_libraries(ZN PUBLIC ZNSim)
 if(APPLE)
 	target_compile_options(ZN PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-	target_link_libraries(ZN PUBLIC "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore")
+	target_link_libraries(ZN PUBLIC "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore"
+		"-framework CoreGraphics" "-framework ImageIO")
 else()
 	target_include_directories(ZN PUBLIC Library/Include)
 	target_compile_definitions(ZN PUBLIC UNICODE _UNICODE PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 	target_compile_options(ZN PRIVATE /EHa)
 	target_link_directories(ZN PUBLIC "Library/Lib/$<IF:$<CONFIG:Debug>,Debug,Release>")
 	target_link_libraries(ZN PUBLIC d3d12 dxgi xaudio2 d3dcompiler DirectXTex assimp-vc143-mt)
-	optimize_always(ZN/ZNFramework/Graphics/Platform/Direct3D12/EquirectCubeTexture.cpp)
 endif()
 optimize_always(
+	ZN/ZNFramework/Graphics/Panorama.cpp
 	ZN/ZNFramework/Graphics/ZNMeshFactory.cpp
 	ZN/ZNFramework/Scene/WaterMesh.cpp
 	ZN/ZNFramework/Scene/BasinMesh.cpp)

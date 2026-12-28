@@ -41,7 +41,7 @@ namespace ZNFramework
 		// Fills cbForwardLight (b2) + the shadow map (t3) and IBL irradiance (t4) SRVs from the
 		// current ZNGraphicsContext. Identical for the per-object and instanced forward paths, so
 		// both Render() and RenderForwardInstanced() call it.
-		void BindForwardLightData(class ZNCamera* camera);
+		void BindForwardLightData();
 		void CreateVertexBuffer(const vector<Vertex>& buffer);
 		void CreateIndexBuffer(const vector<uint32>& buffer);
 

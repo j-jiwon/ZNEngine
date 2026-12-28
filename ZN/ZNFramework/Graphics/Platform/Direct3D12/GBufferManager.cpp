@@ -25,6 +25,11 @@ namespace
 
 const char* GBufferManager::GetName(Target target) { return kTargets[target].name; }
 
+SurfaceTextures GBufferManager::GetSurface()
+{
+    return { textures[BaseColor], textures[Normal], textures[DepthCopy], textures[WorldPos], textures[ARM], textures[Emissive] };
+}
+
 void GBufferManager::Init(uint32 width, uint32 height)
 {
     for (int i = 0; i < Count; ++i)

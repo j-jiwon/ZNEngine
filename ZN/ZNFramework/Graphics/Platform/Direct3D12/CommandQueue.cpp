@@ -6,25 +6,20 @@
 #include "TableDescriptorHeap.h"
 #include "DepthStencilBuffer.h"
 #include "GBufferManager.h"
-#include "DeferredLightingPass.h"
-#include "ShadowMap.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNImageLight.h"
+#include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
+#include "ZNFramework/Graphics/Effects/ZNLighting.h"
 #include "ZNFramework/Graphics/Effects/ZNOcclusion.h"
+#include "ZNFramework/Graphics/Effects/ZNSky.h"
 #include "ZNFramework/Graphics/Effects/ZNToneMapping.h"
-#include "IBLBaker.h"
-#include "SkyboxRenderer.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Passes/ShadowPass.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Passes/LampShadowPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/GBufferPass.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Passes/DeferredLightingRenderPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/ForwardRenderPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/EffectPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/ImGuiRenderPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/OffscreenCameraPass.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Passes/CubeCapturePass.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Passes/IBLBakePass.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Passes/SkyboxPass.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
 #include "ZNFramework.h"
 #include "ZNFramework/Core/ZNLog.h"
@@ -125,18 +120,15 @@ std::shared_ptr<ZNCubeTexture> CommandQueue::AddCubemapCapture(const std::vector
     cube->Init(resolution);
     CubeRenderTexture* target = cube.get();   // the entry keeps it alive
 
-    cubemapCaptures.push_back({ cameras, cube, name, [this, target, sky = std::move(sky), draw = std::move(draw)](uint32 side)
+    cubemapCaptures.push_back({ cameras, cube, name, [this, target, name, sky = std::move(sky), draw = std::move(draw)](uint32 side)
     {
-        const D3D12_CPU_DESCRIPTOR_HANDLE rtv = target->GetRTV(side);
-        if (skyboxRenderer)
+        if (effects.sky)
         {
-            const auto* behind = static_cast<const CubeTexture*>(sky());
-            skyboxRenderer->DrawBackground(commandList.Get(), side, behind != nullptr,
-                                           behind ? behind->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{},
-                                           rtv, target->GetSize());
+            effects.sky->DrawSide(commands, sky(), *target, side);
 
-            // DrawBackground bound the side without a depth buffer, which the scene needs.
-            const D3D12_CPU_DESCRIPTOR_HANDLE dsv = target->GetDSV();
+            // That drew without the depth buffer, which the scene needs, and left the cube to be read.
+            renderGraph.Transition(commandList.Get(), renderGraph.GetResource(name), D3D12_RESOURCE_STATE_RENDER_TARGET);
+            const D3D12_CPU_DESCRIPTOR_HANDLE rtv = target->GetRTV(side), dsv = target->GetDSV();
             commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
         }
         draw(side);
@@ -164,7 +156,7 @@ void CommandQueue::BuildRenderGraph()
     // Shadow map starts as DEPTH_WRITE (fresh depth buffer).
     // Back buffer starts as PRESENT (swap chain initialises it that way).
     if (shadowMap)
-        renderGraph.Import("ShadowMap", shadowMap->GetTexture());
+        renderGraph.Import("ShadowMap", *shadowMap);
 
     if (gbufferManager)
         ImportGBuffer();
@@ -185,13 +177,17 @@ void CommandQueue::BuildRenderGraph()
 
     // --- Shadow pass (runs first so offscreen cameras can sample the shadow map) ---
     if (shadowMap) {
-        renderGraph.AddPass(std::make_unique<ShadowPass>(
-            shadowMap,
-            [this]() { if (shadowRenderCallback) shadowRenderCallback(); }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Shadow", [this]() {
+            commands.Begin({}, shadowMap, true);
+            if (shadowRenderCallback) shadowRenderCallback();
+            commands.End();
+            // Meshes read it without asking for its state.
+            renderGraph.Transition(commandList.Get(), renderGraph.GetResource("ShadowMap"), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        }));
     }
 
-    if (lampShadows) {
-        renderGraph.AddPass(std::make_unique<LampShadowPass>(
+    if (effects.lampShadows) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("LampShadow",
             [this]() { if (lampShadowRenderCallback) lampShadowRenderCallback(); }));
     }
 
@@ -210,8 +206,7 @@ void CommandQueue::BuildRenderGraph()
 
     // --- Cubemap captures (static, one-shot on first frame) ---
     for (auto& entry : cubemapCaptures) {
-        renderGraph.Import(entry.resourceName, entry.output->GetResource(),
-                           D3D12_RESOURCE_STATE_RENDER_TARGET);
+        renderGraph.Import(entry.resourceName, *entry.output);
         renderGraph.AddPass(std::make_unique<CubeCapturePass>(
             entry.resourceName,
             entry.cams,
@@ -222,11 +217,9 @@ void CommandQueue::BuildRenderGraph()
             entry.renderCb));
     }
 
-    // --- IBL bake (BRDF LUT always; irradiance/prefiltered once an env cubemap is
-    // active) — runs before GBuffer/DeferredLighting so this frame's lighting already
-    // sees fresh data, same as CubeCapturePass above it. ---
-    if (iblBaker) {
-        renderGraph.AddPass(std::make_unique<IBLBakePass>(iblBaker, this));
+    // --- The light from around, once per environment. After the captures, which may be one. ---
+    if (effects.imageLight) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("IBLBake", [this]() { effects.imageLight->Update(commands, environment); }));
     }
 
     // --- GBuffer pass (scene geometry) ---
@@ -240,20 +233,24 @@ void CommandQueue::BuildRenderGraph()
     // --- Occlusion pass (corners and the shadow of the sun, for the lighting pass) ---
     if (gbufferManager && shadowMap) {
         renderGraph.AddPass(std::make_unique<EffectPass>("Occlusion", [this]() {
-            occlusion->Draw(commands, gbufferManager->Get(GBufferManager::WorldPos), gbufferManager->Get(GBufferManager::Normal), shadowMap->GetTexture());
+            effects.occlusion->Draw(commands, gbufferManager->Get(GBufferManager::WorldPos), gbufferManager->Get(GBufferManager::Normal), *shadowMap);
         }));
     }
 
     // --- Deferred lighting pass (writes HDR SceneColor) ---
-    if (deferredLightingPass && gbufferManager && sceneColorRT) {
-        renderGraph.AddPass(std::make_unique<DeferredLightingRenderPass>(
-            deferredLightingPass, gbufferManager, shadowMap, swapChain, sceneColorRT));
+    if (effects.lighting && gbufferManager && sceneColorRT) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("DeferredLighting", [this]() {
+            effects.lighting->Draw(commands, gbufferManager->GetSurface(), effects.occlusion->GetResult(), *effects.imageLight,
+                                   *effects.lampShadows, *sceneColorRT, GetViewMode() != ViewMode::Wireframe);
+        }));
     }
 
     // --- Skybox pass (fills SceneColor's background pixels, depth == far) ---
-    if (sceneColorRT && gbufferManager && skyboxRenderer) {
-        renderGraph.AddPass(std::make_unique<SkyboxPass>(
-            skyboxRenderer, gbufferManager, sceneColorRT, this));
+    if (sceneColorRT && gbufferManager && effects.sky) {
+        renderGraph.AddPass(std::make_unique<EffectPass>("Skybox", [this]() {
+            if (ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera())
+                effects.sky->Draw(commands, *camera, gbufferManager->Get(GBufferManager::DepthCopy), skybox, *sceneColorRT);
+        }));
     }
 
     // --- Forward pass (composites into HDR SceneColor before post-processing) ---
@@ -268,12 +265,12 @@ void CommandQueue::BuildRenderGraph()
 
     // --- Effects over the whole picture: SceneColor -> Bloom, both -> Picture -> back buffer ---
     if (sceneColorRT && gbufferManager && screenTargets.picture) {
-        renderGraph.AddPass(std::make_unique<EffectPass>("Bloom", [this]() { bloom->Draw(commands, *sceneColorRT); }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Bloom", [this]() { effects.bloom->Draw(commands, *sceneColorRT); }));
         renderGraph.AddPass(std::make_unique<EffectPass>("ToneMapping", [this]() {
-            toneMapping->Draw(commands, *sceneColorRT, bloom->GetResult(), gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.picture);
+            effects.toneMapping->Draw(commands, *sceneColorRT, effects.bloom->GetResult(), gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.picture);
         }));
         renderGraph.AddPass(std::make_unique<EffectPass>("Antialias", [this]() {
-            antialias->Draw(commands, *screenTargets.picture, swapChain->GetBackBuffer());
+            effects.antialias->Draw(commands, *screenTargets.picture, swapChain->GetBackBuffer());
         }));
     }
 
@@ -389,8 +386,18 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()
 
 void CommandQueue::ImportEffects()
 {
-    if (occlusion)
-        renderGraph.Import("Occlusion", static_cast<RenderTexture&>(occlusion->GetResult()));
+    if (effects.occlusion)
+        renderGraph.Import("Occlusion", static_cast<RenderTexture&>(effects.occlusion->GetResult()));
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::GetReflectionSRV() const
+{
+    return skybox ? skybox->GetSRVCpuHandle() : static_cast<const CubeTexture&>(effects.imageLight->GetPrefiltered()).GetSRVCpuHandle();
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::GetIrradianceSRV() const
+{
+    return static_cast<const CubeTexture&>(effects.imageLight->GetIrradiance()).GetSRVCpuHandle();
 }
 
 void CommandQueue::RenderBegin()
@@ -444,6 +451,12 @@ void CommandQueue::RenderBegin()
 
     instanceBytesUsed     = 0;
     instanceWorldSrvIndex = 0;
+
+    // What the first passes already read
+    if (effects.imageLight)
+        effects.imageLight->Prepare(commands);
+    if (effects.lampShadows)
+        effects.lampShadows->Prepare(commands);
 
     // Update back buffer pointer — it changes every frame after SwapIndex()
     renderGraph.Import("BackBuffer", swapChain->GetBackBuffer());
@@ -520,22 +533,22 @@ void CommandQueue::FlushResourceQueue()
 
 float CommandQueue::GetBloomThreshold() const
 {
-    return bloom ? bloom->GetThreshold() : 0.0f;
+    return effects.bloom ? effects.bloom->GetThreshold() : 0.0f;
 }
 
 void CommandQueue::SetBloomThreshold(float t)
 {
-    if (bloom) bloom->SetThreshold(t);
+    if (effects.bloom) effects.bloom->SetThreshold(t);
 }
 
 float CommandQueue::GetBloomIntensity() const
 {
-    return toneMapping ? toneMapping->GetBloomIntensity() : 0.0f;
+    return effects.toneMapping ? effects.toneMapping->GetBloomIntensity() : 0.0f;
 }
 
 void CommandQueue::SetBloomIntensity(float i)
 {
-    if (toneMapping) toneMapping->SetBloomIntensity(i);
+    if (effects.toneMapping) effects.toneMapping->SetBloomIntensity(i);
 }
 
 void CommandQueue::WaitSync()

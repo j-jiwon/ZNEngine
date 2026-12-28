@@ -16,7 +16,8 @@ cbuffer cbOcclusion : register(b0)
 
 Texture2D worldPosTexture : register(t0);
 Texture2D normalTexture   : register(t1);
-Texture2D shadowMap       : register(t2);
+Texture2D shadowDepth     : register(t2);   // both are the shadow map: Metal tells reading and
+Texture2D shadowMap       : register(t3);   // comparing apart
 SamplerComparisonState shadowSampler : register(s1);
 SamplerState clamped : register(s2);
 
@@ -80,7 +81,7 @@ float Sunlight(float3 at, float3 normal, float noise)
         const float angle = i * GOLDEN + noise * 6.2831853f;
         const float2 off = kWidest * sqrt((i + 0.5f) / kSearch) * float2(cos(angle), sin(angle));
         const float  mine = clip.z + (dot(off, rise) - bias) * scale.z;
-        const float  there = shadowMap.SampleLevel(clamped, uv + off * metre * float2(1.f, -1.f), 0).r;
+        const float  there = shadowDepth.SampleLevel(clamped, uv + off * metre * float2(1.f, -1.f), 0).r;
         if (there < mine)
         {
             total += (mine - there) / scale.z;

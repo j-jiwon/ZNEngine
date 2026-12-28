@@ -1,7 +1,7 @@
 #include "ZNFramework.h"
 #include <stdexcept>
 
-// What scenes ask for and ZNSceneDrawer does not need: it has shaders of its own and draws no sky.
+// What scenes ask for and ZNSceneDrawer does not need: it has shaders of its own.
 namespace ZNFramework
 {
 	class Material : public ZNMaterial
@@ -33,10 +33,5 @@ namespace ZNFramework::Platform::Metal
 	ZNShader* CreateShader()
 	{
 		return new Shader();
-	}
-
-	std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path&, uint32, bool)
-	{
-		return nullptr;
 	}
 }

@@ -17,13 +17,18 @@ namespace ZNFramework
 		void   SetClearColor(float r, float g, float b, float a = 1.0f) override { clearColor = MTLClearColorMake(r, g, b, a); }
 
 		id<MTLTexture> GetTexture() const { return texture; }
+		// It was copied into: there is something to draw over.
+		void SetFilled() { empty = false; }
 		// To draw over what is there, or over the clear color the first time and when asked to.
 		MTLRenderPassDescriptor* BeginPass(bool clear);
+		// The same, as one part of a pass into several textures.
+		void AddColor(MTLRenderPassDescriptor* pass, uint32 index, bool clear);
+		void AddDepth(MTLRenderPassDescriptor* pass, bool clear);
 
 	private:
 		id<MTLTexture> texture = nil;
-		id<MTLTexture> depth = nil;   // may stay nil
+		id<MTLTexture> depth = nil;   // may stay nil; the same as texture with the format Depth
 		MTLClearColor  clearColor = { 0.0, 0.0, 0.0, 1.0 };
-		bool           empty = true;
+		bool           empty = true, depthEmpty = true;
 	};
 }

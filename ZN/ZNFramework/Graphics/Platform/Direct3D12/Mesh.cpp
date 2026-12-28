@@ -7,9 +7,7 @@
 #include "Texture.h"
 #include "Material.h"
 #include "Shader.h"
-#include "ShadowMap.h"
-#include "IBLBaker.h"
-#include "ZNFramework/Graphics/ZNLight.h"
+#include "ZNFramework/Graphics/Lights/ForwardLight.h"
 
 using namespace ZNFramework;
 
@@ -53,84 +51,23 @@ void Mesh::UpdateVertices(const vector<Vertex>& vertices)
 // Shared by Render() (per-object forward draws) and RenderForwardInstanced() (batched ones):
 // builds cbForwardLight at b2 from the current ZNGraphicsContext lights/camera and binds the shadow
 // map (t3) + IBL irradiance cube (t4). Harmless during the GBuffer pass, whose shaders ignore b2.
-void Mesh::BindForwardLightData(ZNCamera* camera)
+void Mesh::BindForwardLightData()
 {
 	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
 	ConstantBuffer* constantBuffer = ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>();
 	TableDescriptorHeap* tableDescHeap = ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>();
 
-	struct FwdSpot {
-		float pos[3];    float intensity;
-		float dir[3];    float innerCutoff;
-		float col[3];    float outerCutoff;
-		float attConst;  float attLinear;  float attQuad;  float padding;
-	}; // 64 bytes
-	struct FwdLightCB {
-		float dirDir[3];   float dirIntensity;   // 16
-		float dirColor[3]; float dirAmbient;     // 16
-		float viewPos[3];  int   numSpots;       // 16
-		FwdSpot spots[2];                        // 128 (2 x 64)
-		float lightVP[16];                       // 64 (row-major 4x4)
-		float shadowBias;  float smW; float smH; float time; // 16
-		// Total: 256 bytes
-	} fwdLight = {};
-	static_assert(sizeof(FwdLightCB) == 256, "FwdLightCB must be exactly 256 bytes");
-
-	ZNDirectionalLight* dirLight = ZNGraphicsContext::GetInstance().GetDirectionalLight();
-	if (dirLight)
+	// The light from around, so that its brightness matches that of the main picture. Nothing else uses t4.
+	tableDescHeap->SetSRV(queue->GetIrradianceSRV(), SRV_REGISTER::t4);
+	float shadowMapSize = 0.0f;
+	if (const RenderTexture* shadowMap = queue->GetShadowMap())
 	{
-		ZNVector3 d = dirLight->GetDirection();
-		fwdLight.dirDir[0] = d.x; fwdLight.dirDir[1] = d.y; fwdLight.dirDir[2] = d.z;
-		fwdLight.dirIntensity = dirLight->GetIntensity();
-		ZNVector3 c = dirLight->GetColor();
-		fwdLight.dirColor[0] = c.x; fwdLight.dirColor[1] = c.y; fwdLight.dirColor[2] = c.z;
-		fwdLight.dirAmbient = dirLight->GetAmbientIntensity();
-
-		ZNMatrix4 lvp = dirLight->GetLightViewProjectionMatrix();
-		memcpy(fwdLight.lightVP, lvp.value, sizeof(float) * 16);
-	}
-	if (camera)
-	{
-		ZNVector3 p = camera->GetPosition();
-		fwdLight.viewPos[0] = p.x; fwdLight.viewPos[1] = p.y; fwdLight.viewPos[2] = p.z;
-	}
-	const auto& spotLights = ZNGraphicsContext::GetInstance().GetSpotLights();
-	int ns = 0;
-	for (size_t si = 0; si < spotLights.size() && ns < 2; ++si)
-	{
-		if (!spotLights[si] || spotLights[si]->GetType() != LightType::Spot) continue;
-		ZNSpotLight* sp = static_cast<ZNSpotLight*>(spotLights[si]);
-		FwdSpot& s = fwdLight.spots[ns++];
-		ZNVector3 p = sp->GetPosition(); s.pos[0]=p.x; s.pos[1]=p.y; s.pos[2]=p.z;
-		s.intensity = sp->GetIntensity();
-		ZNVector3 dd = sp->GetDirection(); s.dir[0]=dd.x; s.dir[1]=dd.y; s.dir[2]=dd.z;
-		s.innerCutoff = cosf(sp->GetInnerCutoffAngle() * 3.14159f / 180.0f);
-		ZNVector3 col = sp->GetColor(); s.col[0]=col.x; s.col[1]=col.y; s.col[2]=col.z;
-		s.outerCutoff = cosf(sp->GetOuterCutoffAngle() * 3.14159f / 180.0f);
-		s.attConst = sp->GetConstantAttenuation();
-		s.attLinear = sp->GetLinearAttenuation();
-		s.attQuad = sp->GetQuadraticAttenuation();
-	}
-	fwdLight.numSpots = ns;
-
-	// Bind the IBL irradiance cube at t4 so forward_pbr's ambient matches the deferred (main)
-	// pass per-scene: bright for VehicleScene's grey studio, dark/moody for MirrorBall's night
-	// env, etc. Black fallback until baked; t4 is otherwise unused by forward geometry.
-	if (IBLBaker* ibl = queue->GetIBLBaker())
-		tableDescHeap->SetSRV(ibl->GetIrradianceSRV(), SRV_REGISTER::t4);
-
-	fwdLight.time = ZNGraphicsContext::GetInstance().GetWaterTime();
-	ShadowMap* sm = queue->GetShadowMap();
-	if (sm)
-	{
-		fwdLight.shadowBias = 0.005f;
-		fwdLight.smW = static_cast<float>(sm->GetWidth());
-		fwdLight.smH = static_cast<float>(sm->GetHeight());
-		tableDescHeap->SetSRV(sm->GetSRV(), SRV_REGISTER::t3);
+		shadowMapSize = static_cast<float>(shadowMap->GetWidth());
+		tableDescHeap->SetSRV(shadowMap->GetSRVCpuHandle(), SRV_REGISTER::t3);
 	}
 
-	D3D12_CPU_DESCRIPTOR_HANDLE lh = constantBuffer->PushData(0, &fwdLight, sizeof(FwdLightCB));
-	tableDescHeap->SetCBV(lh, CBV_REGISTER::b2);
+	const ForwardLight light = ForwardLight::Current(shadowMapSize);
+	tableDescHeap->SetCBV(constantBuffer->PushData(0, &light, sizeof(light)), CBV_REGISTER::b2);
 }
 
 void Mesh::Render()
@@ -158,7 +95,7 @@ void Mesh::Render()
 
 	// Fill cbForwardLight (b2) BEFORE material->Bind() so that Material can overwrite b2
 	// in the forward pass with its own per-pass data (e.g. point lights).
-	BindForwardLightData(camera);
+	BindForwardLightData();
 
 	// Use Material if available, otherwise fallback to legacy texture path
 	// Material::Bind() may overwrite b2 in the forward pass (see Material.cpp).
@@ -254,7 +191,7 @@ void Mesh::RenderForwardInstanced(const vector<ZNMatrix4>& worldMatrices)
     tableDescHeap->SetCBV(cbHandle, CBV_REGISTER::b0);
 
     // Same lights/shadow/IBL bindings the per-object forward path uses (b2, t3, t4).
-    BindForwardLightData(camera);
+    BindForwardLightData();
 
     // t5, not t3: the forward shader's shadow map owns t3 and IBL irradiance owns t4
     // (see forward_pbr_instanced.hlsli).

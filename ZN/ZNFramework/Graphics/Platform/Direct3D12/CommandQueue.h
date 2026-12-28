@@ -15,18 +15,30 @@ namespace ZNFramework {
 class GraphicsDevice;
 class SwapChain;
 class GBufferManager;
-class DeferredLightingPass;
-class ShadowMap;
-class LampShadows;
 class ZNBloom;
+class ZNImageLight;
+class ZNLampShadows;
+class ZNLighting;
 class ZNOcclusion;
 class ZNToneMapping;
 class ZNAntialias;
-class IBLBaker;
-class SkyboxRenderer;
+class ZNSky;
 class ZNCamera;
 class ZNMatrix4;
 namespace Platform::Direct3D { class ImGuiLayer; }
+
+// The effects of the frame (Graphics/Effects), in the order they run in.
+struct Effects
+{
+    ZNLampShadows* lampShadows = nullptr;
+    ZNImageLight*  imageLight  = nullptr;
+    ZNOcclusion*   occlusion   = nullptr;
+    ZNLighting*    lighting    = nullptr;
+    ZNSky*         sky         = nullptr;
+    ZNBloom*       bloom       = nullptr;
+    ZNToneMapping* toneMapping = nullptr;
+    ZNAntialias*   antialias   = nullptr;
+};
 
 // Window-sized textures between the passes.
 struct ScreenTargets
@@ -55,29 +67,19 @@ public:
     const std::vector<GpuPassTiming>& GetGpuPassTimings() const override { return passGpuTimings; }
 
     GBufferManager*       GetGBufferManager()    { return gbufferManager; }
-    ShadowMap*            GetShadowMap()         { return shadowMap; }
-    LampShadows*          GetLampShadows()       { return lampShadows; }
+    RenderTexture*        GetShadowMap()         { return shadowMap; }   // of the sun
     RenderTexture*        GetSceneColorRT()      { return sceneColorRT; }
-    ZNBloom*              GetBloom()             { return bloom; }
-    ZNOcclusion*          GetOcclusion()         { return occlusion; }
-    IBLBaker*             GetIBLBaker()          { return iblBaker; }
-    SkyboxRenderer*       GetSkyboxRenderer()    { return skyboxRenderer; }
+    const Effects&        GetEffects() const     { return effects; }
+    RenderCommands&       GetCommands()          { return commands; }
 
     void SetGBufferManager(GBufferManager* manager)            { gbufferManager = manager; }
-    void SetDeferredLightingPass(DeferredLightingPass* pass)   { deferredLightingPass = pass; }
-    void SetShadowMap(ShadowMap* shadow)                       { shadowMap = shadow; }
-    void SetLampShadows(LampShadows* shadows)                  { lampShadows = shadows; }
+    void SetShadowMap(RenderTexture* shadow)                   { shadowMap = shadow; }
+    void SetEffects(const Effects& all)                        { effects = all; }
     void SetSceneColorRT(RenderTexture* rt)                    { sceneColorRT = rt; }
     void SetScreenTargets(const ScreenTargets& targets)        { screenTargets = targets; }
     const ScreenTargets& GetScreenTargets() const              { return screenTargets; }
-    void SetBloom(ZNBloom* inBloom)                            { bloom = inBloom; }
-    void SetOcclusion(ZNOcclusion* effect)                     { occlusion = effect; }
-    void SetToneMapping(ZNToneMapping* effect)                 { toneMapping = effect; }
-    void SetAntialias(ZNAntialias* effect)                     { antialias = effect; }
-    void SetIBLBaker(IBLBaker* baker)                          { iblBaker = baker; }
-    void SetSkyboxRenderer(SkyboxRenderer* renderer)           { skyboxRenderer = renderer; }
     // How bright something has to be to glow, and how much of the glow is added.
-    bool  HasBloomControls() const  override { return bloom != nullptr; }
+    bool  HasBloomControls() const  override { return effects.bloom != nullptr; }
     float GetBloomThreshold() const override;
     void  SetBloomThreshold(float t) override;
     float GetBloomIntensity() const override;
@@ -142,17 +144,16 @@ public:
     void   SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer);
     uint64 GetUIImage(const ZNRenderTexture& texture, int slot) override;
 
-    // Used by the deferred lighting pass for reflections and IBL. Falls back to a black cube (no
-    // reflection) when the scene has none.
+    // Lights the scene and is reflected in it (ZNImageLight). Without one there is no light from around.
     void SetEnvironment(const ZNCubeTexture* cube) override { environment = static_cast<const CubeTexture*>(cube); }
-    bool HasEnvCubemap() const { return environment != nullptr; }
-    D3D12_CPU_DESCRIPTOR_HANDLE GetEnvCubemapSRV() const { return environment ? environment->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
 
     // Visible background, separate from the reflections above: drawn where the depth buffer has no
     // geometry (see skybox_resolve.hlsli).
     void SetSkybox(const ZNCubeTexture* cube) override { skybox = static_cast<const CubeTexture*>(cube); }
-    bool HasSkybox() const { return skybox != nullptr; }
-    D3D12_CPU_DESCRIPTOR_HANDLE GetSkyboxSRV() const { return skybox ? skybox->GetSRVCpuHandle() : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
+
+    // For what is drawn after the lighting: what water reflects, and the light from around.
+    D3D12_CPU_DESCRIPTOR_HANDLE GetReflectionSRV() const;
+    D3D12_CPU_DESCRIPTOR_HANDLE GetIrradianceSRV() const;
 
 private:
     void BuildRenderGraph();
@@ -172,18 +173,11 @@ private:
     SwapChain*      swapChain = nullptr;
 
     GBufferManager*        gbufferManager       = nullptr;
-    DeferredLightingPass*  deferredLightingPass  = nullptr;
-    ShadowMap*             shadowMap             = nullptr;
-    LampShadows*           lampShadows           = nullptr;
+    RenderTexture*         shadowMap             = nullptr;
     RenderTexture*         sceneColorRT          = nullptr;
     ScreenTargets          screenTargets;
     bool                   sceneCopied           = false;   // in this frame
-    ZNBloom*               bloom                 = nullptr;
-    ZNOcclusion*           occlusion             = nullptr;
-    ZNToneMapping*         toneMapping           = nullptr;
-    ZNAntialias*           antialias             = nullptr;
-    IBLBaker*              iblBaker              = nullptr;
-    SkyboxRenderer*        skyboxRenderer        = nullptr;
+    Effects                effects;
 
     struct OffscreenCameraEntry {
         ZNCamera*       camera;

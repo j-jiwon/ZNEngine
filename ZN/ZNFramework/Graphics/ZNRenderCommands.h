@@ -1,8 +1,10 @@
 #pragma once
 #include "ZNFramework/Core/ZNTypes.h"
+#include <vector>
 
 namespace ZNFramework
 {
+	class ZNCubeTexture;
 	class ZNMesh;
 	class ZNPipeline;
 	class ZNRenderTexture;
@@ -23,12 +25,22 @@ namespace ZNFramework
 		// Until End, everything is drawn into this texture, over what it already holds. `clear`: starts with
 		// its clear color, and nothing in front.
 		virtual void Begin(ZNRenderTexture& target, bool clear = false) = 0;
+		// Into several textures of the same size at once, with the depth of another one. The depth can also
+		// be alone: a texture of TextureFormat::Depth.
+		virtual void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear = false) = 0;
+		// Into one side of a cube from Platform::CreateCubeTexture, which starts empty. In an array of cubes
+		// the sides are counted on: 6 is the first of the second cube.
+		virtual void Begin(ZNCubeTexture& target, uint32 side, uint32 mip = 0) = 0;
 		virtual void End() = 0;
+
+		// Between Begin and End of nothing. Both of the same size and format.
+		virtual void Copy(ZNRenderTexture& from, ZNRenderTexture& to) = 0;
 
 		virtual void SetPipeline(const ZNPipeline& pipeline) = 0;
 		// All of these are for the next Draw only. The slot is the number of the register: t0, b0.
 		virtual void SetTexture(uint32 slot, ZNRenderTexture& texture) = 0;
 		virtual void SetTexture(uint32 slot, const ZNTexture& texture) = 0;
+		virtual void SetTexture(uint32 slot, const ZNCubeTexture& texture) = 0;
 		virtual void SetConstants(uint32 slot, const void* data, uint32 bytes) = 0;   // at most 256 bytes
 
 		// A StructuredBuffer, also t0, t1.. but with a number that no constants have: Metal counts them together.

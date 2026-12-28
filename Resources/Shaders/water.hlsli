@@ -132,9 +132,9 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const float3 bent = N - float3(0.f, surface ? 1.f : 0.f, 0.f) - (surface ? 0.f : smooth);
 
     // What is seen through it, moved by the slope: the deeper, the more.
-    float2 size;
-    sceneColor.GetDimensions(size.x, size.y);
-    const float2 uv = input.pos.xy / size;
+    uint width, height;
+    sceneColor.GetDimensions(width, height);
+    const float2 uv = input.pos.xy / float2(width, height);
     const float4 straight = sceneWorldPos.SampleLevel(clamped, uv, 0);
     const float  shift = straight.w > 0.f ? min(0.30f, 0.35f * max(length(straight.xyz - viewPosition) - distance, 0.f)) : 0.30f;
     const float2 move = mul(float4(bent, 0.f), gView).xy * float2(1.f, -1.f) * shift / max(distance, 1.2f);

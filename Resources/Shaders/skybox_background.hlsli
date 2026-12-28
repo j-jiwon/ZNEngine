@@ -1,5 +1,5 @@
 // Cube-capture skybox background fill: drawn once per face, before any scene geometry,
-// into a room-reflection capture face (see ZNScene::AddCubemapCapture / CubeCapturePass).
+// into a room-reflection capture face (see ZNSky::DrawSide).
 // Unlike skybox_resolve.hlsli there's no depth test — this always fills the whole face;
 // subsequent depth-tested scene geometry draws naturally overwrite it where objects exist.
 // Each face's direction is fixed (same 90-degree/1:1 aspect basis as the capture cameras
@@ -15,27 +15,7 @@ cbuffer cbSkybox : register(b0)
 TextureCube skyboxCube : register(t0);
 SamplerState sampler0 : register(s0);
 
-struct VS_IN
-{
-    float3 pos : POSITION;
-    float4 color : COLOR;
-    float2 uv : TEXCOORD;
-    float3 normal : NORMAL;
-};
-
-struct VS_OUT
-{
-    float4 pos : SV_Position;
-    float2 uv : TEXCOORD;
-};
-
-VS_OUT VS_Main(VS_IN input)
-{
-    VS_OUT output;
-    output.pos = float4(input.pos, 1.0f);
-    output.uv = input.uv;
-    return output;
-}
+#include "fullscreen.hlsli"
 
 float4 PS_Main(VS_OUT input) : SV_Target
 {

@@ -11,16 +11,22 @@ namespace ZNFramework
 		explicit RenderCommands(id<MTLCommandBuffer> frame);
 
 		void Begin(ZNRenderTexture& target, bool clear = false) override;
+		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear = false) override;
+		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip = 0) override;
 		void End() override;
+		void Copy(ZNRenderTexture& from, ZNRenderTexture& to) override;
 		void SetPipeline(const ZNPipeline& pipeline) override;
 		void SetTexture(uint32 slot, ZNRenderTexture& texture) override;
 		void SetTexture(uint32 slot, const ZNTexture& texture) override;
+		void SetTexture(uint32 slot, const ZNCubeTexture& texture) override;
 		void SetConstants(uint32 slot, const void* data, uint32 bytes) override;
 		void SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count) override;
 		void Draw(uint32 vertices) override;
 		void Draw(const ZNMesh& mesh, uint32 instances = 1) override;
 
 	private:
+		void Start(MTLRenderPassDescriptor* desc);
+
 		id<MTLCommandBuffer>        frame;
 		id<MTLRenderCommandEncoder> pass = nil;
 	};

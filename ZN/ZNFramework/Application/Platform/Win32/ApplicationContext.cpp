@@ -11,7 +11,7 @@
 #include "imgui.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/LampShadows.h"
+#include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/Mesh.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/RendererSetup.h"
@@ -216,7 +216,7 @@ void ApplicationContext::RegisterRenderCallbacks()
         const auto& lights = currentScene->GetPointLights();
         const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
             return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-        cmdQueue->GetLampShadows()->Update(cmdQueue->CommandList(), lights, any ? currentScene->GetLampShadowVersion() : 0,
+        cmdQueue->GetEffects().lampShadows->Update(cmdQueue->GetCommands(), lights, any ? currentScene->GetLampShadowVersion() : 0,
             [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); });
     });
 }

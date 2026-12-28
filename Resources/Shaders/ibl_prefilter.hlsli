@@ -4,6 +4,7 @@
 // LearnOpenGL split-sum prefilter step). `roughness` is precomputed on the CPU as
 // mip / (mipCount - 1) and passed in per draw.
 
+// of ZNImageLight
 cbuffer cbFace : register(b0)
 {
     float3 faceForward; float roughness;
@@ -14,27 +15,7 @@ cbuffer cbFace : register(b0)
 TextureCube srcEnvCube : register(t0);
 SamplerState sampler0 : register(s0);
 
-struct VS_IN
-{
-    float3 pos : POSITION;
-    float4 color : COLOR;
-    float2 uv : TEXCOORD;
-    float3 normal : NORMAL;
-};
-
-struct VS_OUT
-{
-    float4 pos : SV_Position;
-    float2 uv : TEXCOORD;
-};
-
-VS_OUT VS_Main(VS_IN input)
-{
-    VS_OUT output;
-    output.pos = float4(input.pos, 1.0f);
-    output.uv = input.uv;
-    return output;
-}
+#include "fullscreen.hlsli"
 
 static const float PI = 3.14159265359f;
 

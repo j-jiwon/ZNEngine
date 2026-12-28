@@ -178,7 +178,8 @@ void ApplyPattern(int kind, float3 at, float3 facing, float3 size, float3x3 axes
     const float2 slope = float2(PatternAt(kind, place + float2(away, 0.f), pixel).height,
                                 PatternAt(kind, place + float2(0.f, away), pixel).height) - here.height;
     const float2 tilt = clamp(slope / away, -0.8f, 0.8f);
-    normal = normalize(normal - tilt.x * axes[u] - tilt.y * axes[v]);
+    const float3 lean = tilt.x * float3(u == 0, u == 1, u == 2) + tilt.y * float3(v == 0, v == 1, v == 2);
+    normal = normalize(normal - mul(lean, axes));
 
     color = lerp(color * max(here.tint, 0.f), here.joint, here.jointPart);
     roughness = saturate(roughness + here.roughness);

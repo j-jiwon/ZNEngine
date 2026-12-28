@@ -13,14 +13,21 @@ namespace ZNFramework::Platform::Direct3D
 
 Pipeline::Pipeline(const PipelineDesc& desc)
 {
-	const DXGI_FORMAT target = ToDXGI(desc.target);
+	std::vector<DXGI_FORMAT> targets;
+	if (desc.target != TextureFormat::Depth)
+		targets.push_back(ToDXGI(desc.target));
+	for (TextureFormat format : desc.moreTargets)
+		targets.push_back(ToDXGI(format));
+
 	Shader shader;
 	shader.Load(GetResourcePath() / L"Shaders" / desc.shader);
 	if (desc.depth == DepthMode::None)
 		shader.DisableDepthTest();
 	else if (desc.depth == DepthMode::Read)
 		shader.DisableDepthWrite();
-	shader.SetRenderTargetFormats(1, &target);
+	shader.SetRenderTargetFormats(static_cast<uint32>(targets.size()), targets.data());
+	if (desc.hideBackFaces)
+		shader.HideBackFaces();
 	if (desc.blend == BlendMode::Add)
 		shader.EnableAdditiveBlend();
 	else if (desc.blend == BlendMode::Alpha)

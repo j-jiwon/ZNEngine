@@ -3,27 +3,7 @@
 // Output RG = (scale, bias) applied to F0 in the specular IBL split-sum:
 //   specularIBL = prefilteredColor * (F0 * lut.r + lut.g)
 
-struct VS_IN
-{
-    float3 pos : POSITION;
-    float4 color : COLOR;
-    float2 uv : TEXCOORD;
-    float3 normal : NORMAL;
-};
-
-struct VS_OUT
-{
-    float4 pos : SV_Position;
-    float2 uv : TEXCOORD;
-};
-
-VS_OUT VS_Main(VS_IN input)
-{
-    VS_OUT output;
-    output.pos = float4(input.pos, 1.0f);
-    output.uv = input.uv;
-    return output;
-}
+#include "fullscreen.hlsli"
 
 static const float PI = 3.14159265359f;
 

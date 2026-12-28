@@ -9,7 +9,7 @@ namespace ZNFramework::Platform::Direct3D
     ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth)
     {
         auto* texture = new RenderTexture();
-        texture->Init(width, height, ToDXGI(format), depth ? DXGI_FORMAT_D32_FLOAT : DXGI_FORMAT_UNKNOWN);
+        texture->Init(width, height, format == TextureFormat::Depth ? DXGI_FORMAT_UNKNOWN : ToDXGI(format), depth || format == TextureFormat::Depth ? DXGI_FORMAT_D32_FLOAT : DXGI_FORMAT_UNKNOWN);
         return texture;
     }
 }
@@ -21,12 +21,8 @@ void RenderTexture::Init(uint32 inWidth, uint32 inHeight,
     height      = inHeight;
     colorFormat = inColorFormat;
     depthFormat = inDepthFormat;
-
-    CreateColorResource();
-    CreateDepthResource();
-    CreateRTV();
-    CreateSRV();
-    CreateDSV();
+    depthOnly   = colorFormat == DXGI_FORMAT_UNKNOWN;
+    Create();
 }
 
 void RenderTexture::Wrap(ComPtr<ID3D12Resource> resource, D3D12_RESOURCE_STATES inState, DXGI_FORMAT readAs)
@@ -55,10 +51,17 @@ void RenderTexture::Resize(uint32 inWidth, uint32 inHeight)
 
     width  = inWidth;
     height = inHeight;
+    Create();
+}
 
-    CreateColorResource();
+void RenderTexture::Create()
+{
+    if (!depthOnly)
+    {
+        CreateColorResource();
+        CreateRTV();
+    }
     CreateDepthResource();
-    CreateRTV();
     CreateSRV();
     CreateDSV();
 }
@@ -91,7 +94,7 @@ void RenderTexture::CreateDepthResource()
     GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
-        depthFormat, width, height, 1, 1, 1, 0,
+        depthOnly ? DXGI_FORMAT_R32_TYPELESS : depthFormat, width, height, 1, 1, 1, 0,
         D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
 
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
@@ -101,6 +104,12 @@ void RenderTexture::CreateDepthResource()
         &heapProps, D3D12_HEAP_FLAG_NONE, &desc,
         D3D12_RESOURCE_STATE_DEPTH_WRITE, &clearValue,
         IID_PPV_ARGS(&depthResource)));
+
+    if (depthOnly)
+    {
+        colorResource = depthResource;   // what GetResource and the reading below mean
+        state = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    }
 }
 
 void RenderTexture::CreateRTV()
@@ -130,7 +139,7 @@ void RenderTexture::CreateSRV()
     srvHandle = srvHeap->GetCPUDescriptorHandleForHeapStart();
 
     D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-    srvDesc.Format                    = colorFormat;
+    srvDesc.Format                    = depthOnly ? DXGI_FORMAT_R32_FLOAT : colorFormat;
     srvDesc.ViewDimension             = D3D12_SRV_DIMENSION_TEXTURE2D;
     srvDesc.Shader4ComponentMapping   = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srvDesc.Texture2D.MipLevels       = 1;
@@ -151,5 +160,9 @@ void RenderTexture::CreateDSV()
 
     ThrowIfFailed(device->Device()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&dsvHeap)));
     dsvHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
-    device->Device()->CreateDepthStencilView(depthResource.Get(), nullptr, dsvHandle);
+
+    D3D12_DEPTH_STENCIL_VIEW_DESC view = {};
+    view.Format        = depthFormat;
+    view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    device->Device()->CreateDepthStencilView(depthResource.Get(), &view, dsvHandle);
 }

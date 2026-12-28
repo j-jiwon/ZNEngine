@@ -1,5 +1,6 @@
 #pragma once
 #include "RenderTexture.h"
+#include "ZNFramework/Graphics/Effects/ZNLighting.h"
 
 namespace ZNFramework
 {
@@ -13,6 +14,7 @@ namespace ZNFramework
         void Resize(uint32 width, uint32 height);
 
         RenderTexture& Get(Target target) { return textures[target]; }
+        SurfaceTextures GetSurface();   // the same for the lighting
         static const char* GetName(Target target);   // in the render graph
 
         D3D12_CPU_DESCRIPTOR_HANDLE GetBaseColorSRV() const { return textures[BaseColor].GetSRVCpuHandle(); }

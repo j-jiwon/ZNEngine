@@ -4,6 +4,19 @@
 
 using namespace ZNFramework;
 
+namespace ZNFramework::Platform::Direct3D
+{
+    ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count)
+    {
+        auto* texture = new CubeRenderTexture();
+        if (format == TextureFormat::Depth)
+            texture->InitDepth(size, count);
+        else
+            texture->Init(size, mips, ToDXGI(format), DXGI_FORMAT_UNKNOWN);
+        return texture;
+    }
+}
+
 void CubeRenderTexture::Init(uint32 inSize, uint32 inMipLevels, DXGI_FORMAT inColorFormat, DXGI_FORMAT inDepthFormat)
 {
     size        = inSize;
@@ -16,6 +29,17 @@ void CubeRenderTexture::Init(uint32 inSize, uint32 inMipLevels, DXGI_FORMAT inCo
     CreateRTV();
     CreateSRV();
     CreateDSV();
+}
+
+void CubeRenderTexture::InitDepth(uint32 inSize, uint32 count)
+{
+    size       = inSize;
+    depthCubes = count;
+
+    CreateDepthResource();
+    CreateSRV();
+    CreateDSV();
+    state = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 }
 
 void CubeRenderTexture::CreateColorResource()
@@ -45,10 +69,12 @@ void CubeRenderTexture::CreateColorResource()
 
 void CubeRenderTexture::CreateDepthResource()
 {
+    if (depthFormat == DXGI_FORMAT_UNKNOWN)
+        return;
     GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_RESOURCE_DESC desc = CD3DX12_RESOURCE_DESC::Tex2D(
-        depthFormat, size, size, 1, 1, 1, 0,
+        IsDepth() ? DXGI_FORMAT_R32_TYPELESS : depthFormat, size, size, static_cast<UINT16>(IsDepth() ? depthCubes * 6 : 1), 1, 1, 0,
         D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL);
 
     D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
@@ -58,6 +84,8 @@ void CubeRenderTexture::CreateDepthResource()
         &heapProps, D3D12_HEAP_FLAG_NONE, &desc,
         D3D12_RESOURCE_STATE_DEPTH_WRITE, &clearValue,
         IID_PPV_ARGS(&depthResource)));
+    if (IsDepth())
+        colorResource = depthResource;   // what GetResource and the reading below mean
 }
 
 void CubeRenderTexture::CreateRTV()
@@ -115,20 +143,39 @@ void CubeRenderTexture::CreateSRV()
     srvDesc.TextureCube.MostDetailedMip     = 0;
     srvDesc.TextureCube.MipLevels            = mipLevels;
     srvDesc.TextureCube.ResourceMinLODClamp  = 0.0f;
+    if (IsDepth())
+    {
+        srvDesc.Format                     = DXGI_FORMAT_R32_FLOAT;
+        srvDesc.ViewDimension              = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+        srvDesc.TextureCubeArray           = {};
+        srvDesc.TextureCubeArray.MipLevels = 1;
+        srvDesc.TextureCubeArray.NumCubes  = depthCubes;
+    }
 
     device->Device()->CreateShaderResourceView(colorResource.Get(), &srvDesc, srvHandle);
 }
 
 void CubeRenderTexture::CreateDSV()
 {
+    if (depthFormat == DXGI_FORMAT_UNKNOWN)
+        return;
     GraphicsDevice* device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
 
     D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
     heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
-    heapDesc.NumDescriptors = 1;
+    heapDesc.NumDescriptors = (std::max<uint32>)(1, depthCubes * 6);
     heapDesc.Flags          = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 
     ThrowIfFailed(device->Device()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&dsvHeap)));
-    dsvHandle = dsvHeap->GetCPUDescriptorHandleForHeapStart();
-    device->Device()->CreateDepthStencilView(depthResource.Get(), nullptr, dsvHandle);
+    const uint32 step = device->Device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+    for (uint32 i = 0; i < heapDesc.NumDescriptors; ++i)
+    {
+        D3D12_DEPTH_STENCIL_VIEW_DESC view = {};
+        view.Format                         = depthFormat;
+        view.ViewDimension                  = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+        view.Texture2DArray.FirstArraySlice = i;
+        view.Texture2DArray.ArraySize       = 1;
+        dsvHandles.push_back({ dsvHeap->GetCPUDescriptorHandleForHeapStart().ptr + i * step });
+        device->Device()->CreateDepthStencilView(depthResource.Get(), &view, dsvHandles.back());
+    }
 }

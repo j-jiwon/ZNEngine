@@ -1,11 +1,12 @@
 
-#define MAX_SPOT_LIGHTS   8
-#define MAX_POINT_LIGHTS  16
+// Lights everything that is in view, from what the G-buffer holds of it. See Graphics/Effects/ZNLighting.
+#include "fullscreen.hlsli"
+
 #define MAX_DISCO_SOURCES 4
 
 // A facet-covered mirror body (disco ball, monster's mirror tiles) that scatters each
 // spotlight onto the room. See ComputeDiscoCaustics below. Must match DiscoSourceData in
-// DeferredLightingPass.cpp (2x float4 = 32 bytes).
+// ZNLighting.cpp (2x float4 = 32 bytes).
 struct DiscoSourceData
 {
     float3 center;        // world-space center of the reflecting body
@@ -26,7 +27,6 @@ struct SpotLightData
     float attenuationConstant;
     float attenuationLinear;
     float attenuationQuadratic;
-    float padding;
 };
 
 struct PointLightData
@@ -41,6 +41,11 @@ struct PointLightData
     int   shadow;   // which cube of lampShadows, below 0: none
 };
 
+// As they come: float4 only, which every compiler lays out in the same way.
+struct SpotLightRows  { float4 positionIntensity, directionInner, colorOuter, attenuation; };
+struct PointLightRows { float4 positionIntensity, colorRadius, attenuationShadow; };
+
+// Must match LightingConstants in ZNLighting.cpp.
 cbuffer cbLight : register(b0)
 {
     // Directional Light
@@ -56,53 +61,62 @@ cbuffer cbLight : register(b0)
     // View mode
     int unlitMode;  // 1 = skip lighting, output baseColor directly (wireframe/unlit)
     int numPointLights;
-    int2 _cbPad;
-
-    // Spot Lights array
-    SpotLightData spotLights[MAX_SPOT_LIGHTS];
-
-    // Point Lights array
-    PointLightData pointLights[MAX_POINT_LIGHTS];
+    int numDiscoSources;
+    int _cbPad;
 
     // Disco sources array
-    int numDiscoSources;
-    int3 _discoPad;
     DiscoSourceData discoSources[MAX_DISCO_SOURCES];
 };
 
 // G-Buffer textures
 Texture2D baseColorTexture : register(t0);
 Texture2D normalTexture : register(t1);
-Texture2D depthTexture : register(t2);
-Texture2D worldPosTexture : register(t3);
-Texture2D armTexture : register(t4);  // ARM: R=AO, G=Roughness, B=Metallic
-Texture2D emissiveTexture : register(t5);    // Self-illumination written by the GBuffer pass
-TextureCube envCube : register(t7);   // Captured environment cubemap (static bake); IBLBaker's source, not sampled directly here
-TextureCube irradianceCube : register(t8);   // IBL diffuse irradiance (cosine-convolved envCube); black = not baked yet
-TextureCube prefilteredCube : register(t9);  // IBL specular, roughness-mip chain (GGX prefiltered envCube); black = not baked yet
-Texture2D brdfLUT : register(t10);           // Split-sum BRDF LUT (scale,bias in .rg)
-
-Texture2D occlusionTexture : register(t11);  // r: openness of the surroundings, g: sunlight that arrives
-
-TextureCubeArray lampShadows : register(t12); // depth around each lamp, see LampShadows.h
+Texture2D worldPosTexture : register(t2);
+Texture2D armTexture : register(t3);  // ARM: R=AO, G=Roughness, B=Metallic
+Texture2D emissiveTexture : register(t4);    // Self-illumination written by the GBuffer pass
+Texture2D occlusionTexture : register(t5);   // r: openness of the surroundings, g: sunlight that arrives
+TextureCube irradianceCube : register(t6);   // IBL diffuse irradiance (cosine-convolved surroundings); black without any
+TextureCube prefilteredCube : register(t7);  // IBL specular, roughness-mip chain (GGX prefiltered)
+Texture2D brdfLUT : register(t8);            // Split-sum BRDF LUT (scale,bias in .rg)
+TextureCubeArray lampDepth : register(t9);     // depth around each lamp, see ZNLampShadows. Twice, as Metal
+TextureCubeArray lampShadows : register(t10);  // tells reading and comparing apart
+StructuredBuffer<SpotLightRows> spotLights : register(t11);
+StructuredBuffer<PointLightRows> pointLights : register(t12);
 
 SamplerState sampler0 : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 SamplerState clamped : register(s2);
 
-struct VS_IN
+SpotLightData GetSpotLight(int index)
 {
-    float3 pos : POSITION;
-    float4 color : COLOR;
-    float2 uv : TEXCOORD;
-    float3 normal : NORMAL;
-};
+    const SpotLightRows rows = spotLights[index];
+    SpotLightData light;
+    light.position = rows.positionIntensity.xyz;
+    light.intensity = rows.positionIntensity.w;
+    light.direction = rows.directionInner.xyz;
+    light.innerCutoff = rows.directionInner.w;
+    light.color = rows.colorOuter.xyz;
+    light.outerCutoff = rows.colorOuter.w;
+    light.attenuationConstant = rows.attenuation.x;
+    light.attenuationLinear = rows.attenuation.y;
+    light.attenuationQuadratic = rows.attenuation.z;
+    return light;
+}
 
-struct VS_OUT
+PointLightData GetPointLight(int index)
 {
-    float4 pos : SV_Position;
-    float2 uv : TEXCOORD;
-};
+    const PointLightRows rows = pointLights[index];
+    PointLightData light;
+    light.position = rows.positionIntensity.xyz;
+    light.intensity = rows.positionIntensity.w;
+    light.color = rows.colorRadius.xyz;
+    light.radius = rows.colorRadius.w;
+    light.attenuationConstant = rows.attenuationShadow.x;
+    light.attenuationLinear = rows.attenuationShadow.y;
+    light.attenuationQuadratic = rows.attenuationShadow.z;
+    light.shadow = (int)rows.attenuationShadow.w;
+    return light;
+}
 
 #include "pbr.hlsli"
 
@@ -173,7 +187,7 @@ float3 ComputeDiscoCaustics(float3 worldPos, float3 N)
 
         for (int i = 0; i < numSpotLights; ++i)
         {
-            SpotLightData spot = spotLights[i];
+            SpotLightData spot = GetSpotLight(i);
 
             float3 dirToLight = normalize(spot.position - C); // body -> light
 
@@ -223,14 +237,6 @@ float3 ComputeDiscoCaustics(float3 worldPos, float3 N)
 
 // ============================================================================
 
-VS_OUT VS_Main(VS_IN input)
-{
-    VS_OUT output;
-    output.pos = float4(input.pos, 1.0f);
-    output.uv = input.uv;
-    return output;
-}
-
 #include "noise.hlsli"
 
 // How much of a lamp is seen from a point, 0..1. The lamp is as large as kLamp, so shadows get softer
@@ -238,8 +244,8 @@ VS_OUT VS_Main(VS_IN input)
 float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, float noise)
 {
     static const float kLamp = 0.07f;      // its radius, m
-    static const float kNear = 0.05f;      // LampShadows::kNear
-    static const float kTexel = 2.f / 512; // of LampShadows::kSize, 1 m away
+    static const float kNear = 0.05f;      // ZNLampShadows::kNear
+    static const float kTexel = 2.f / 512; // of ZNLampShadows::kSize, 1 m away
     static const int   kSearch = 8, kSamples = 16;
 
     const float  scale = lamp.radius / (lamp.radius - kNear);   // depth = scale * (1 - kNear / metres)
@@ -259,7 +265,7 @@ float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, f
         off += ray * dot(off, normal) / facing;
         const float3 way = abs(to + off);
         const float  mine = max(way.x, max(way.y, way.z));
-        const float  there = kNear / max(1.f - lampShadows.SampleLevel(clamped, float4(to + off, lamp.shadow), 0).r / scale, 1e-4f);
+        const float  there = kNear / max(1.f - lampDepth.SampleLevel(clamped, float4(to + off, lamp.shadow), 0).r / scale, 1e-4f);
         if (there < mine - 0.01f)
         {
             total += there / mine;
@@ -286,21 +292,22 @@ float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, f
 
 float4 PS_Main(VS_OUT input) : SV_Target
 {
+    const int3 pixel = int3(input.pos.xy, 0);
+
     // Sample G-Buffer
-    float4 baseColor = baseColorTexture.Sample(sampler0, input.uv);
+    float4 baseColor = baseColorTexture.Load(pixel);
 
     // Unlit / wireframe mode: skip all lighting, output raw baseColor
     if (unlitMode != 0)
         return float4(baseColor.rgb, baseColor.a);
-    float4 encodedNormal = normalTexture.Sample(sampler0, input.uv);
-    float depth = depthTexture.Sample(sampler0, input.uv).r;
+    float4 encodedNormal = normalTexture.Load(pixel);
 
     // Decode normal from [0,1] to [-1,1]
     float3 normal = encodedNormal.rgb * 2.0f - 1.0f;
     normal = normalize(normal);
 
     // Sample ARM texture (AO, Roughness, Metallic) - already converted in gbuffer pass
-    float4 arm = armTexture.Sample(sampler0, input.uv);
+    float4 arm = armTexture.Load(pixel);
     float ao = arm.r;
     // Floored here too — this value also drives the split-sum IBL (prefiltered mip + BRDF LUT).
     float roughness = max(arm.g, MIN_ROUGHNESS);
@@ -309,7 +316,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     ao = max(ao, 0.1f);
     
     // Reconstruct world position
-    float3 worldPos = worldPosTexture.Sample(sampler0, input.uv).rgb;
+    float3 worldPos = worldPosTexture.Load(pixel).rgb;
 
     // Common vectors
     float3 N = normal;
@@ -320,7 +327,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
 
     // DIRECTIONAL LIGHT (PBR) with Shadow
     float3 L_dir = normalize(-dirLightDirection);
-    const float2 occlusion = occlusionTexture.Sample(sampler0, input.uv).rg;   // see occlusion.hlsli
+    const float2 occlusion = occlusionTexture.Load(pixel).rg;   // see occlusion.hlsli
     const float shadow = occlusion.g;
     ao *= occlusion.r;
 
@@ -330,7 +337,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     // SPOT LIGHTS (PBR) - loop through all active spot lights
     for (int i = 0; i < numSpotLights; ++i)
     {
-        SpotLightData spot = spotLights[i];
+        SpotLightData spot = GetSpotLight(i);
 
         float3 spotLightVec = spot.position - worldPos;
         float spotDistance = length(spotLightVec);
@@ -353,7 +360,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     // POINT LIGHTS (PBR) - omnidirectional, distance-attenuated
     for (int j = 0; j < numPointLights; ++j)
     {
-        PointLightData pt = pointLights[j];
+        PointLightData pt = GetPointLight(j);
 
         float3 ptVec     = pt.position - worldPos;
         float  ptDist    = length(ptVec);
@@ -383,8 +390,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
 
     // Image-Based Lighting (split-sum approximation, Karis 2013): diffuse irradiance +
     // roughness-prefiltered specular + BRDF LUT. irradianceCube/prefilteredCube are
-    // baked by IBLBaker from envCube (see ibl_irradiance.hlsli/ibl_prefilter.hlsli);
-    // both read as black until baked, so IBL simply contributes nothing until then.
+    // made by ZNImageLight and black in a scene without surroundings.
     float NdotV = max(dot(N, V), 0.0f);
     float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
     float3 F = FresnelSchlick(NdotV, F0);
@@ -394,8 +400,8 @@ float4 PS_Main(VS_OUT input) : SV_Target
     float3 diffuseIBL = irradianceCube.Sample(sampler0, N).rgb * albedo;
 
     // Split-sum specular: sample the prefiltered mip matching this surface's roughness,
-    // scale by (F0 * brdf.x + brdf.y) — the precomputed Fresnel/geometry integral (t10).
-    // kPrefilterMipCount-1 must match IBLBaker::kPrefilterMips-1 (currently 5 mips -> 4.0).
+    // scale by (F0 * brdf.x + brdf.y) — the precomputed Fresnel/geometry integral.
+    // kPrefilterMipCount-1 must match kMips-1 of ZNImageLight.cpp (currently 5 mips -> 4.0).
     static const float kMaxPrefilterMip = 4.0f;
     float3 R = reflect(-V, N);
     float3 prefilteredColor = prefilteredCube.SampleLevel(sampler0, R, roughness * kMaxPrefilterMip).rgb;
@@ -411,7 +417,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     float3 disco = ComputeDiscoCaustics(worldPos, N);
 
     // Emission is unlit and remains in HDR for bloom.
-    float3 emissive = emissiveTexture.Sample(sampler0, input.uv).rgb;
+    float3 emissive = emissiveTexture.Load(pixel).rgb;
 
     // Combine ambient IBL, direct lighting, disco scatter and emission
     float3 finalColor = ambient + Lo + disco + emissive;

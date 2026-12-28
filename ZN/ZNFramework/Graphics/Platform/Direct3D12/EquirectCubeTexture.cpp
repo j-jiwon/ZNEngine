@@ -2,96 +2,14 @@
 #include "ZNFramework.h"
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
+#include "ZNFramework/Graphics/Panorama.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"
-#include <cmath>
 #include <map>
-#include <ppl.h>
 #include <tuple>
 #include <vector>
 
 using namespace ZNFramework;
 using namespace DirectX;
-
-namespace {
-
-// D3D cubemap face convention (matches the +X,-X,+Y,-Y,+Z,-Z / up-vector basis already
-// used for rendering ZNScene::AddCubemapCapture's 6 faces): face-local UV in [-1,1] maps to
-// world direction = normalize(dir + u*right + v*up), where right = normalize(cross(up, dir)).
-struct FaceBasis { float dir[3]; float right[3]; float up[3]; };
-static const FaceBasis kFaces[6] = {
-    { { 1,  0,  0}, { 0, 0, -1}, {0, 1,  0} }, // +X
-    { {-1,  0,  0}, { 0, 0,  1}, {0, 1,  0} }, // -X
-    { { 0,  1,  0}, { 1, 0,  0}, {0, 0, -1} }, // +Y
-    { { 0, -1,  0}, { 1, 0,  0}, {0, 0,  1} }, // -Y
-    { { 0,  0,  1}, { 1, 0,  0}, {0, 1,  0} }, // +Z
-    { { 0,  0, -1}, {-1, 0,  0}, {0, 1,  0} }, // -Z
-};
-
-void SampleBilinear(const uint8_t* src, uint32 srcW, uint32 srcH, uint32 srcRowPitch,
-                     float u, float v, uint8_t out[4])
-{
-    u = u - floorf(u); // wrap horizontally (longitude seam)
-    v = (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v); // clamp vertically (poles)
-
-    float fx = u * srcW - 0.5f;
-    float fy = v * srcH - 0.5f;
-    int x0 = static_cast<int>(floorf(fx));
-    int y0 = static_cast<int>(floorf(fy));
-    float tx = fx - x0;
-    float ty = fy - y0;
-    int x1 = x0 + 1, y1 = y0 + 1;
-
-    auto wrapX = [srcW](int x) { x %= static_cast<int>(srcW); if (x < 0) x += srcW; return x; };
-    auto clampY = [srcH](int y) {
-        int maxY = static_cast<int>(srcH) - 1;
-        return (y < 0) ? 0 : (y > maxY ? maxY : y);
-    };
-    x0 = wrapX(x0); x1 = wrapX(x1);
-    y0 = clampY(y0); y1 = clampY(y1);
-
-    auto pixelAt = [&](int x, int y) { return src + static_cast<size_t>(y) * srcRowPitch + static_cast<size_t>(x) * 4; };
-    const uint8_t* p00 = pixelAt(x0, y0);
-    const uint8_t* p10 = pixelAt(x1, y0);
-    const uint8_t* p01 = pixelAt(x0, y1);
-    const uint8_t* p11 = pixelAt(x1, y1);
-    for (int c = 0; c < 4; ++c)
-    {
-        float top = p00[c] * (1 - tx) + p10[c] * tx;
-        float bot = p01[c] * (1 - tx) + p11[c] * tx;
-        out[c] = static_cast<uint8_t>(top * (1 - ty) + bot * ty + 0.5f);
-    }
-}
-
-// What Convert() from R8G8B8A8_UNORM_SRGB to R8G8B8A8_UNORM makes of each value. Asking it once per
-// value instead of once per pixel gives the same picture without the seconds it takes for a large one.
-void ConvertFromSRGB(const Image& image)
-{
-    ScratchImage values, converted;
-    ThrowIfFailed(values.Initialize2D(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 256, 1, 1, 1));
-    uint8_t* value = values.GetPixels();
-    for (int i = 0; i < 256; ++i, value += 4)
-        value[0] = value[1] = value[2] = value[3] = static_cast<uint8_t>(i);
-    ThrowIfFailed(::Convert(*values.GetImage(0, 0, 0), DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, converted));
-
-    uint8_t color[256], alpha[256];
-    for (int i = 0; i < 256; ++i)
-    {
-        color[i] = converted.GetPixels()[i * 4];
-        alpha[i] = converted.GetPixels()[i * 4 + 3];
-    }
-    concurrency::parallel_for(size_t(0), image.height, [&](size_t y)
-    {
-        uint8_t* pixel = image.pixels + y * image.rowPitch;
-        for (size_t x = 0; x < image.width; ++x, pixel += 4)
-        {
-            for (int c = 0; c < 3; ++c)
-                pixel[c] = color[pixel[c]];
-            pixel[3] = alpha[pixel[3]];
-        }
-    });
-}
-
-} // namespace
 
 namespace ZNFramework::Platform::Direct3D
 {
@@ -120,63 +38,29 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
     ScratchImage srcLoaded;
     ThrowIfFailed(::LoadFromWICFile(path.c_str(), WIC_FLAGS_FORCE_RGB, nullptr, srcLoaded));
 
-    ScratchImage srcRGBA;
-    const Image* srcRaw = srcLoaded.GetImage(0, 0, 0);
-    if (srcRaw->format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+    // Pictures that say they are sRGB are made linear, others are taken as they are.
+    const bool isSRGB = srcLoaded.GetMetadata().format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    if (!isSRGB && srcLoaded.GetMetadata().format != DXGI_FORMAT_R8G8B8A8_UNORM)
     {
-        ConvertFromSRGB(*srcRaw);
-        srcRGBA = std::move(srcLoaded);
+        ScratchImage converted;
+        ThrowIfFailed(::Convert(*srcLoaded.GetImage(0, 0, 0), DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, converted));
+        srcLoaded = std::move(converted);
     }
-    else if (srcRaw->format != DXGI_FORMAT_R8G8B8A8_UNORM)
-        ThrowIfFailed(::Convert(*srcRaw, DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, srcRGBA));
-    else
-        srcRGBA = std::move(srcLoaded);
+    const Image& source = *srcLoaded.GetImage(0, 0, 0);
+    std::vector<uint8> panorama(source.width * source.height * 4);
+    for (size_t y = 0; y < source.height; ++y)
+        ::memcpy(&panorama[y * source.width * 4], source.pixels + y * source.rowPitch, source.width * 4);
+    if (isSRGB)
+        LinearFromSRGB(panorama);
 
-    const Image* srcImg = srcRGBA.GetImage(0, 0, 0);
-    const uint8_t* srcPixels = srcImg->pixels;
-    const uint32 srcW = static_cast<uint32>(srcImg->width);
-    const uint32 srcH = static_cast<uint32>(srcImg->height);
-    const uint32 srcRowPitch = static_cast<uint32>(srcImg->rowPitch);
-
-    // Resample onto 6 faces (equirectangular: U = longitude around Y, V = latitude from Y)
+    const std::vector<uint8> sides = PanoramaToCube(panorama, static_cast<uint32>(source.width), static_cast<uint32>(source.height), faceSize);
     ScratchImage cubeImage;
     ThrowIfFailed(cubeImage.InitializeCube(DXGI_FORMAT_R8G8B8A8_UNORM, faceSize, faceSize, 1, 1));
-
-    const float PI = 3.14159265359f;
-    for (uint32 face = 0; face < 6; ++face)
+    const size_t rowBytes = static_cast<size_t>(faceSize) * 4;
+    for (size_t row = 0; row < faceSize * size_t(6); ++row)
     {
-        const Image* dst = cubeImage.GetImage(0, face, 0);
-        uint8_t* dstPixels = dst->pixels;
-        const uint32 dstRowPitch = static_cast<uint32>(dst->rowPitch);
-        const FaceBasis& basis = kFaces[face];
-
-        concurrency::parallel_for(0u, faceSize, [&](uint32 y)
-        {
-            // v=+1 at top row (y=0) so it lines up with `up`; v=-1 at bottom row.
-            float v = 1.0f - (2.0f * (y + 0.5f) / faceSize);
-            for (uint32 x = 0; x < faceSize; ++x)
-            {
-                float u = (2.0f * (x + 0.5f) / faceSize) - 1.0f;
-
-                float dx = basis.dir[0] + u * basis.right[0] + v * basis.up[0];
-                float dy = basis.dir[1] + u * basis.right[1] + v * basis.up[1];
-                float dz = basis.dir[2] + u * basis.right[2] + v * basis.up[2];
-                float len = sqrtf(dx * dx + dy * dy + dz * dz);
-                dx /= len; dy /= len; dz /= len;
-
-                float longitude = atan2f(dz, dx);                                  // [-PI, PI]
-                float dyClamped = (dy < -1.0f) ? -1.0f : (dy > 1.0f ? 1.0f : dy);
-                float latitude  = asinf(dyClamped);                                // [-PI/2, PI/2]
-                float eqU = (longitude / (2.0f * PI)) + 0.5f;
-                float eqV = 0.5f - (latitude / PI);
-
-                uint8_t rgba[4];
-                SampleBilinear(srcPixels, srcW, srcH, srcRowPitch, eqU, eqV, rgba);
-
-                uint8_t* dstPixel = dstPixels + static_cast<size_t>(y) * dstRowPitch + static_cast<size_t>(x) * 4;
-                dstPixel[0] = rgba[0]; dstPixel[1] = rgba[1]; dstPixel[2] = rgba[2]; dstPixel[3] = rgba[3];
-            }
-        });
+        const Image& side = *cubeImage.GetImage(0, row / faceSize, 0);
+        ::memcpy(side.pixels + row % faceSize * side.rowPitch, &sides[row * rowBytes], rowBytes);
     }
 
     // Upload to GPU (same CreateTexture/PrepareUpload/UpdateSubresources pattern as Texture.cpp)

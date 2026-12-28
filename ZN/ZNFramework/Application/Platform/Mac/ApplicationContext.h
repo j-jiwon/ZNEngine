@@ -35,7 +35,6 @@ namespace ZNFramework
 		ImGuiLayer          imgui;
 
 		std::unique_ptr<ZNRenderTexture> sceneColor, picture;
-		std::unique_ptr<ZNRenderTexture> positions;   // only drawn while the camera is under water
 		std::unique_ptr<ZNSceneDrawer>   drawer;
 		std::unique_ptr<ZNBloom>         bloom;
 		std::unique_ptr<ZNToneMapping>   toneMapping;

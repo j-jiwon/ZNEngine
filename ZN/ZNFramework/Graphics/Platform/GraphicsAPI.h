@@ -42,6 +42,7 @@ namespace ZNFramework::Platform
 		ZNTexture* CreateTexture();
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
+		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
@@ -59,6 +60,7 @@ namespace ZNFramework::Platform
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
 		ZNMaterial* CreateMaterial();
+		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
@@ -69,6 +71,12 @@ namespace ZNFramework::Platform
 	inline ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format = TextureFormat::RGBA8, bool depth = true)
 	{
 		return Native::CreateRenderTexture(width, height, format, depth);
+	}
+	// Drawn into with ZNRenderCommands, one side at a time. With TextureFormat::Depth it is an array of `count`
+	// cubes, also when there is only one (TextureCubeArray in the shader).
+	inline ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips = 1, TextureFormat format = TextureFormat::RGBA8, uint32 count = 1)
+	{
+		return Native::CreateCubeTexture(size, mips, format, count);
 	}
 	inline ZNPipeline* CreatePipeline(const PipelineDesc& desc)
 	{

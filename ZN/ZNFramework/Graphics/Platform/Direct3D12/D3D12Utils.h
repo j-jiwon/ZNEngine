@@ -36,6 +36,9 @@ inline DXGI_FORMAT ToDXGI(ZNFramework::TextureFormat format)
 	{
 	case ZNFramework::TextureFormat::RGBA16F: return DXGI_FORMAT_R16G16B16A16_FLOAT;
 	case ZNFramework::TextureFormat::RG8:     return DXGI_FORMAT_R8G8_UNORM;
+	case ZNFramework::TextureFormat::R32F:    return DXGI_FORMAT_R32_FLOAT;
+	case ZNFramework::TextureFormat::RG11B10F: return DXGI_FORMAT_R11G11B10_FLOAT;
+	case ZNFramework::TextureFormat::Depth:   return DXGI_FORMAT_D32_FLOAT;
 	default:                                  return DXGI_FORMAT_R8G8B8A8_UNORM;
 	}
 }
@@ -59,6 +62,13 @@ enum class SRV_REGISTER : uint8
 	t3,
 	t4,
 	t5,
+	t6,
+	t7,
+	t8,
+	t9,
+	t10,
+	t11,
+	t12,
 
 	END
 };
@@ -68,23 +78,7 @@ enum
 	SWAP_CHAIN_BUFFER_COUNT = 3,   // more than 2: without tearing, one is on screen and one waits for it
 	CBV_REGISTER_COUNT = CBV_REGISTER::END,
 	SRV_REGISTER_COUNT = static_cast<uint8>(SRV_REGISTER::END) - CBV_REGISTER_COUNT,
-	REGISTER_COUNT = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT,
-
-	// Global SRV registers appended after the per-material t0~t5 GBuffer range in the
-	// shared root signature's descriptor table (see RootSignature.cpp): shadow map,
-	// env cube, IBL irradiance, IBL prefiltered specular, IBL BRDF LUT, occlusion,
-	// lamp shadows. The visible
-	// skybox (SkyboxPass/SkyboxRenderer) is NOT in this global set — it uses its own
-	// dedicated per-pass descriptor heap (t0/t1 local to that shader), same as
-	// IBLBaker's own internal textures.
-	GLOBAL_SRV_COUNT = 7,
-
-	// Total descriptor count for a heap laid out to match the root signature's single
-	// descriptor table (b0~b4 CBVs, then t0~t5 GBuffer + GLOBAL_SRV_COUNT global SRVs).
-	// Every dedicated per-pass descriptor heap (DeferredLightingPass,
-	// IBLBaker) is sized off this so they can never drift out of sync
-	// with the root signature.
-	TOTAL_DESCRIPTOR_TABLE_SIZE = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT + GLOBAL_SRV_COUNT,
+	REGISTER_COUNT = CBV_REGISTER_COUNT + SRV_REGISTER_COUNT,   // of one draw, see RootSignature.cpp
 };
 
 #ifndef ReleaseCom

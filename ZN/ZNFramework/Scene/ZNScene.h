@@ -140,6 +140,7 @@ namespace ZNFramework
 		// (see App.cpp) and would otherwise clobber each other's slot. Call this whenever
 		// the active scene changes (ApplicationContext::SetScene() does this automatically).
 		void ApplyEnvCubemap();
+		const ZNCubeTexture* GetEnvironment() const { return environment.get(); }
 
 		// Loads a static equirectangular panorama image as the visible background — drawn
 		// wherever the depth buffer has no scene geometry (see deferred_lighting.hlsli).
@@ -149,6 +150,7 @@ namespace ZNFramework
 
 		// Same re-apply-on-scene-switch pattern as ApplyEnvCubemap(), for the skybox slot.
 		void ApplySkybox();
+		const ZNCubeTexture* GetSkybox() const { return skybox.get(); }
 
 		// Per-scene bloom grade. The bright-pass cutoff is in HDR units, so the value that
 		// isolates highlights depends on the scene's own light intensities. Held here and pushed
@@ -162,6 +164,7 @@ namespace ZNFramework
 		// place and flicker when seen from inside one of them; of the two, only one faces the camera.
 		// Needs meshes with consistent triangles, which ZNMeshFactory::CreateCube does not make.
 		void HideBackFaces(bool hide) { hideBackFaces = hide; }
+		bool HidesBackFaces() const { return hideBackFaces; }
 
 		// Same re-apply-on-scene-switch pattern as ApplyEnvCubemap(), for the bloom settings.
 		void ApplyBloom();
