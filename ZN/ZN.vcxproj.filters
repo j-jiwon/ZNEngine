@@ -176,10 +176,10 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
-    <ClCompile Include="ZNFramework\Graphics\Effects\ZNComic.cpp">
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNDrawing.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Effects\ZNComic.h">
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNDrawing.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\StyleDoors.h">

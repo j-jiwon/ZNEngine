@@ -55,10 +55,10 @@
     <ClInclude Include="Scenes\PoolScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
-    <ClCompile Include="Scenes\Mannequin.cpp">
+    <ClCompile Include="Scenes\Hero.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
-    <ClInclude Include="Scenes\Mannequin.h">
+    <ClInclude Include="Scenes\Hero.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClCompile Include="Scenes\StyleDoorScene.cpp">

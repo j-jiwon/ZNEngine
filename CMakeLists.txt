@@ -80,7 +80,7 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap comic antialias)
+			bloom_threshold bloom_downsample bloom_upsample tonemap drawing antialias)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})
@@ -128,7 +128,8 @@ optimize_always(
 	ZN/ZNFramework/Graphics/Panorama.cpp
 	ZN/ZNFramework/Graphics/ZNMeshFactory.cpp
 	ZN/ZNFramework/Scene/WaterMesh.cpp
-	ZN/ZNFramework/Scene/BasinMesh.cpp)
+	ZN/ZNFramework/Scene/BasinMesh.cpp
+	TestApp/Scenes/Hero.cpp)
 
 # ---- TestApp: the scenes. On the Mac without those that load models or have other cameras.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)

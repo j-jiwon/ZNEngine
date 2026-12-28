@@ -7,13 +7,13 @@ namespace ZNFramework
 	class ZNRenderCommands;
 	class ZNRenderTexture;
 
-	// Draws the finished picture as a comic wherever it is seen through a style door
+	// Draws the finished picture by hand, in the style that the doors on the way to each pixel lead to
 	// (ZNGraphicsContext::SetStyleDoors). Before the antialiasing, which smooths the lines as well.
-	class ZNComic
+	class ZNDrawing
 	{
 	public:
-		ZNComic();
-		~ZNComic();
+		ZNDrawing();
+		~ZNDrawing();
 
 		static bool IsNeeded();   // else the picture stays as it is
 		void Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRenderTexture& baseColor, ZNRenderTexture& normal,

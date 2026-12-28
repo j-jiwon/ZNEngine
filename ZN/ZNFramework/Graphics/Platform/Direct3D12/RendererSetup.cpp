@@ -7,7 +7,7 @@
 #include "RenderTexture.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
-#include "ZNFramework/Graphics/Effects/ZNComic.h"
+#include "ZNFramework/Graphics/Effects/ZNDrawing.h"
 #include "ZNFramework/Graphics/Effects/ZNImageLight.h"
 #include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
@@ -103,7 +103,7 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     effects.sky = new ZNSky();
     effects.bloom = new ZNBloom(width, height);
     effects.toneMapping = new ZNToneMapping();
-    effects.comic = new ZNComic();
+    effects.drawing = new ZNDrawing();
     effects.antialias = new ZNAntialias();
     queue.SetEffects(effects);
 }

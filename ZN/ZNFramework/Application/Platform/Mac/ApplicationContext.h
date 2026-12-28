@@ -11,7 +11,7 @@ namespace ZNFramework
 	class RenderTexture;
 	class Window;
 	class ZNAntialias;
-	class ZNComic;
+	class ZNDrawing;
 	class ZNBloom;
 	class ZNRenderTexture;
 	class ZNSceneDrawer;
@@ -39,7 +39,7 @@ namespace ZNFramework
 		std::unique_ptr<ZNSceneDrawer>   drawer;
 		std::unique_ptr<ZNBloom>         bloom;
 		std::unique_ptr<ZNToneMapping>   toneMapping;
-		std::unique_ptr<ZNComic>         comic;
+		std::unique_ptr<ZNDrawing>         drawing;
 		std::unique_ptr<ZNAntialias>     antialias;
 	};
 }

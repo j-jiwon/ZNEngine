@@ -1,10 +1,10 @@
 #pragma once
-#include "Mannequin.h"
+#include "Hero.h"
 #include "WorldScene.h"
 #include "ZNFramework/Graphics/StyleDoors.h"
 
 // Empty ground with a row of doors: Resources/Worlds/doors.json. Whoever goes through one is in the other
-// style, as it is or drawn like a comic, and what is halfway through is half of each.
+// style, by turns as it is, a comic and a sketch, and what is halfway through is half of each.
 class StyleDoorScene : public WorldScene
 {
 public:
@@ -19,11 +19,11 @@ private:
     void FindDoors();
     void KeepBehind(const ZNFramework::ZNVector3& person);
 
-    Mannequin               figure;
+    Hero                    figure;
     ZNFramework::StyleDoors style;
-    bool                    personDrawn = false;
+    ZNFramework::DrawingStyle personStyle = ZNFramework::DrawingStyle::Real;   // where the person is
     int                     entered = -1;       // door the person went through and the camera did not yet
     ZNFramework::ZNVector3  person, eye;        // one frame ago
     double                  time = 0.0;         // of the world, one frame ago
-    bool                    twelve = true;      // drawn, it moves 12 times a second
+    bool                    fewPoses = true;    // drawn, the person moves only several times a second
 };

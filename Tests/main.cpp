@@ -2887,18 +2887,23 @@ namespace
 	void TestStyleDoors(const std::filesystem::path& resources)
 	{
 		using ZNFramework::StyleDoor;
+		using enum ZNFramework::DrawingStyle;
+		const auto door = [](float z, ZNFramework::DrawingStyle before, ZNFramework::DrawingStyle beyond) { return StyleDoor{ ZNVector3(0, 1, z), ZNVector3(1, 0, 0), 0.9f, 1.0f, before, beyond }; };
 		ZNFramework::StyleDoors style;
-		style.doors = { StyleDoor{ ZNVector3(0, 1, 4), ZNVector3(1, 0, 0), 0.9f, 1.0f }, StyleDoor{ ZNVector3(0, 1, 10), ZNVector3(1, 0, 0), 0.9f, 1.0f } };
+		style.doors = { door(16, Real, Sketch), door(4, Real, Comic), door(10, Comic, Real) };   // in any order
 		const ZNVector3 start(0, 1, 0);
-		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 3.9f)));
-		CHECK(style.AreBetween(start, ZNVector3(0, 1, 4.1f)));
-		CHECK(style.AreBetween(ZNVector3(0, 1, 4.1f), start));      // and back
-		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 12)));       // two doors: as before
-		CHECK(!style.AreBetween(start, ZNVector3(3, 1, 5)));        // past it
-		CHECK(!style.AreBetween(start, ZNVector3(0, 6, 5)));        // over it
-		style.doors = { StyleDoor{ ZNVector3(4, 1, 0), ZNVector3(0, 0, 1), 0.9f, 1.0f } };   // turned
-		CHECK(style.AreBetween(start, ZNVector3(5, 1, 0.5f)));
-		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 5)));
+		CHECK(style.After(Real, start, ZNVector3(0, 1, 3.9f)) == Real);
+		CHECK(style.After(Real, start, ZNVector3(0, 1, 4.1f)) == Comic);
+		CHECK(style.After(Comic, ZNVector3(0, 1, 4.1f), start) == Real);      // and back
+		CHECK(style.After(Real, start, ZNVector3(0, 1, 12)) == Real);         // through two
+		CHECK(style.After(Real, start, ZNVector3(0, 1, 18)) == Sketch);
+		CHECK(style.After(Sketch, ZNVector3(0, 1, 18), start) == Real);
+		CHECK(style.After(Real, start, ZNVector3(3, 1, 5)) == Real);          // past it
+		CHECK(style.After(Real, start, ZNVector3(0, 6, 5)) == Real);          // over it
+		CHECK(style.After(Comic, start, ZNVector3(0, 1, 5)) == Real);         // around the outside before: changes all the same
+		style.doors = { StyleDoor{ ZNVector3(4, 1, 0), ZNVector3(0, 0, 1), 0.9f, 1.0f, Real, Sketch } };   // turned
+		CHECK(style.After(Real, start, ZNVector3(0, 1, 5)) == Real);
+		CHECK(style.After(Real, ZNVector3(5, 1, 0.5f), start) == Sketch);
 
 		// Straight ahead leads through the doors of the scene.
 		WorldDesc desc;

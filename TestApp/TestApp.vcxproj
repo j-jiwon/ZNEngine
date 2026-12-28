@@ -130,7 +130,13 @@
     <ClCompile Include="Scenes\MirrorBallScene.cpp" />
     <ClCompile Include="Scenes\PinballScene.cpp" />
     <ClCompile Include="Scenes\PoolScene.cpp" />
-    <ClCompile Include="Scenes\Mannequin.cpp" />
+    <ClCompile Include="Scenes\Hero.cpp">
+      <!-- Bends thousands of points for every picture: slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="Scenes\StyleDoorScene.cpp" />
     <ClCompile Include="Scenes\Sounds.cpp" />
     <ClCompile Include="UI\SceneDebugUI.cpp" />
@@ -159,7 +165,7 @@
     <ClInclude Include="Scenes\MirrorBallScene.h" />
     <ClInclude Include="Scenes\PinballScene.h" />
     <ClInclude Include="Scenes\PoolScene.h" />
-    <ClInclude Include="Scenes\Mannequin.h" />
+    <ClInclude Include="Scenes\Hero.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
     <ClInclude Include="UI\SceneDebugUI.h" />

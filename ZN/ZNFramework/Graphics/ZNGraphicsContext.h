@@ -159,7 +159,7 @@ namespace ZNFramework
         // Set by the scene every frame. The time, in seconds, moves ripples and the light below them.
         void SetUnderWater(const UnderWater& water) { underWater = water; }
         const UnderWater& GetUnderWater() const { return underWater; }
-        // Doors to another style, for ZNComic. None unless the scene that is shown sets them.
+        // Doors to another style, for ZNDrawing. None unless the scene that is shown sets them.
         void SetStyleDoors(const StyleDoors& doors) { styleDoors = doors; }
         const StyleDoors& GetStyleDoors() const { return styleDoors; }
 

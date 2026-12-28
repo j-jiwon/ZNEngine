@@ -50,9 +50,9 @@ void StyleDoorScene::Initialize()
 
     // The figure keeps its materials for as long as the scene is there.
     const auto look = [this](ZNVector4 color, float roughness, SurfacePattern pattern = SurfacePattern::Plain) { return CreateMaterial(color, roughness, pattern); };
-    figure.Build(*this, { look(ZNVector4(0.66f, 0.42f, 0.30f, 1.0f), 0.55f), look(ZNVector4(0.06f, 0.04f, 0.035f, 1.0f), 0.60f),
-                          look(ZNVector4(0.60f, 0.07f, 0.06f, 1.0f), 0.85f, SurfacePattern::Fabric), look(ZNVector4(0.04f, 0.08f, 0.20f, 1.0f), 0.90f, SurfacePattern::Fabric),
-                          look(ZNVector4(0.80f, 0.80f, 0.78f, 1.0f), 0.60f) });
+    figure.Build(*this, { look(ZNVector4(0.010f, 0.105f, 0.115f, 1.0f), 0.42f), look(ZNVector4(0.80f, 0.74f, 0.62f, 1.0f), 0.50f),
+                          look(ZNVector4(0.95f, 0.62f, 0.05f, 1.0f), 0.12f), look(ZNVector4(0.10f, 0.10f, 0.11f, 1.0f), 0.80f),
+                          look(ZNVector4(0.88f, 0.20f, 0.02f, 1.0f), 0.90f, SurfacePattern::Fabric) });
 
     SetComparable(false);
     SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
@@ -72,11 +72,15 @@ void StyleDoorScene::AddRules(ZNSim::Simulation& sim)
 void StyleDoorScene::FindDoors()
 {
     style.doors.clear();
+    constexpr DrawingStyle kStyles[] = { DrawingStyle::Real, DrawingStyle::Comic, DrawingStyle::Real, DrawingStyle::Sketch };
     for (const ZNSim::Object& object : simulation->GetWorld().GetObjects())
     {
         if (!std::string_view(object.name).starts_with("door_") || !std::string_view(object.name).ends_with("_top"))
             continue;
+        const size_t index = style.doors.size();
         StyleDoor& door = style.doors.emplace_back();
+        door.before = kStyles[index % std::size(kStyles)];
+        door.beyond = kStyles[(index + 1) % std::size(kStyles)];
         door.across = object.pose.rotation.Rotate(ZNVector3(1.0f, 0.0f, 0.0f));
         door.halfWidth = object.shape.halfExtents.x;
         door.halfHeight = 0.5f * (object.pose.position.y - object.shape.halfExtents.y);
@@ -96,19 +100,17 @@ void StyleDoorScene::Update(float deltaTime)
     const ZNVector3 now = simulation->GetBlendedPose(*object).position;
     if (simulation->GetTime() < time)   // back to the start
     {
-        personDrawn = false;
+        personStyle = DrawingStyle::Real;
         entered = -1;
         person = now;
         eye = cam->GetPosition();
-        style.cameraDrawn = false;
+        style.camera = DrawingStyle::Real;
     }
     time = simulation->GetTime();
     for (size_t i = 0; i < style.doors.size(); ++i)
-        if (style.doors[i].IsBetween(person, now))
-        {
-            personDrawn = !personDrawn;
+        if (style.doors[i].Reaches(person, now) >= 0.0f)
             entered = static_cast<int>(i);
-        }
+    personStyle = style.After(personStyle, person, now);
     person = now;
 
     const View seen = GetView();
@@ -116,19 +118,19 @@ void StyleDoorScene::Update(float deltaTime)
         KeepBehind(now);
     else
         entered = -1;
-    // The camera that goes with the person is in the same style, unless there is a door between them.
-    // On its own it changes where it flies through one.
+    // The camera changes where it goes through a door itself. With the person, and no door between them, it is
+    // where they are, however it got there.
     const ZNVector3 at = cam->GetPosition();
-    if (seen == View::Free)
-        style.cameraDrawn ^= style.AreBetween(eye, at);
-    else
-        style.cameraDrawn = personDrawn != style.AreBetween(now, at);
+    style.camera = style.After(style.camera, eye, at);
+    if (seen != View::Free && std::none_of(style.doors.begin(), style.doors.end(), [&](const StyleDoor& door) { return door.Reaches(now, at) >= 0.0f; }))
+        style.camera = personStyle;
     eye = at;
     ZNGraphicsContext::GetInstance().SetStyleDoors(style);
 
     figure.SetVisible(seen != View::Walk);
     figure.Update(now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), object->velocity, object->walk->onGround,
-                  simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f, personDrawn && twelve ? 12.0f : 0.0f);
+                  simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f,
+                  !fewPoses || personStyle == DrawingStyle::Real ? 0.0f : personStyle == DrawingStyle::Comic ? 12.0f : 8.0f);
 
     // Shadows only where the person is, in steps so that their edges do not crawl.
     SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
@@ -168,9 +170,9 @@ void StyleDoorScene::KeepBehind(const ZNVector3& now)
 
 bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
-    UILayout::Value("Here", "%s", personDrawn ? "drawn" : "as it is");
-    ImGui::Checkbox("12 poses a second", &twelve);
-    ImGui::SetItemTooltip("Drawn, the person moves like in a film made by hand");
+    UILayout::Value("Here", "%s", personStyle == DrawingStyle::Real ? "as it is" : personStyle == DrawingStyle::Comic ? "comic" : "sketch");
+    ImGui::Checkbox("Fewer poses when drawn", &fewPoses);
+    ImGui::SetItemTooltip("12 a second in the comic, 8 in the sketch, as in a film made by hand");
     RenderWalkHelp();
     return false;
 }
