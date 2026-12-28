@@ -10,8 +10,8 @@ namespace
 {
     constexpr float kPi = 3.14159265f, kDegrees = 57.2957795f;
     constexpr float kWalk = 1.6f, kRun = 4.2f;   // m/s
-    constexpr float kCell = 0.010f;              // m, how fine the surface is
-    constexpr float kLink = 0.068f;              // m, of the scarf
+    constexpr float kBodyCell = 0.010f, kHeadCell = 0.0055f;   // m, how fine the surfaces are
+    constexpr float kLink = 0.070f;              // m, down the cape
 
     enum { Hips, Spine, Chest, Neck, Head, ThighL, ShinL, FootL, ThighR, ShinR, FootR, ArmL, ForeL, HandL, ArmR, ForeR, HandR };
     constexpr int kParents[] = { -1, Hips, Spine, Chest, Neck, Hips, ThighL, ShinL, Hips, ThighR, ShinR, Chest, ArmL, ForeL, Chest, ArmR, ForeR };
@@ -19,7 +19,7 @@ namespace
     // As it was grown: legs a little apart, arms away from the body. +z is ahead.
     constexpr float kLegOut = 9.0f, kArmOut = 48.0f;   // degrees
     constexpr float kThigh = 0.450f, kShin = 0.425f, kUpperArm = 0.275f, kForearm = 0.255f;
-    const ZNVector3 kHip(0.088f, 0.950f, 0.0f), kShoulder(0.168f, 1.405f, -0.005f);
+    const ZNVector3 kHip(0.088f, 0.950f, 0.0f), kShoulder(0.186f, 1.408f, -0.005f);
 
     float Mix(float a, float b, float t) { return a + (b - a) * t; }
     // The value for standing, walking and running.
@@ -92,18 +92,10 @@ namespace
         const auto ball = [&](int bone, ZNVector3 at, ZNVector3 radii) { shapes.push_back({ bone, true, at, radii, 0.0f, 0.0f }); };
         const auto rod = [&](int bone, ZNVector3 a, ZNVector3 b, float from, float to) { shapes.push_back({ bone, false, a, b, from, to }); };
 
-        ball(Hips, ZNVector3(0.0f, 0.965f, 0.000f), ZNVector3(0.128f, 0.095f, 0.090f));
-        ball(Spine, ZNVector3(0.0f, 1.100f, 0.004f), ZNVector3(0.100f, 0.130f, 0.078f));
-        ball(Chest, ZNVector3(0.0f, 1.305f, -0.004f), ZNVector3(0.138f, 0.150f, 0.098f));
-        rod(Neck, ZNVector3(0.0f, 1.430f, -0.014f), ZNVector3(0.0f, 1.580f, 0.004f), 0.052f, 0.047f);
-        ball(Head, ZNVector3(0.0f, 1.680f, -0.004f), ZNVector3(0.079f, 0.098f, 0.096f));
-        ball(Head, ZNVector3(0.0f, 1.628f, 0.026f), ZNVector3(0.056f, 0.070f, 0.070f));
-
-        // One crest from the brow over the head, streaming out behind it.
-        rod(Head, ZNVector3(0.0f, 1.752f, 0.062f), ZNVector3(0.0f, 1.796f, -0.030f), 0.016f, 0.024f);
-        rod(Head, ZNVector3(0.0f, 1.796f, -0.030f), ZNVector3(0.0f, 1.778f, -0.130f), 0.024f, 0.021f);
-        rod(Head, ZNVector3(0.0f, 1.778f, -0.130f), ZNVector3(0.0f, 1.728f, -0.225f), 0.021f, 0.008f);
-        rod(Head, ZNVector3(0.0f, 1.735f, -0.080f), ZNVector3(0.0f, 1.660f, -0.170f), 0.022f, 0.008f);
+        ball(Hips, ZNVector3(0.0f, 0.965f, 0.000f), ZNVector3(0.132f, 0.095f, 0.094f));
+        ball(Spine, ZNVector3(0.0f, 1.100f, 0.004f), ZNVector3(0.112f, 0.130f, 0.086f));
+        ball(Chest, ZNVector3(0.0f, 1.310f, -0.004f), ZNVector3(0.162f, 0.150f, 0.110f));
+        rod(Neck, ZNVector3(0.0f, 1.430f, -0.014f), ZNVector3(0.0f, 1.620f, 0.000f), 0.068f, 0.064f);
 
         for (int side = 0; side < 2; ++side)
         {
@@ -112,35 +104,71 @@ namespace
             const auto  at = [&](float ax, float y, float z) { return ZNVector3(ax * x, y, z); };
 
             ball(Hips, at(0.058f, 0.935f, -0.045f), ZNVector3(0.070f, 0.078f, 0.066f));
-            ball(Chest, at(0.066f, 1.340f, 0.052f), ZNVector3(0.074f, 0.056f, 0.046f));     // chest
-            ball(Chest, at(0.096f, 1.285f, -0.026f), ZNVector3(0.058f, 0.125f, 0.066f));    // back
+            ball(Chest, at(0.076f, 1.355f, 0.050f), ZNVector3(0.090f, 0.066f, 0.050f));     // chest
+            ball(Chest, at(0.116f, 1.290f, -0.026f), ZNVector3(0.066f, 0.125f, 0.070f));    // back
             ball(Chest, at(0.070f, 1.375f, -0.068f), ZNVector3(0.066f, 0.072f, 0.036f));    // shoulder blade
-            rod(Chest, at(0.0f, 1.485f, -0.022f), at(0.150f, 1.420f, -0.010f), 0.040f, 0.042f);
+            rod(Chest, at(0.0f, 1.490f, -0.022f), at(0.165f, 1.425f, -0.010f), 0.050f, 0.050f);
 
             const ZNVector3 hip = Grown(thigh), knee = Grown(thigh + 1), ankle = Grown(thigh + 2);
             const auto leg = [&](const ZNVector3& a, const ZNVector3& b, float part, float sideways, float ahead) { return a + (b - a) * part + ZNVector3(sideways * x, 0.0f, ahead); };
-            rod(thigh, hip, leg(hip, knee, 0.42f, 0.004f, 0.014f), 0.082f, 0.077f);
-            rod(thigh, leg(hip, knee, 0.42f, 0.004f, 0.014f), knee, 0.077f, 0.050f);
-            rod(thigh + 1, knee + ZNVector3(0.0f, 0.0f, 0.006f), ankle, 0.049f, 0.034f);
-            rod(thigh + 1, leg(knee, ankle, 0.14f, 0.006f, -0.014f), leg(knee, ankle, 0.52f, 0.004f, -0.016f), 0.046f, 0.040f);   // calf
-            rod(thigh + 1, leg(knee, ankle, 0.52f, 0.0f, 0.0f), leg(knee, ankle, 0.90f, 0.0f, 0.0f), 0.050f, 0.050f);             // boot
+            rod(thigh, hip, leg(hip, knee, 0.42f, 0.004f, 0.014f), 0.088f, 0.084f);
+            rod(thigh, leg(hip, knee, 0.42f, 0.004f, 0.014f), knee, 0.084f, 0.056f);
+            rod(thigh + 1, knee + ZNVector3(0.0f, 0.0f, 0.006f), ankle, 0.055f, 0.041f);
+            rod(thigh + 1, leg(knee, ankle, 0.14f, 0.006f, -0.014f), leg(knee, ankle, 0.52f, 0.004f, -0.016f), 0.054f, 0.046f);   // calf
             const ZNVector3 ground(ankle.x, 0.0f, 0.0f);
-            rod(thigh + 2, ground + ZNVector3(0.0f, 0.052f, -0.030f), ground + ZNVector3(0.006f * x, 0.044f, 0.095f), 0.050f, 0.048f);
-            rod(thigh + 2, ground + ZNVector3(0.006f * x, 0.044f, 0.095f), ground + ZNVector3(0.004f * x, 0.036f, 0.158f), 0.048f, 0.036f);
+            rod(thigh + 2, ground + ZNVector3(0.0f, 0.056f, -0.030f), ground + ZNVector3(0.006f * x, 0.050f, 0.090f), 0.054f, 0.058f);
+            for (int toe = 0; toe < 4; ++toe)   // a paw
+            {
+                const float across = -0.054f + 0.036f * toe;
+                ball(thigh + 2, ground + ZNVector3(across, 0.034f, 0.150f - 2.6f * across * across), ZNVector3(0.022f, 0.034f, 0.040f));
+            }
 
             const ZNVector3 shoulder = Grown(arm), elbow = Grown(arm + 1), wrist = Grown(arm + 2);
             const ZNVector3 down = (wrist - shoulder) * (1.0f / (wrist - shoulder).Length()), out(-down.y * x, down.x * x, 0.0f);
-            ball(arm, shoulder + ZNVector3(0.004f * x, 0.004f, 0.0f), ZNVector3(0.058f, 0.060f, 0.060f));
-            rod(arm, shoulder, elbow, 0.050f, 0.037f);
-            rod(arm, shoulder + down * 0.11f + ZNVector3(0.0f, 0.0f, 0.012f), shoulder + down * 0.18f + ZNVector3(0.0f, 0.0f, 0.012f), 0.043f, 0.041f);
-            rod(arm + 1, elbow, elbow + down * 0.085f, 0.037f, 0.041f);
-            rod(arm + 1, elbow + down * 0.085f, wrist, 0.041f, 0.029f);
-            rod(arm + 1, elbow + down * 0.140f, elbow + down * 0.225f, 0.045f, 0.041f);                // glove
-            ball(arm + 2, wrist + down * 0.066f, ZNVector3(0.040f, 0.044f, 0.044f));                   // a loose fist
-            rod(arm + 2, wrist + down * 0.080f + ZNVector3(0.0f, 0.0f, 0.026f), wrist + down * 0.080f + ZNVector3(0.0f, 0.0f, -0.026f), 0.030f, 0.026f);
-            rod(arm + 2, wrist + down * 0.022f + ZNVector3(0.0f, 0.0f, 0.026f), wrist + down * 0.070f + ZNVector3(0.0f, 0.0f, 0.050f) - out * 0.012f, 0.017f, 0.014f);   // thumb
+            ball(arm, shoulder + ZNVector3(0.004f * x, 0.004f, 0.0f), ZNVector3(0.074f, 0.072f, 0.072f));
+            rod(arm, shoulder, elbow, 0.060f, 0.046f);
+            rod(arm, shoulder + down * 0.11f + ZNVector3(0.0f, 0.0f, 0.012f), shoulder + down * 0.18f + ZNVector3(0.0f, 0.0f, 0.012f), 0.054f, 0.051f);
+            rod(arm + 1, elbow, elbow + down * 0.085f, 0.046f, 0.053f);
+            rod(arm + 1, elbow + down * 0.085f, wrist, 0.053f, 0.037f);
+            rod(arm + 1, elbow + down * 0.140f, elbow + down * 0.225f, 0.052f, 0.049f);                // wristband
+            ball(arm + 2, wrist + down * 0.066f, ZNVector3(0.052f, 0.054f, 0.056f));                   // a loose fist
+            rod(arm + 2, wrist + down * 0.080f + ZNVector3(0.0f, 0.0f, 0.026f), wrist + down * 0.080f + ZNVector3(0.0f, 0.0f, -0.026f), 0.037f, 0.034f);
+            rod(arm + 2, wrist + down * 0.022f + ZNVector3(0.0f, 0.0f, 0.026f), wrist + down * 0.070f + ZNVector3(0.0f, 0.0f, 0.050f) - out * 0.012f, 0.021f, 0.018f);   // thumb
         }
         return shapes;
+    }
+
+    // Looks along +z. Ears apart, whose insides are carved out.
+    std::vector<Shape> HeadShapes()
+    {
+        std::vector<Shape> shapes;
+        const auto ball = [&](ZNVector3 at, ZNVector3 radii) { shapes.push_back({ Head, true, at, radii, 0.0f, 0.0f }); };
+        const auto rod = [&](ZNVector3 a, ZNVector3 b, float from, float to) { shapes.push_back({ Head, false, a, b, from, to }); };
+        ball(ZNVector3(0.0f, 1.708f, -0.012f), ZNVector3(0.112f, 0.100f, 0.112f));
+        rod(ZNVector3(0.0f, 1.722f, 0.072f), ZNVector3(0.0f, 1.680f, 0.136f), 0.036f, 0.021f);    // bridge of the nose
+        ball(ZNVector3(0.0f, 1.682f, 0.152f), ZNVector3(0.023f, 0.014f, 0.013f));                 // nose
+        ball(ZNVector3(0.0f, 1.618f, 0.094f), ZNVector3(0.034f, 0.024f, 0.036f));                 // chin
+        for (const float x : { -1.0f, 1.0f })
+        {
+            const auto at = [&](float ax, float y, float z) { return ZNVector3(ax * x, y, z); };
+            ball(at(0.029f, 1.648f, 0.116f), ZNVector3(0.038f, 0.029f, 0.038f));                  // muzzle
+            ball(at(0.068f, 1.664f, 0.036f), ZNVector3(0.054f, 0.056f, 0.056f));                  // cheek
+            rod(at(0.094f, 1.690f, -0.004f), at(0.140f, 1.620f, -0.022f), 0.034f, 0.008f);        // the ruff, in tips
+            rod(at(0.086f, 1.655f, 0.006f), at(0.112f, 1.578f, -0.012f), 0.034f, 0.008f);
+            rod(at(0.026f, 1.738f, 0.084f), at(0.078f, 1.750f, 0.056f), 0.014f, 0.014f);          // brow
+        }
+        return shapes;
+    }
+
+    float HeadDistance(const std::vector<Shape>& shapes, const ZNVector3& p)
+    {
+        float all = FLT_MAX;
+        for (const Shape& shape : shapes)
+            all = all == FLT_MAX ? Distance(shape, p) : Melt(all, Distance(shape, p), 0.020f);
+        const ZNVector3 q(std::fabs(p.x), p.y, p.z);
+        const float ear = Distance({ Head, true, ZNVector3(0.082f, 1.806f, -0.020f), ZNVector3(0.044f, 0.050f, 0.021f), 0.0f, 0.0f }, q);
+        const float hollow = Distance({ Head, true, ZNVector3(0.084f, 1.812f, 0.004f), ZNVector3(0.028f, 0.034f, 0.018f), 0.0f, 0.0f }, q);
+        return (std::max)(Melt(all, ear, 0.020f), -hollow);
     }
 
     // ---- From a shape to triangles -----------------------------------------------------------------------
@@ -154,13 +182,13 @@ namespace
     // One point in every cell that the surface passes through, joined to its neighbours. `inside` is the distance
     // to the surface, negative within.
     template <typename Inside>
-    Surface Wrap(const ZNVector3& low, const ZNVector3& high, const Inside& inside)
+    Surface Wrap(const ZNVector3& low, const ZNVector3& high, float cell, const Inside& inside)
     {
         constexpr int kBlock = 4;
-        const auto count = [](float length) { return (static_cast<int>(std::ceil(length / (kCell * kBlock))) + 1) * kBlock; };
+        const auto count = [&](float length) { return (static_cast<int>(std::ceil(length / (cell * kBlock))) + 1) * kBlock; };
         const int  nx = count(high.x - low.x), ny = count(high.y - low.y), nz = count(high.z - low.z);
         const auto index = [&](int x, int y, int z) { return (static_cast<size_t>(z) * ny + y) * nx + x; };
-        const auto place = [&](float x, float y, float z) { return low + ZNVector3(x, y, z) * kCell; };
+        const auto place = [&](float x, float y, float z) { return low + ZNVector3(x, y, z) * cell; };
         std::vector<float> field(static_cast<size_t>(nx) * ny * nz);
         for (int bz = 0; bz < nz; bz += kBlock)
             for (int by = 0; by < ny; by += kBlock)
@@ -199,7 +227,7 @@ namespace
                             sum = sum + ZNVector3(to(1), to(2), to(4));
                             ++crossings;
                         }
-                    ZNVector3 at = place(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)) + sum * (kCell / crossings), normal;
+                    ZNVector3 at = place(static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)) + sum * (cell / crossings), normal;
                     for (int again = 0; again < 2; ++again)   // onto the surface itself
                     {
                         constexpr float e = 0.002f;
@@ -207,7 +235,7 @@ namespace
                                            inside(at + ZNVector3(0, 0, e)) - inside(at - ZNVector3(0, 0, e)));
                         normal = normal * (1.0f / (std::max)(normal.Length(), 1e-9f));
                         if (again == 0)
-                            at = at - normal * std::clamp(inside(at), -0.5f * kCell, 0.5f * kCell);
+                            at = at - normal * std::clamp(inside(at), -0.5f * cell, 0.5f * cell);
                     }
                     points[index(x, y, z)] = static_cast<uint32>(surface.at.size());
                     surface.at.push_back(at);
@@ -279,34 +307,129 @@ namespace
         return out;
     }
 
-    // ---- The suit ----------------------------------------------------------------------------------------
+    // ---- Fur and suit ------------------------------------------------------------------------------------
+    // Each says where one color is: above 0 inside, in meters from its edge.
 
-    // Above 0 in the second color: gloves, boots, crest, an arrow over chest and back, and a stripe down each leg.
-    float Trim(const ZNVector3& p)
+    float Oval(float x, float y, float rx, float ry)
     {
-        const float x = std::fabs(p.x);
-        const ZNVector3 shoulder(kShoulder.x, kShoulder.y, kShoulder.z), way = Along(ZNVector3(), 1.0f, kArmOut, 1.0f);
-        const float along = ZNVector3::Dot(ZNVector3(x, p.y, p.z) - shoulder, way);
-        const float glove = (std::min)(along - (kUpperArm + 0.120f + 0.9f * std::fabs(p.z)), x - 0.32f);
-        const float boot = 0.300f + (p.z > 0.0f ? 1.1f : 0.2f) * p.z - p.y;
-        const float arrow = 0.030f - 0.05f * x - std::fabs(p.y - 1.235f - 0.95f * x);
-        const float onBody = (std::min)(arrow, 0.20f - along);
-        // A stripe down the outside of each leg.
-        const float legX = kHip.x + (kHip.y - p.y) * std::tan(kLegOut / kDegrees);
-        const float stripe = (std::min)((std::min)(0.018f - std::fabs(p.z + 0.004f), x - legX), (std::min)(1.02f - p.y, p.y - 0.30f));
-        const float crest = (std::min)(0.019f - x, p.y - 1.715f + 0.55f * (std::min)(0.0f, p.z + 0.04f));
-        return (std::max)((std::max)((std::max)(glove, boot), crest), (std::max)(onBody, stripe));
+        return (1.0f - std::sqrt(x * x / (rx * rx) + y * y / (ry * ry))) * (std::min)(rx, ry);
     }
 
-    // One band around the front of the head, higher at the ends.
-    float Visor(const ZNVector3& p)
+    // Bands every `apart`, each a little different. Below 0 between them.
+    float Bands(float along, float apart, float half)
     {
-        const float x = std::fabs(p.x);
-        const float band = 0.017f + 0.10f * x - std::fabs(p.y - 1.668f - 0.20f * x);
-        return (std::min)(band, p.z - 0.012f);
+        const float place = along / apart, number = std::floor(place);
+        return half * (1.0f + 0.30f * std::sin(number * 2.4f)) - std::fabs(place - number - 0.5f) * apart;
     }
 
-    float Sole(const ZNVector3& p) { return 0.020f - p.y; }
+    struct Limb { float along, off, around; };   // from the top, from the middle, 0 at the outside
+
+    Limb OnArm(const ZNVector3& p)
+    {
+        const ZNVector3 q = ZNVector3(std::fabs(p.x), p.y, p.z) - kShoulder, way = Along(ZNVector3(), 1.0f, kArmOut, 1.0f);
+        const float along = ZNVector3::Dot(q, way), out = ZNVector3::Dot(q, ZNVector3(-way.y, way.x, 0.0f));
+        return { along, std::sqrt(out * out + q.z * q.z), std::atan2(q.z, out) };
+    }
+
+    float Bare(const ZNVector3& p)   // arms, neck and the legs below the suit
+    {
+        const Limb arm = OnArm(p);
+        const float sleeve = (std::min)(arm.along - 0.035f, 0.100f - arm.off);
+        return (std::max)((std::max)(sleeve, 0.735f + 0.10f * p.z - p.y), (std::min)(p.y - 1.475f, 0.085f - std::fabs(p.x)));
+    }
+
+    float Gold(const ZNVector3& p)
+    {
+        const Limb  arm = OnArm(p);
+        const float band = (std::min)(0.040f - std::fabs(arm.along - 0.460f), 0.100f - arm.off);
+        const float x = std::fabs(p.x);
+        const float belt = (p.z > 0.0f ? (std::max)(0.021f, (std::min)(0.040f, 0.072f - x)) : 0.021f) - std::fabs(p.y - 1.018f);
+        const float onBody = arm.along > 0.30f && arm.off < 0.10f ? -1.0f : belt;
+        // Three marks of a claw across the chest.
+        const float dx = p.x + 0.01f, dy = p.y - 1.315f, down = 0.88f * dy + 0.47f * dx, across = 0.88f * dx - 0.47f * dy;
+        const float which = std::clamp(std::round(across / 0.052f), -1.0f, 1.0f);
+        const float mark = (std::min)(0.017f * (1.0f - std::pow(std::fabs(down - 0.012f * which) / (0.098f - 0.018f * std::fabs(which)), 2.0f))
+                                      - std::fabs(across - 0.052f * which - 1.1f * down * down), p.z);
+        const float clasp = p.z > 0.0f ? Oval(x - 0.108f, p.y - 1.446f, 0.028f, 0.028f) : -1.0f;
+        return (std::max)((std::max)(band, onBody), (std::max)(mark, clasp));
+    }
+
+    float BodyStripes(const ZNVector3& p)
+    {
+        const Limb arm = OnArm(p);
+        float stripe = -1.0f;
+        if (arm.off < 0.10f && arm.along > 0.0f)
+            stripe = Bands(arm.along + 0.022f * std::cos(2.0f * arm.around) + 0.006f * std::sin(5.0f * arm.around), 0.108f, 0.016f * (0.45f + 0.85f * std::cos(0.62f * arm.around)));
+        else if (p.y < 0.80f)
+        {
+            const float middle = kHip.x + (kHip.y - p.y) * std::tan(kLegOut / kDegrees);
+            const float around = std::atan2(p.z, std::fabs(p.x) - middle);   // tapers to the inside
+            stripe = (std::min)(Bands(p.y + 0.024f * std::cos(2.0f * around) + 0.006f * std::sin(5.0f * around), 0.122f, 0.019f * (0.40f + 0.90f * std::cos(0.62f * around))), p.y - 0.12f);
+        }
+        return (std::min)(stripe, Bare(p));
+    }
+
+    float Paws(const ZNVector3& p)   // light toes, and the fingers
+    {
+        return (std::max)((std::min)(0.105f - p.y, p.z - 0.085f - 0.4f * p.y), (std::min)(OnArm(p).along - 0.585f, 0.10f - OnArm(p).off));
+    }
+
+    // Slanted ovals, higher at the outside.
+    float Eye(const ZNVector3& p, float larger)
+    {
+        const float x = std::fabs(p.x) - 0.053f, y = p.y - 1.714f;
+        return p.z > 0.03f ? Oval(0.94f * x + 0.34f * y, 0.94f * y - 0.34f * x, 0.025f + larger, 0.0125f + larger) : -1.0f;
+    }
+
+    float Pupil(const ZNVector3& p) { return p.z > 0.03f ? Oval(std::fabs(p.x) - 0.049f, p.y - 1.714f, 0.0065f, 0.012f) : -1.0f; }
+    float Nose(const ZNVector3& p) { return (std::min)(Oval(p.x, p.y - 1.686f, 0.024f, 0.016f), p.z - 0.138f); }
+
+    float EarSpot(const ZNVector3& p, float rx, float ry) { return Oval(std::fabs(p.x) - 0.084f, p.y - 1.815f, rx, ry); }
+
+    float HeadStripes(const ZNVector3& p)
+    {
+        const float x = std::fabs(p.x);
+        float dark = (std::max)(Eye(p, 0.0065f), -1.0f);
+        // The tear line from the eye down to the muzzle, and the mouth.
+        if (p.z > 0.06f)
+        {
+            dark = (std::max)(dark, (std::min)(0.0055f - std::fabs(x - 0.030f - 0.25f * (p.y - 1.690f)), 0.022f - std::fabs(p.y - 1.690f)));
+            dark = (std::max)(dark, (std::min)(0.0045f - x, 0.020f - std::fabs(p.y - 1.652f)));
+            dark = (std::max)(dark, (std::min)(0.0050f - std::fabs(p.y - 1.632f - 5.0f * (x - 0.028f) * (x - 0.028f)), 0.060f - x));
+        }
+        // Over the head from the brow to the neck, pointed at the sides.
+        const float over = std::atan2(p.z + 0.012f, p.y - 1.700f);   // 0 on top, more to the front
+        if (over < 0.95f)
+            dark = (std::max)(dark, Bands(0.112f * over + 0.35f * x, 0.064f, 0.0120f * (1.15f - x / 0.085f)));
+        if (p.z > 0.05f && p.y > 1.735f)
+            dark = (std::max)(dark, 0.006f - x);
+        // The cheeks and the ruff.
+        if (p.z < 0.075f)
+            dark = (std::max)(dark, (std::min)(Bands(p.y + 0.45f * p.z - 0.25f * x, 0.046f, 0.0110f * (std::min)(1.0f, (x - 0.070f) / 0.025f)), 1.752f - p.y));
+        // The back of the ears, but for one light spot.
+        if (p.y > 1.785f && x > 0.045f)
+            dark = p.z < -0.022f ? -EarSpot(p, 0.017f, 0.015f) : (std::max)(0.003f - EarSpot(p, 0.036f, 0.040f), -1.0f);
+        return dark;
+    }
+
+    float HeadLight(const ZNVector3& p)
+    {
+        const float x = std::fabs(p.x);
+        if (p.y > 1.785f && x > 0.045f)
+            return p.z < -0.022f ? EarSpot(p, 0.017f, 0.015f) : EarSpot(p, 0.036f, 0.040f);
+        const float muzzle = (std::min)(1.676f - 0.10f * x - p.y, p.z - 0.070f);
+        const float jaw = (std::min)(1.640f + 0.20f * x - p.y, p.z + 0.020f);
+        const float brow = p.z > 0.03f ? Oval(x - 0.052f, p.y - 1.742f, 0.026f, 0.012f) : -1.0f;
+        return (std::max)((std::max)(muzzle, jaw), brow);
+    }
+
+    // The upper edge of the cape: from one shoulder behind the neck to the other. u from -1 to 1.
+    ZNVector3 CapeEdge(float u)
+    {
+        const float around = 1.70f * u;
+        return ZNVector3(0.176f * std::sin(around), 1.505f - 0.022f * u * u, -0.012f - 0.112f * std::cos(around));
+    }
+    float CapeWidth(int row, int rows) { return Mix(0.056f, 0.102f, static_cast<float>(row) / (rows - 1)); }   // between two points
 }
 
 // ---- Turns ----------------------------------------------------------------------------------------------
@@ -370,17 +493,18 @@ void Hero::Build(ZNScene& scene, const Looks& looks)
     const auto body = [&](const ZNVector3& p) {
         float all = FLT_MAX;
         for (const Shape& shape : shapes)
-            all = all == FLT_MAX ? Distance(shape, p) : Melt(all, Distance(shape, p), shape.bone == Head ? 0.024f : 0.034f);
+            all = all == FLT_MAX ? Distance(shape, p) : Melt(all, Distance(shape, p), shape.bone == FootL || shape.bone == FootR ? 0.014f : 0.034f);
         return (std::max)(all, 0.002f - p.y);   // flat soles
     };
-    Surface surface = Wrap(ZNVector3(-0.78f, -0.03f, -0.28f), ZNVector3(0.78f, 1.90f, 0.26f), body);
+    Surface surface = Wrap(ZNVector3(-0.82f, -0.03f, -0.28f), ZNVector3(0.82f, 1.72f, 0.26f), kBodyCell, body);
 
     std::vector<uint32> rest = surface.triangles;
     std::vector<std::pair<ZNMaterial*, std::vector<uint32>>> colored;
-    colored.push_back({ looks.visor, CutOut(surface, rest, Visor) });
-    colored.push_back({ looks.sole, CutOut(surface, rest, Sole) });
-    colored.push_back({ looks.trim, CutOut(surface, rest, Trim) });
-    colored.push_back({ looks.suit, std::move(rest) });
+    colored.push_back({ looks.gold, CutOut(surface, rest, Gold) });
+    colored.push_back({ looks.suit, CutOut(surface, rest, [](const ZNVector3& p) { return -Bare(p); }) });
+    colored.push_back({ looks.stripe, CutOut(surface, rest, BodyStripes) });
+    colored.push_back({ looks.light, CutOut(surface, rest, Paws) });
+    colored.push_back({ looks.fur, std::move(rest) });
 
     // The nearest bone moves a point, near a joint together with the bones that it is joined to.
     std::vector<Skin> skins(surface.at.size());
@@ -409,6 +533,7 @@ void Hero::Build(ZNScene& scene, const Looks& looks)
         }
     }
 
+    std::vector<std::vector<uint32>> partIndices;
     const auto addPart = [&](const std::vector<Skin>& all, const std::vector<uint32>& triangles, ZNMaterial* look, const char* name) {
         Part& part = parts.emplace_back();
         std::vector<uint32> indices, places(all.size(), UINT32_MAX);
@@ -423,20 +548,43 @@ void Hero::Build(ZNScene& scene, const Looks& looks)
             indices.push_back(places[i]);
         }
         show(part, look, indices, name);
+        partIndices.push_back(std::move(indices));
     };
     for (const auto& [look, triangles] : colored)
         addPart(skins, triangles, look, "Hero");
 
-    // The scarf: folds around the neck, and two long ends.
+    // The head moves as one piece.
+    const std::vector<Shape> headShapes = HeadShapes();
+    Surface face = Wrap(ZNVector3(-0.18f, 1.55f, -0.16f), ZNVector3(0.18f, 1.89f, 0.19f), kHeadCell, [&](const ZNVector3& p) { return HeadDistance(headShapes, p); });
+    std::vector<uint32> restOfFace = face.triangles;
+    std::vector<std::pair<ZNMaterial*, std::vector<uint32>>> faceColors;
+    faceColors.push_back({ looks.nose, CutOut(face, restOfFace, Nose) });
+    faceColors.push_back({ looks.stripe, CutOut(face, restOfFace, Pupil) });
+    faceColors.push_back({ looks.eye, CutOut(face, restOfFace, [](const ZNVector3& p) { return Eye(p, 0.0f); }) });
+    faceColors.push_back({ looks.stripe, CutOut(face, restOfFace, HeadStripes) });
+    faceColors.push_back({ looks.light, CutOut(face, restOfFace, HeadLight) });
+    faceColors.push_back({ looks.fur, std::move(restOfFace) });
+    const ZNVector3 neck(0.0f, 1.600f, -0.010f);
+    std::vector<Skin> faceSkin(face.at.size());
+    for (size_t i = 0; i < faceSkin.size(); ++i)
+    {
+        faceSkin[i].at = neck + (face.at[i] - neck) * 1.17f - ZNVector3(0.0f, 0.020f, 0.0f);   // a tiger has a big head
+        faceSkin[i].normal = face.normals[i];
+        faceSkin[i].bones[0] = Head;
+    }
+    for (const auto& [look, triangles] : faceColors)
+        addPart(faceSkin, triangles, look, "Head");
+
+    // The collar of the cape: folds around the neck.
     const auto folds = [](const ZNVector3& p) {
-        const ZNVector3 q = p - ZNVector3(0.0f, 1.478f + 0.18f * -p.z, -0.004f);
-        const float around = std::atan2(q.x, q.z), out = std::sqrt(q.x * q.x + q.z * q.z * 1.1f) - 0.077f;
+        const ZNVector3 q = p - ZNVector3(0.0f, 1.492f + 0.22f * -p.z, -0.008f);
+        const float around = std::atan2(q.x, q.z), out = std::sqrt(q.x * q.x + q.z * q.z * 1.1f) - 0.098f;
         const float thick = 0.030f + 0.004f * std::sin(3.0f * around + 1.0f);
         const float upper = std::sqrt(out * out + (q.y - 0.020f) * (q.y - 0.020f)) - 0.8f * thick;
-        const float lower = std::sqrt((out - 0.012f) * (out - 0.012f) + (q.y + 0.014f) * (q.y + 0.014f)) - thick;
+        const float lower = std::sqrt((out - 0.014f) * (out - 0.014f) + (q.y + 0.014f) * (q.y + 0.014f)) - thick;
         return Melt(upper, lower, 0.010f);
     };
-    const Surface loop = Wrap(ZNVector3(-0.16f, 1.38f, -0.16f), ZNVector3(0.16f, 1.58f, 0.16f), folds);
+    const Surface loop = Wrap(ZNVector3(-0.18f, 1.38f, -0.18f), ZNVector3(0.18f, 1.60f, 0.18f), kBodyCell, folds);
     std::vector<Skin> loopSkin(loop.at.size());
     for (size_t i = 0; i < loopSkin.size(); ++i)
     {
@@ -444,23 +592,53 @@ void Hero::Build(ZNScene& scene, const Looks& looks)
         loopSkin[i].normal = loop.normals[i];
         loopSkin[i].bones[0] = Chest;
         loopSkin[i].bones[1] = Neck;
-        loopSkin[i].weights[0] = loopSkin[i].weights[1] = 0.5f;
+        loopSkin[i].weights[0] = 0.7f;
+        loopSkin[i].weights[1] = 0.3f;
     }
-    addPart(loopSkin, loop.triangles, looks.scarf, "Scarf");
+    addPart(loopSkin, loop.triangles, looks.cape, "Cape");
 
-    std::vector<uint32> indices;   // both sides of each end, with a point across every link: three in a row
-    for (uint32 face = 0; face < 2; ++face)
-        for (uint32 i = 0; i + 1 < kLinks; ++i)
-            for (uint32 k = 0; k < 2; ++k)
+    // Both sides of the cape, drawn with a point between every two.
+    constexpr uint32 kWide = 2 * kAcross - 1, kLong = 2 * kDown - 1;
+    std::vector<uint32> capeIndices, ringIndices[2];
+    for (uint32 side = 0; side < 2; ++side)
+        for (uint32 i = 0; i + 1 < kLong; ++i)
+            for (uint32 k = 0; k + 1 < kWide; ++k)
             {
-                const uint32 a = face * 3 * kLinks + 3 * i + k, b = a + 1, c = a + 3, d = a + 4;
-                if (face == 0) indices.insert(indices.end(), { a, c, b, b, c, d });
-                else           indices.insert(indices.end(), { a, b, c, b, d, c });
+                const uint32 a = side * kWide * kLong + kWide * i + k, b = a + 1, c = a + kWide, d = c + 1;
+                if (side == 0) capeIndices.insert(capeIndices.end(), { a, b, c, b, d, c });
+                else           capeIndices.insert(capeIndices.end(), { a, c, b, b, c, d });
             }
-    for (Part& tail : tails)
+    const Vertex blank(ZNVector3(), ZNVector4(1, 1, 1, 1), ZNVector2(0, 0), ZNVector3(0, 0, 1));
+    cape.vertices.assign(2 * kWide * kLong, blank);
+    show(cape, looks.cape, capeIndices, "Cape");
+
+    for (uint32 i = 0; i + 1 < kRings; ++i)   // dark rings, and a dark tip
+        for (uint32 k = 0; k < kAround; ++k)
+        {
+            const uint32 a = kAround * i + k, b = kAround * i + (k + 1) % kAround, c = a + kAround, d = b + kAround;
+            std::vector<uint32>& own = ringIndices[i % 5 >= 3 || i + 6 > kRings];
+            own.insert(own.end(), { a, c, b, b, c, d });
+        }
+    for (int i = 0; i < 2; ++i)
     {
-        tail.vertices.assign(6 * kLinks, Vertex(ZNVector3(), ZNVector4(1, 1, 1, 1), ZNVector2(0, 0), ZNVector3(0, 0, 1)));
-        show(tail, looks.scarf, indices, "Scarf");
+        tail[i].vertices.assign(kRings * kAround, blank);
+        show(tail[i], i ? looks.stripe : looks.fur, ringIndices[i], "Tail");
+    }
+    std::vector<uint32> all;
+    const auto append = [&](const Part& part, const std::vector<uint32>& own) {
+        for (const uint32 i : own)
+            all.push_back(static_cast<uint32>(everything.size()) + i);
+        everything.insert(everything.end(), part.vertices.begin(), part.vertices.end());
+    };
+    for (size_t i = 0; i < parts.size(); ++i)
+        append(parts[i], partIndices[i]);
+    append(cape, capeIndices);
+    for (int i = 0; i < 2; ++i)
+        append(tail[i], ringIndices[i]);
+    for (Echo& echo : echoes)
+    {
+        echo.mesh.reset(Platform::CreateMesh());
+        echo.mesh->Init(everything, all);
     }
     Pose();
     Bend();
@@ -470,8 +648,9 @@ void Hero::SetVisible(bool visible)
 {
     for (Part& part : parts)
         part.object->SetVisible(visible);
-    for (Part& tail : tails)
-        tail.object->SetVisible(visible);
+    cape.object->SetVisible(visible);
+    for (Part& part : tail)
+        part.object->SetVisible(visible);
 }
 
 // ---- Moving ---------------------------------------------------------------------------------------------
@@ -491,38 +670,99 @@ void Hero::Update(const ZNVector3& newFeet, const ZNVector3& newVelocity, bool o
 
     const float wanted = speed < kWalk ? speed / kWalk : (std::min)(2.0f, 1.0f + (speed - kWalk) / (kRun - kWalk));
     pace += (wanted - pace) * Toward(9.0f, seconds);
-    if (onGround && air > 0.5f && falling > 2.0f)
+    if (onGround && !wasOnGround && air > 0.5f && falling > 2.0f)
+    {
         landed = std::clamp(falling / 4.0f, 0.4f, 1.0f);
+        Say(DrawingMarks::Sound::Bam, 0.0f);
+    }
+    if (wasOnGround && !onGround && newVelocity.y > 1.0f)
+        Say(DrawingMarks::Sound::Roar, 0.0f);
+    wasOnGround = onGround;
     if (!onGround)
         falling = -newVelocity.y;
     else if (air < 0.4f)
         falling = 0.0f;
     air += ((onGround ? 0.0f : 1.0f) - air) * Toward(onGround ? 22.0f : 14.0f, seconds);
     rising += ((newVelocity.y > 0.6f ? 1.0f : 0.0f) - rising) * Toward(9.0f, seconds);
-    landed = (std::max)(0.0f, landed - seconds * (pace > 0.5f ? 4.0f : 1.9f));
+    landed = (std::max)(0.0f, landed - seconds * (pace > 0.5f ? 4.0f : 1.3f));
     const float stride = ByPace(pace, 0.9f, 1.55f, 2.9f);   // m, with both feet
+    const float before = phase;
     phase = std::fmod(phase + 2.0f * kPi * speed / stride * seconds * (1.0f - 0.85f * air), 2.0f * kPi);
     clock += seconds;
 
     feet = newFeet;
     velocity = newVelocity;
+    // A foot comes down when its leg has swung all the way ahead.
+    const auto passed = [&](float at) { return before <= phase ? before < at && at <= phase : at > before || at <= phase; };
+    if (onGround && air < 0.3f && speed > 0.6f && before != phase)
+        for (const float side : { -1.0f, 1.0f })
+            if (passed(side < 0.0f ? 0.6f * kPi : 1.6f * kPi))
+                Say(pace > 1.4f ? DrawingMarks::Sound::Thud : DrawingMarks::Sound::Tap, side);
+    std::erase_if(words, [&](DrawingMarks::Word& word) { return (word.age += seconds) > word.lasts; });
     root->GetTransform().position = feet;
     root->GetTransform().rotation.y = heading * kDegrees;
-    MoveScarf(seconds);
     held += seconds;
     if (perSecond <= 0.0f || held >= 1.0f / perSecond)
     {
-        held = 0.0f;
         Pose();
         Bend();
-        ShowScarf();
+        MoveCape(held);   // for as long as the last pose was held
+        held = 0.0f;
+        ShowCape();
+        ShowTail();
     }
+    LeaveEchoes(seconds);
+}
+
+void Hero::Say(DrawingMarks::Sound sound, float side)
+{
+    const bool loud = sound == DrawingMarks::Sound::Bam || sound == DrawingMarks::Sound::Roar;
+    if (side == 0.0f)
+        side = sound == DrawingMarks::Sound::Roar || said % 2 ? 1.0f : -1.0f;   // the camera leaves more room on the right
+    DrawingMarks::Word word;
+    word.sound = sound;
+    word.at = ToWorld(sound == DrawingMarks::Sound::Roar ? ZNVector3(1.12f * side, 1.62f, 0.25f) : loud ? ZNVector3(0.95f * side, 0.70f, 0.2f) : ZNVector3(0.62f * side, 0.26f, 0.35f));
+    word.size = sound == DrawingMarks::Sound::Bam ? 0.36f : sound == DrawingMarks::Sound::Roar ? 0.40f : sound == DrawingMarks::Sound::Thud ? 0.24f : 0.19f;
+    word.tilt = side * 0.10f + 0.12f * std::sin(2.4f * said++);
+    word.lasts = sound == DrawingMarks::Sound::Roar ? 1.0f : loud ? 0.75f : sound == DrawingMarks::Sound::Thud ? 0.50f : 0.60f;
+    words.push_back(word);
+}
+
+// Running, a copy of the pose stays behind again and again. The oldest is drawn first.
+void Hero::LeaveEchoes(float seconds)
+{
+    constexpr float kEvery = 0.075f, kLasts = kEvery * kEchoes;
+    sinceEcho += seconds;
+    for (Echo& echo : echoes)
+        echo.age += seconds;
+    if (seconds > 0.0f && sinceEcho >= kEvery && (pace > 1.5f || air > 0.5f))
+    {
+        sinceEcho = 0.0f;
+        size_t at = 0;
+        const auto append = [&](const Part& part) { at = std::copy(part.vertices.begin(), part.vertices.end(), everything.begin() + at) - everything.begin(); };
+        for (const Part& part : parts)
+            append(part);
+        append(cape);
+        for (const Part& part : tail)
+            append(part);
+        Echo& echo = echoes[nextEcho];
+        nextEcho = (nextEcho + 1) % kEchoes;
+        echo.mesh->UpdateVertices(everything);
+        echo.at = feet;
+        echo.heading = heading;
+        echo.age = 0.0f;
+        echo.color = echoCount++ % 3;
+    }
+    shownEchoes.clear();
+    for (int i = 0; i < kEchoes; ++i)
+        if (const Echo& echo = echoes[(nextEcho + i) % kEchoes]; echo.age < kLasts)
+            shownEchoes.push_back({ echo.mesh.get(), echo.at, echo.heading, echo.age / kLasts, echo.color });
 }
 
 // Every limb hangs straight down before it is turned.
 void Hero::Pose()
 {
-    const float land = landed * landed * (3.0f - 2.0f * landed), ground = 1.0f - air;
+    const float bent = (std::min)(1.0f, 1.6f * landed), land = bent * bent * (3.0f - 2.0f * bent), ground = 1.0f - air;
     const float calm = (std::max)(0.0f, 1.0f - pace) * ground;   // standing
     const float breath = std::sin(1.9f * clock), sway = std::sin(phase), sway2 = std::cos(2.0f * phase);
     const auto  mixed = [&](float usual, float up, float down) { return Mix(usual, Mix(down, up, rising), air); };
@@ -599,6 +839,7 @@ void Hero::Pose()
     const float height = Mix(hop - lowest, 0.95f, air);
     for (Bone& bone : bones)
         bone.at.y += height;
+    HoldTail();
 }
 
 void Hero::Bend()
@@ -639,91 +880,228 @@ void Hero::Bend()
     }
 }
 
-// ---- The scarf ------------------------------------------------------------------------------------------
+// ---- The tail -------------------------------------------------------------------------------------------
 
-// Each end is a chain of points that falls, is slowed by the air and does not go through the back.
-void Hero::MoveScarf(float seconds)
+// Hangs down and curls up at the side, out from under the cape. Running, it is stretched out behind.
+void Hero::HoldTail()
 {
-    const ZNVector3 low = ToWorld(bones[Hips].at), high = ToWorld(bones[Neck].at);
-    for (int t = 0; t < kTails; ++t)
+    const float fast = Mix(std::clamp(pace - 1.0f, 0.0f, 1.0f), 0.6f, air);
+    ZNVector3 at = bones[Hips].at + Apply(bones[Hips].turn, ZNVector3(0.0f, 0.985f, -0.085f) - Grown(Hips));
+    const float link = 0.90f / (kRings - 1);
+    for (int i = 0; i < kRings; ++i)
     {
-        const float     x = t == 0 ? -0.048f : 0.020f;
-        const ZNVector3 knot = ToWorld(bones[Chest].at + Apply(bones[Chest].turn, ZNVector3(x, 1.470f, -0.092f) - Grown(Chest)));
-        Link* link = links[t];
-        if (!started || (link[0].at - knot).Length() > 1.0f)   // put somewhere else
-            for (int i = 0; i < kLinks; ++i)
-                link[i].at = link[i].before = knot + ZNVector3(0.0f, -kLink * i, 0.0f);
-
-        const int steps = std::clamp(static_cast<int>(std::ceil(seconds * 120.0f)), 0, 12);
-        const float dt = steps ? (std::min)(seconds / steps, 1.0f / 60.0f) : 0.0f;
-        for (int step = 0; step < steps; ++step)
-        {
-            const float now = clock + step * dt;
-            for (int i = 1; i < kLinks; ++i)
-            {
-                // The air stands still, apart from a light wind; behind someone who moves it is stirred up.
-                const float wave = now * (5.0f + 1.6f * t) - 0.75f * i + 2.0f * t, stir = 0.5f + 0.9f * velocity.Length();
-                const ZNVector3 wind = Apply(Yaw(heading * kDegrees), ZNVector3(0.34f * stir * std::sin(wave), 0.16f * stir * std::sin(1.3f * wave + 1.0f), -0.4f));
-                const ZNVector3 speed = (link[i].at - link[i].before) * (1.0f / dt);
-                const ZNVector3 push = (wind - speed) * 4.5f + ZNVector3(0.0f, -20.0f, 0.0f);
-                link[i].before = link[i].at;
-                link[i].at = link[i].at + (speed + push * dt) * dt;
-            }
-            link[0].at = link[0].before = knot;
-            for (int again = 0; again < 6; ++again)
-                for (int i = 1; i < kLinks; ++i)
-                {
-                    const ZNVector3 way = link[i].at - link[i - 1].at;
-                    const float     off = 1.0f - kLink / (std::max)(way.Length(), 1e-5f);
-                    if (i > 1)
-                        link[i - 1].at = link[i - 1].at + way * (0.5f * off);
-                    link[i].at = link[i].at - way * ((i > 1 ? 0.5f : 1.0f) * off);
-                    const ZNVector3 body = high - low;
-                    const float     part = std::clamp(ZNVector3::Dot(link[i].at - low, body) / ZNVector3::Dot(body, body), -0.6f, 0.95f);
-                    const ZNVector3 from = link[i].at - (low + body * part);
-                    const float     apart = (std::max)(from.Length(), 1e-4f);
-                    if (apart < 0.135f)
-                        link[i].at = link[i].at + from * ((0.135f - apart) / apart);
-                    link[i].at.y = (std::max)(link[i].at.y, feet.y + 0.03f);
-                }
-        }
+        tailAt[i] = at;
+        const float t = static_cast<float>(i) / (kRings - 1);
+        const float wave = std::sin((1.7f + 0.8f * pace) * clock + pace * 0.5f * std::sin(phase) - 3.2f * t);
+        const float up = Mix(-62.0f - 25.0f * std::sin(kPi * t) + 125.0f * t * t * t, -34.0f + 48.0f * t + 14.0f * wave * t, fast) / kDegrees;
+        const float side = (Mix(78.0f * std::sqrt(t), 12.0f, fast) + 20.0f * wave * t - 1.6f * leaning * t) / kDegrees;
+        at = at + ZNVector3(-std::sin(side) * std::cos(up), std::sin(up), -std::cos(side) * std::cos(up)) * link;
+        at.y = (std::max)(at.y, 0.035f);
     }
-    started = true;
 }
 
-void Hero::ShowScarf()
+void Hero::ShowTail()
 {
-    for (int t = 0; t < kTails; ++t)
+    for (int i = 0; i < kRings; ++i)
     {
-        const Link* link = links[t];
-        ZNVector3 across(1.0f, 0.0f, 0.0f);
-        for (int i = 0; i < kLinks; ++i)
+        ZNVector3 along = tailAt[(std::min)(i + 1, kRings - 1)] - tailAt[(std::max)(i - 1, 0)];
+        along = along * (1.0f / (std::max)(along.Length(), 1e-5f));
+        ZNVector3 across = ZNVector3::Cross(ZNVector3(0.0f, 1.0f, 0.02f), along);
+        across = across * (1.0f / (std::max)(across.Length(), 1e-5f));
+        const ZNVector3 up = ZNVector3::Cross(along, across);
+        const float left = static_cast<float>(kRings - 1 - i) / 2.5f;   // round at the end
+        const float radius = Mix(0.031f, 0.026f, static_cast<float>(i) / kRings) * (left < 1.0f ? std::sqrt((std::max)(0.0f, 1.0f - (1.0f - left) * (1.0f - left))) : 1.0f);
+        for (int k = 0; k < kAround; ++k)
         {
-            const ZNVector3 at = ToLocal(link[i].at);
-            ZNVector3 along = ToLocal(link[(std::min)(i + 1, kLinks - 1)].at) - ToLocal(link[(std::max)(i - 1, 0)].at);
-            along = along * (1.0f / (std::max)(along.Length(), 1e-5f));
-            across = ZNVector3(1.0f, 0.22f * std::sin(0.7f * i + 3.0f * clock + 2.0f * t), 0.0f);
-            across = across - along * ZNVector3::Dot(across, along);
-            across = across * (1.0f / (std::max)(across.Length(), 1e-5f));
-            const ZNVector3 up = ZNVector3::Cross(along, across);
-            const float part = static_cast<float>(i) / (kLinks - 1);
-            const float half = Mix(0.026f, 0.058f, (std::min)(1.0f, 2.0f * part)) * (t == 0 ? 1.0f : 0.86f);
-            const float hollow = 0.022f * std::sin(0.9f * i + 1.7f * t) * (std::min)(1.0f, 3.0f * part);
-            for (int k = 0; k < 3; ++k)
+            const float around = 2.0f * kPi * k / kAround;
+            const ZNVector3 out = across * std::cos(around) + up * std::sin(around);
+            for (Part& part : tail)
             {
-                const float     side = static_cast<float>(k - 1);
-                const ZNVector3 place = at + across * (side * half) + up * (k == 1 ? hollow : 0.0f) + along * (i == kLinks - 1 ? 0.05f * side : 0.0f);
-                ZNVector3 normal = up - across * (side * hollow / half);
-                normal = normal * (1.0f / normal.Length());
-                for (int face = 0; face < 2; ++face)
-                {
-                    Vertex& out = tails[t].vertices[(face * kLinks + i) * 3 + k];
-                    const float outwards = face == 0 ? 1.0f : -1.0f;
-                    out.pos = place + normal * (0.004f * outwards);
-                    out.normal = normal * outwards;
-                }
+                part.vertices[i * kAround + k].pos = tailAt[i] + out * radius;
+                part.vertices[i * kAround + k].normal = left < 0.5f ? along : out;
             }
         }
-        tails[t].mesh->UpdateVertices(tails[t].vertices);
     }
+    for (Part& part : tail)
+        part.mesh->UpdateVertices(part.vertices);
+}
+
+// ---- The cape -------------------------------------------------------------------------------------------
+
+// Points that fall, are slowed by the air, keep their distance to each other and stay out of the body.
+void Hero::MoveCape(float seconds)
+{
+    const Turn there = Yaw(heading * kDegrees), back = Yaw(-heading * kDegrees);
+    ZNVector3 edge[kAcross];
+    for (int k = 0; k < kAcross; ++k)
+        edge[k] = feet + Apply(there, bones[Chest].at + Apply(bones[Chest].turn, CapeEdge(2.0f * k / (kAcross - 1) - 1.0f) - Grown(Chest)));
+    if (!started || (cloth[0][0].at - edge[0]).Length() > 1.0f)   // put somewhere else
+        for (int i = 0; i < kDown; ++i)
+            for (int k = 0; k < kAcross; ++k)
+            {
+                const float u = 2.0f * k / (kAcross - 1) - 1.0f;
+                cloth[i][k].at = cloth[i][k].before = edge[k] + Apply(there, ZNVector3(0.012f * i * u, -kLink * i, -0.008f * i));
+                capeFeet = feet;
+            }
+    started = true;
+    ZNVector3 edgeBefore[kAcross];
+    for (int k = 0; k < kAcross; ++k)
+        edgeBefore[k] = cloth[0][k].at;
+    const ZNVector3 feetBefore = capeFeet;
+    capeFeet = feet;
+
+    const auto hold = [&](int i, int k, int j, int l, float length, float strength) {
+        ZNVector3&      a = cloth[i][k].at;
+        ZNVector3&      b = cloth[j][l].at;
+        const ZNVector3 way = b - a;
+        const ZNVector3 fix = way * (strength * (1.0f - length / (std::max)(way.Length(), 1e-5f)));
+        if (i == 0 && j == 0)
+            return;
+        if (i > 0)
+            a = a + fix * 0.5f;
+        b = b - fix * (i > 0 ? 0.5f : 1.0f);
+    };
+    // Out of a rod between two places.
+    const auto keepOut = [](ZNVector3& p, const ZNVector3& a, const ZNVector3& b, float radius) {
+        const ZNVector3 way = b - a;
+        const float     part = std::clamp(ZNVector3::Dot(p - a, way) / (std::max)(ZNVector3::Dot(way, way), 1e-6f), 0.0f, 1.0f);
+        const ZNVector3 from = p - a - way * part;
+        const float     apart = from.Length();
+        if (apart < radius)
+            p = a + way * part + from * (radius / (std::max)(apart, 1e-4f));
+    };
+    // Always behind the body, never around to the front of it: there it would stay.
+    const auto staysBehind = [&](ZNVector3& p, int bone, float low, float high, float half, float deep) {
+        const Turn& turn = bones[bone].turn;
+        const ZNVector3 from = p - bones[bone].at;
+        ZNVector3 q(turn.m[0][0] * from.x + turn.m[1][0] * from.y + turn.m[2][0] * from.z, turn.m[0][1] * from.x + turn.m[1][1] * from.y + turn.m[2][1] * from.z,
+                    turn.m[0][2] * from.x + turn.m[1][2] * from.y + turn.m[2][2] * from.z);
+        if (std::fabs(q.x) >= half || q.y < low || q.y > high)
+            return;
+        const float back_ = -deep * std::sqrt(1.0f - q.x * q.x / (half * half));
+        if (q.z > back_)
+        {
+            q.z = back_;
+            p = bones[bone].at + Apply(turn, q);
+        }
+    };
+
+    const int   steps = std::clamp(static_cast<int>(std::ceil(seconds * 120.0f)), 0, 16);
+    const float dt = steps ? (std::min)(seconds / steps, 1.0f / 60.0f) : 0.0f;
+    const float stir = 0.4f + 0.45f * velocity.Length();
+    for (int step = 0; step < steps; ++step)
+    {
+        const float now = clock + step * dt, part = static_cast<float>(step + 1) / steps;
+        const ZNVector3 here = feetBefore + (feet - feetBefore) * part;
+        for (int i = 1; i < kDown; ++i)
+            for (int k = 0; k < kAcross; ++k)
+            {
+                // The air stands still, apart from a light wind; behind someone who moves it is stirred up.
+                Link& link = cloth[i][k];
+                const float     wave = now * 5.2f - 0.50f * i + 0.55f * k;
+                const ZNVector3 wind = Apply(there, ZNVector3(0.22f * stir * std::sin(wave), 0.18f * stir * std::sin(1.3f * wave + 1.0f), -0.35f + 0.30f * stir * std::sin(0.8f * wave + 0.9f * k)));
+                const ZNVector3 speed = (link.at - link.before) * (1.0f / dt);
+                const ZNVector3 push = (wind - speed) * 3.2f + ZNVector3(0.0f, -19.0f, 0.0f);
+                link.before = link.at;
+                link.at = link.at + (speed + push * dt) * dt;
+            }
+        for (int k = 0; k < kAcross; ++k)
+            cloth[0][k].at = cloth[0][k].before = edgeBefore[k] + (edge[k] - edgeBefore[k]) * part;
+        for (int again = 0; again < 8; ++again)
+        {
+            for (int i = 0; i < kDown; ++i)
+                for (int k = 0; k < kAcross; ++k)
+                {
+                    const float wide = CapeWidth(i, kDown), slant = std::sqrt(wide * wide + kLink * kLink);
+                    if (i + 1 < kDown)
+                        hold(i, k, i + 1, k, kLink, 1.0f);
+                    if (k + 1 < kAcross)
+                        hold(i, k, i, k + 1, wide, 0.9f);
+                    if (i + 1 < kDown && k + 1 < kAcross)
+                    {
+                        hold(i, k, i + 1, k + 1, slant, 0.25f);
+                        hold(i, k + 1, i + 1, k, slant, 0.25f);
+                    }
+                }
+            // Stiff enough not to fold up on itself.
+            const auto spread = [&](int i, int k, int j, int l, float length) {
+                if ((cloth[j][l].at - cloth[i][k].at).Length() < length)
+                    hold(i, k, j, l, length, 0.6f);
+            };
+            for (int i = 0; i < kDown; ++i)
+                for (int k = 0; k < kAcross; ++k)
+                {
+                    if (i + 2 < kDown)
+                        spread(i, k, i + 2, k, 1.88f * kLink);
+                    if (i + 5 < kDown)
+                        spread(i, k, i + 5, k, 4.2f * kLink);
+                    if (k + 2 < kAcross)
+                        spread(i, k, i, k + 2, 1.75f * CapeWidth(i, kDown));
+                    if (k + 5 < kAcross && i > 2)
+                        spread(i, k, i, k + 5, 3.3f * CapeWidth(i, kDown));
+                }
+            if (again % 2 == 0)
+                continue;
+            for (int i = 1; i < kDown; ++i)
+                for (int k = 0; k < kAcross; ++k)
+                {
+                    ZNVector3 p = Apply(back, cloth[i][k].at - here);
+                    staysBehind(p, Chest, -0.08f, 0.27f, 0.220f, 0.146f);
+                    staysBehind(p, Hips, -0.14f, 0.16f, 0.185f, 0.132f);
+                    for (const int thigh : { ThighL, ThighR })
+                    {
+                        staysBehind(p, thigh, -kThigh, 0.0f, 0.105f, 0.105f);
+                        staysBehind(p, thigh + 1, -kShin, 0.0f, 0.080f, 0.080f);
+                    }
+                    for (int r = 0; r + 4 < kRings; r += 4)
+                        keepOut(p, tailAt[r], tailAt[r + 4], 0.045f);
+                    p.y = (std::max)(p.y, 0.03f);
+                    cloth[i][k].at = here + Apply(there, p);
+                }
+        }
+    }
+}
+
+void Hero::ShowCape()
+{
+    constexpr int kWide = 2 * kAcross - 1, kLong = 2 * kDown - 1;
+    const Turn back = Yaw(-heading * kDegrees);
+    ZNVector3 at[kLong][kWide];
+    for (int i = 0; i < kDown; ++i)
+        for (int k = 0; k < kAcross; ++k)
+            at[2 * i][2 * k] = Apply(back, cloth[i][k].at - feet);
+    // On a smooth curve through four of the points.
+    const auto between = [](const ZNVector3& a, const ZNVector3& b, const ZNVector3& c, const ZNVector3& d) { return (b + c) * 0.5625f - (a + d) * 0.0625f; };
+    for (int i = 0; i < kLong; i += 2)
+        for (int k = 1; k < kWide; k += 2)
+            at[i][k] = between(k > 1 ? at[i][k - 3] : at[i][k - 1] * 2.0f - at[i][k + 1], at[i][k - 1], at[i][k + 1], k + 3 < kWide ? at[i][k + 3] : at[i][k + 1] * 2.0f - at[i][k - 1]);
+    for (int i = 1; i < kLong; i += 2)
+        for (int k = 0; k < kWide; ++k)
+            at[i][k] = between(i > 1 ? at[i - 3][k] : at[i - 1][k] * 2.0f - at[i + 1][k], at[i - 1][k], at[i + 1][k], i + 3 < kLong ? at[i + 3][k] : at[i + 1][k] * 2.0f - at[i - 1][k]);
+    // Folds, deeper further down.
+    ZNVector3 flat[kLong][kWide];
+    std::copy(&at[0][0], &at[0][0] + kLong * kWide, &flat[0][0]);
+    for (int i = 1; i < kLong; ++i)
+        for (int k = 0; k < kWide; ++k)
+        {
+            const ZNVector3 across = flat[i][(std::min)(k + 1, kWide - 1)] - flat[i][(std::max)(k - 1, 0)], down = flat[(std::min)(i + 1, kLong - 1)][k] - flat[i - 1][k];
+            const ZNVector3 out = ZNVector3::Cross(across, down);
+            const float t = static_cast<float>(i) / (kLong - 1);
+            at[i][k] = flat[i][k] + out * ((0.006f + 0.026f * t) * (1.0f + std::sin(1.45f * k + 0.9f * std::sin(3.0f * t + 0.4f * k))) / (std::max)(out.Length(), 1e-9f));
+        }
+    for (int i = 0; i < kLong; ++i)
+        for (int k = 0; k < kWide; ++k)
+        {
+            const ZNVector3 across = at[i][(std::min)(k + 1, kWide - 1)] - at[i][(std::max)(k - 1, 0)], down = at[(std::min)(i + 1, kLong - 1)][k] - at[(std::max)(i - 1, 0)][k];
+            ZNVector3 normal = ZNVector3::Cross(across, down);
+            normal = normal * (1.0f / (std::max)(normal.Length(), 1e-9f));
+            for (int side = 0; side < 2; ++side)
+            {
+                Vertex& out = cape.vertices[(side * kLong + i) * kWide + k];
+                const ZNVector3 outwards = normal * (side == 0 ? 1.0f : -1.0f);
+                out.pos = at[i][k] + outwards * 0.004f;
+                out.normal = outwards;
+            }
+        }
+    cape.mesh->UpdateVertices(cape.vertices);
 }

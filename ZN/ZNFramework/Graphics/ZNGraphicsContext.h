@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "ZNFramework/Graphics/DrawingMarks.h"
 #include "ZNFramework/Graphics/StyleDoors.h"
 #include "ZNFramework/Math/ZNVector3.h"
 
@@ -162,6 +163,9 @@ namespace ZNFramework
         // Doors to another style, for ZNDrawing. None unless the scene that is shown sets them.
         void SetStyleDoors(const StyleDoors& doors) { styleDoors = doors; }
         const StyleDoors& GetStyleDoors() const { return styleDoors; }
+        // Echoes, speed lines and sounds where the style is Comic. The meshes stay with the scene.
+        void SetDrawingMarks(const DrawingMarks& marks) { drawingMarks = marks; }
+        const DrawingMarks& GetDrawingMarks() const { return drawingMarks; }
 
         void  SetWaterTime(float seconds) { waterTime = seconds; }
         float GetWaterTime() const { return waterTime; }
@@ -185,6 +189,7 @@ namespace ZNFramework
         ZNShader* shadowInstancedShader = nullptr;
         UnderWater underWater;
         StyleDoors styleDoors;
+        DrawingMarks drawingMarks;
         float waterTime = 0.f;
         bool instancingEnabled = true;
         bool tearingAllowed = false;

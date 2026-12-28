@@ -115,12 +115,13 @@ The following assets were created by the ZNEngine author and are distributed und
 [BSD 3-Clause License](../LICENSE) as the engine source.
 
 - Files: `Resources/Textures/studio_grey.jpg`, `Resources/Textures/ball_stripes.png`,
-  `Resources/Textures/led.png`,
+  `Resources/Textures/led.png`, `Resources/Textures/sound_words.png`,
   `Resources/Models/MirrorBall/mirrorball_a.fbx`
 - Creator / Copyright: Copyright 2026 Jung Jiwon
 - Usage: `studio_grey.jpg` is the studio environment and skybox texture used by `VehicleScene`;
   `ball_stripes.png` is the ball texture used by `FallingBallScene`;
   `led.png` is the light of one LED in `PinballScene`;
+  `sound_words.png` holds the sound words of `StyleDoorScene`, drawn by `Tools/make_sound_words.py` without a font;
   `mirrorball_a.fbx` is the mirror-ball model used by `MirrorBallScene`.
 
 ## Note on environment texture formats

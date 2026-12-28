@@ -6,6 +6,7 @@ namespace ZNFramework
 	class ZNPipeline;
 	class ZNRenderCommands;
 	class ZNRenderTexture;
+	class ZNTexture;
 
 	// Draws the finished picture by hand, in the style that the doors on the way to each pixel lead to
 	// (ZNGraphicsContext::SetStyleDoors). Before the antialiasing, which smooths the lines as well.
@@ -20,6 +21,7 @@ namespace ZNFramework
 		          ZNRenderTexture& worldPosition, ZNRenderTexture& target);
 
 	private:
-		std::unique_ptr<ZNPipeline> pipeline;
+		std::unique_ptr<ZNTexture>  letters;                 // loaded for the first word
+		std::unique_ptr<ZNPipeline> pipeline, echo, words;   // the last two for DrawingMarks
 	};
 }

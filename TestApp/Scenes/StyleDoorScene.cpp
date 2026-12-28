@@ -50,9 +50,10 @@ void StyleDoorScene::Initialize()
 
     // The figure keeps its materials for as long as the scene is there.
     const auto look = [this](ZNVector4 color, float roughness, SurfacePattern pattern = SurfacePattern::Plain) { return CreateMaterial(color, roughness, pattern); };
-    figure.Build(*this, { look(ZNVector4(0.010f, 0.105f, 0.115f, 1.0f), 0.42f), look(ZNVector4(0.80f, 0.74f, 0.62f, 1.0f), 0.50f),
-                          look(ZNVector4(0.95f, 0.62f, 0.05f, 1.0f), 0.12f), look(ZNVector4(0.10f, 0.10f, 0.11f, 1.0f), 0.80f),
-                          look(ZNVector4(0.88f, 0.20f, 0.02f, 1.0f), 0.90f, SurfacePattern::Fabric) });
+    figure.Build(*this, { look(ZNVector4(0.86f, 0.31f, 0.025f, 1.0f), 0.75f), look(ZNVector4(0.014f, 0.011f, 0.011f, 1.0f), 0.70f),
+                          look(ZNVector4(0.86f, 0.80f, 0.70f, 1.0f), 0.75f), look(ZNVector4(0.012f, 0.018f, 0.045f, 1.0f), 0.42f),
+                          look(ZNVector4(0.90f, 0.55f, 0.08f, 1.0f), 0.25f, SurfacePattern::Plain), look(ZNVector4(0.70f, 0.85f, 0.05f, 1.0f), 0.12f),
+                          look(ZNVector4(0.55f, 0.13f, 0.13f, 1.0f), 0.40f), look(ZNVector4(0.60f, 0.010f, 0.016f, 1.0f), 0.80f, SurfacePattern::Fabric) });
 
     SetComparable(false);
     SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
@@ -132,6 +133,20 @@ void StyleDoorScene::Update(float deltaTime)
                   simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f,
                   !fewPoses || personStyle == DrawingStyle::Real ? 0.0f : personStyle == DrawingStyle::Comic ? 12.0f : 8.0f);
 
+    DrawingMarks around;
+    if (marks)
+    {
+        const float speed = std::sqrt(object->velocity.x * object->velocity.x + object->velocity.z * object->velocity.z);
+        around.feet = now - ZNVector3(0.0f, object->shape.halfLength, 0.0f);
+        if (speed > 0.1f)
+            around.way = ZNVector3(object->velocity.x / speed, 0.0f, object->velocity.z / speed);
+        around.rush = simulation->IsPlaying() || speed > 0.1f ? std::clamp((figure.GetPace() - 1.35f) / 0.65f, 0.0f, 1.0f) : 0.0f;
+        around.words = figure.GetWords();
+        if (seen != View::Walk)
+            around.echoes = figure.GetEchoes();
+    }
+    ZNGraphicsContext::GetInstance().SetDrawingMarks(around);
+
     // Shadows only where the person is, in steps so that their edges do not crawl.
     SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
 }
@@ -173,6 +188,8 @@ bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
     UILayout::Value("Here", "%s", personStyle == DrawingStyle::Real ? "as it is" : personStyle == DrawingStyle::Comic ? "comic" : "sketch");
     ImGui::Checkbox("Fewer poses when drawn", &fewPoses);
     ImGui::SetItemTooltip("12 a second in the comic, 8 in the sketch, as in a film made by hand");
+    ImGui::Checkbox("Drawn effects", &marks);
+    ImGui::SetItemTooltip("The sounds of the feet, and in the comic also echoes and speed lines");
     RenderWalkHelp();
     return false;
 }

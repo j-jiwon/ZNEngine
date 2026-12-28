@@ -25,5 +25,6 @@ private:
     int                     entered = -1;       // door the person went through and the camera did not yet
     ZNFramework::ZNVector3  person, eye;        // one frame ago
     double                  time = 0.0;         // of the world, one frame ago
+    bool                    marks = true;       // echoes, speed lines and sounds in the comic
     bool                    fewPoses = true;    // drawn, the person moves only several times a second
 };
