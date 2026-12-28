@@ -43,13 +43,19 @@ namespace
 }
 
 Pipeline::Pipeline(const PipelineDesc& desc)
+	: hideBackFaces(desc.hideBackFaces)
 {
 	MTLRenderPipelineDescriptor* pipeline = [[MTLRenderPipelineDescriptor alloc] init];
 	pipeline.vertexFunction = LoadFunction(desc.shader, ".vert.metal", @"VS_Main");
-	pipeline.fragmentFunction = LoadFunction(desc.shader, ".frag.metal", @"PS_Main");
 
 	MTLRenderPipelineColorAttachmentDescriptor* target = pipeline.colorAttachments[0];
-	target.pixelFormat = ToMetal(desc.target);
+	if (desc.target != TextureFormat::Depth)
+	{
+		pipeline.fragmentFunction = LoadFunction(desc.shader, ".frag.metal", @"PS_Main");
+		target.pixelFormat = ToMetal(desc.target);
+		for (size_t i = 0; i < desc.moreTargets.size(); ++i)
+			pipeline.colorAttachments[i + 1].pixelFormat = ToMetal(desc.moreTargets[i]);
+	}
 	if (desc.blend == BlendMode::Add)
 	{
 		target.blendingEnabled = YES;

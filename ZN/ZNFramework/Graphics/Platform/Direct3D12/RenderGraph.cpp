@@ -1,4 +1,5 @@
 #include "RenderGraph.h"
+#include "CubeRenderTexture.h"
 #include "RenderTexture.h"
 #include "DirectX/d3dx12.h"
 #include <algorithm>
@@ -15,6 +16,12 @@ RGResource* RenderGraph::Import(const std::string& name, ID3D12Resource* res, D3
 }
 
 RGResource* RenderGraph::Import(const std::string& name, RenderTexture& texture) {
+    RGResource* r = Import(name, texture.GetResource(), texture.State());
+    r->state = &texture.State();
+    return r;
+}
+
+RGResource* RenderGraph::Import(const std::string& name, CubeRenderTexture& texture) {
     RGResource* r = Import(name, texture.GetResource(), texture.State());
     r->state = &texture.State();
     return r;

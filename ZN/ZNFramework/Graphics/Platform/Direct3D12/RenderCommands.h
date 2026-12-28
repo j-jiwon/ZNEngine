@@ -4,6 +4,7 @@
 
 namespace ZNFramework
 {
+	class CubeRenderTexture;
 	class RenderTexture;
 
 	// Writes into the command list of the frame, and takes the places for constants and textures from the
@@ -14,10 +15,14 @@ namespace ZNFramework
 		void Init(ID3D12GraphicsCommandList* list) { cmd = list; }
 
 		void Begin(ZNRenderTexture& target, bool clear) override;
-		void End() override {}
+		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear) override;
+		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip) override;
+		void End() override;
+		void Copy(ZNRenderTexture& from, ZNRenderTexture& to) override;
 		void SetPipeline(const ZNPipeline& pipeline) override;
 		void SetTexture(uint32 slot, ZNRenderTexture& texture) override;
 		void SetTexture(uint32 slot, const ZNTexture& texture) override;
+		void SetTexture(uint32 slot, const ZNCubeTexture& texture) override;
 		void SetConstants(uint32 slot, const void* data, uint32 bytes) override;
 		void SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count) override;
 		void Draw(uint32 vertices) override;
@@ -26,6 +31,10 @@ namespace ZNFramework
 	private:
 		void Transition(RenderTexture& texture, D3D12_RESOURCE_STATES state);
 
+		void Transition(ID3D12Resource* resource, D3D12_RESOURCE_STATES& from, D3D12_RESOURCE_STATES to);
+		void Prepare(uint32 width, uint32 height);
+
 		ID3D12GraphicsCommandList* cmd = nullptr;
+		CubeRenderTexture* cube = nullptr;   // the one that is drawn into
 	};
 }

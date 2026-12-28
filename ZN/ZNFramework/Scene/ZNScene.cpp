@@ -113,7 +113,7 @@ namespace
 
 void ZNScene::Render()
 {
-	// Runs inside GBufferPass, before DeferredLightingPass/ForwardRenderPass read the context.
+	// Runs inside GBufferPass, before lighting and ForwardRenderPass read the context.
 	SyncGraphicsContext();
 
 	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();

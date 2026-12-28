@@ -6,7 +6,6 @@
 #include "TableDescriptorHeap.h"
 #include "CommandQueue.h"
 #include "GBufferManager.h"
-#include "IBLBaker.h"
 #include "ZNFramework.h"
 #include "ZNFramework/Graphics/ZNLight.h"
 #include <algorithm>
@@ -173,6 +172,6 @@ void Material::Bind()
 	{
 		tableDescHeap->SetSRV(queue->CopySceneForReading(), SRV_REGISTER::t0);
 		tableDescHeap->SetSRV(queue->GetGBufferManager()->GetWorldPosSRV(), SRV_REGISTER::t1);
-		tableDescHeap->SetSRV(queue->HasSkybox() ? queue->GetSkyboxSRV() : queue->GetIBLBaker()->GetPrefilteredSRV(), SRV_REGISTER::t2);
+		tableDescHeap->SetSRV(queue->GetReflectionSRV(), SRV_REGISTER::t2);
 	}
 }

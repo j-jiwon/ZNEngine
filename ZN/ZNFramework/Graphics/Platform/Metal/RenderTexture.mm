@@ -19,7 +19,9 @@ void RenderTexture::Init(uint32 width, uint32 height, MTLPixelFormat format, boo
 	desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
 	desc.storageMode = MTLStorageModePrivate;
 	Wrap([GetMetalDevice() newTextureWithDescriptor:desc]);
-	if (!withDepth)
+	if (format == kDepthFormat)
+		depth = texture;
+	if (!withDepth || depth)
 		return;
 	desc.pixelFormat = kDepthFormat;
 	desc.usage = MTLTextureUsageRenderTarget;
@@ -34,7 +36,7 @@ void RenderTexture::Wrap(id<MTLTexture> inTexture)
 		throw std::runtime_error("could not make a texture");
 	texture = inTexture;
 	depth = nil;
-	empty = true;
+	empty = depthEmpty = true;
 }
 
 void RenderTexture::Resize(uint32 width, uint32 height)
@@ -44,19 +46,28 @@ void RenderTexture::Resize(uint32 width, uint32 height)
 
 MTLRenderPassDescriptor* RenderTexture::BeginPass(bool clear)
 {
-	const bool fresh = clear || empty;
 	MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
-	pass.colorAttachments[0].texture = texture;
-	pass.colorAttachments[0].loadAction = fresh ? MTLLoadActionClear : MTLLoadActionLoad;
-	pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-	pass.colorAttachments[0].clearColor = clearColor;
+	if (texture != depth)
+		AddColor(pass, 0, clear);
 	if (depth)
-	{
-		pass.depthAttachment.texture = depth;
-		pass.depthAttachment.loadAction = fresh ? MTLLoadActionClear : MTLLoadActionLoad;
-		pass.depthAttachment.storeAction = MTLStoreActionStore;
-		pass.depthAttachment.clearDepth = 1.0;
-	}
-	empty = false;
+		AddDepth(pass, clear);
 	return pass;
+}
+
+void RenderTexture::AddColor(MTLRenderPassDescriptor* pass, uint32 index, bool clear)
+{
+	pass.colorAttachments[index].texture = texture;
+	pass.colorAttachments[index].loadAction = clear || empty ? MTLLoadActionClear : MTLLoadActionLoad;
+	pass.colorAttachments[index].storeAction = MTLStoreActionStore;
+	pass.colorAttachments[index].clearColor = clearColor;
+	empty = false;
+}
+
+void RenderTexture::AddDepth(MTLRenderPassDescriptor* pass, bool clear)
+{
+	pass.depthAttachment.texture = depth;
+	pass.depthAttachment.loadAction = clear || depthEmpty ? MTLLoadActionClear : MTLLoadActionLoad;
+	pass.depthAttachment.storeAction = MTLStoreActionStore;
+	pass.depthAttachment.clearDepth = 1.0;
+	depthEmpty = false;
 }

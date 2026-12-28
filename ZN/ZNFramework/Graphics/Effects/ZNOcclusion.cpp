@@ -64,6 +64,7 @@ void ZNOcclusion::Draw(ZNRenderCommands& commands, ZNRenderTexture& worldPositio
 	commands.SetTexture(0, worldPosition);
 	commands.SetTexture(1, normal);
 	commands.SetTexture(2, shadowMap);
+	commands.SetTexture(3, shadowMap);
 	commands.SetConstants(0, &constants, sizeof(constants));
 	commands.Draw(3);
 	commands.End();

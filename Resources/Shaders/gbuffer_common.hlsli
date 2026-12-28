@@ -43,7 +43,9 @@ struct VS_OUT
     float3 ownPos : OWN0;
     float3 ownNormal : OWN1;
     nointerpolation float3 size : OWN2;
-    nointerpolation float3x3 axes : AXES;
+    nointerpolation float3 axisX : OWN3;
+    nointerpolation float3 axisY : OWN4;
+    nointerpolation float3 axisZ : OWN5;
 };
 
 struct PS_MRT_OUTPUT
@@ -69,7 +71,9 @@ VS_OUT Place(VS_IN input, float4x4 world)
     output.uv = input.uv;
 
     output.size = max(float3(length(world[0].xyz), length(world[1].xyz), length(world[2].xyz)), 1e-5f);
-    output.axes = float3x3(world[0].xyz / output.size.x, world[1].xyz / output.size.y, world[2].xyz / output.size.z);
+    output.axisX = world[0].xyz / output.size.x;
+    output.axisY = world[1].xyz / output.size.y;
+    output.axisZ = world[2].xyz / output.size.z;
     output.ownPos = input.pos * output.size;
     output.ownNormal = input.normal;
     return output;
@@ -101,7 +105,7 @@ PS_MRT_OUTPUT PS_Main(VS_OUT input)
     float4 armSample = tex_arm.Sample(sam_0, input.uv);
     float3 arm = useARMTexture < 0.5 ? float3(ao, roughness, metallic) : armSample.rgb;
 
-    ApplyPattern((int)(surface + 0.5), input.ownPos, input.ownNormal, input.size, input.axes, baseColor, arm.g, N);
+    ApplyPattern((int)(surface + 0.5), input.ownPos, input.ownNormal, input.size, float3x3(input.axisX, input.axisY, input.axisZ), baseColor, arm.g, N);
 
     output.baseColor = float4(baseColor, albedoColor.a);
     output.normal = float4(N * 0.5 + 0.5, 1.0); // Encode [-1,1] to [0,1]

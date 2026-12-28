@@ -1,4 +1,5 @@
 #include "RenderCommands.h"
+#include "CubeTexture.h"
 #include "Mesh.h"
 #include "Pipeline.h"
 #include "RenderTexture.h"
@@ -34,7 +35,27 @@ RenderCommands::RenderCommands(id<MTLCommandBuffer> inFrame)
 
 void RenderCommands::Begin(ZNRenderTexture& target, bool clear)
 {
-	pass = [frame renderCommandEncoderWithDescriptor:static_cast<RenderTexture&>(target).BeginPass(clear)];
+	Start(static_cast<RenderTexture&>(target).BeginPass(clear));
+}
+
+void RenderCommands::Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear)
+{
+	MTLRenderPassDescriptor* desc = [MTLRenderPassDescriptor renderPassDescriptor];
+	for (size_t i = 0; i < targets.size(); ++i)
+		static_cast<RenderTexture*>(targets[i])->AddColor(desc, static_cast<uint32>(i), clear);
+	if (depth)
+		static_cast<RenderTexture*>(depth)->AddDepth(desc, clear);
+	Start(desc);
+}
+
+void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, uint32 mip)
+{
+	Start(static_cast<CubeTexture&>(target).BeginPass(side, mip));
+}
+
+void RenderCommands::Start(MTLRenderPassDescriptor* desc)
+{
+	pass = [frame renderCommandEncoderWithDescriptor:desc];
 
 	// s0, s1, s2: the same as in the D3D12 RootSignature.
 	static id<MTLSamplerState> samplers[] = {
@@ -51,11 +72,21 @@ void RenderCommands::End()
 	pass = nil;
 }
 
+void RenderCommands::Copy(ZNRenderTexture& from, ZNRenderTexture& to)
+{
+	id<MTLBlitCommandEncoder> blit = [frame blitCommandEncoder];
+	[blit copyFromTexture:static_cast<RenderTexture&>(from).GetTexture() toTexture:static_cast<RenderTexture&>(to).GetTexture()];
+	[blit endEncoding];
+	static_cast<RenderTexture&>(to).SetFilled();
+}
+
 void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 {
 	const Pipeline& own = static_cast<const Pipeline&>(pipeline);
 	[pass setRenderPipelineState:own.GetState()];
 	[pass setDepthStencilState:own.GetDepth()];
+	[pass setFrontFacingWinding:MTLWindingCounterClockwise];
+	[pass setCullMode:own.HidesBackFaces() ? MTLCullModeBack : MTLCullModeNone];
 }
 
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
@@ -66,6 +97,11 @@ void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
 {
 	[pass setFragmentTexture:static_cast<const Texture&>(texture).GetTexture() atIndex:slot];
+}
+
+void RenderCommands::SetTexture(uint32 slot, const ZNCubeTexture& texture)
+{
+	[pass setFragmentTexture:static_cast<const CubeTexture&>(texture).GetTexture() atIndex:slot];
 }
 
 void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)

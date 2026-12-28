@@ -10,7 +10,7 @@
 // Legacy FXC always reads StructuredBuffer<float4x4> elements as column-major, while the CPU side
 // writes row-major ZNMatrix4 bytes, so gInstanceWorlds holds each matrix's TRANSPOSE from HLSL's
 // point of view. Compensated by swapping the mul() operand order for gWorld only:
-// mul(M^T, v) == mul(v, M). Same reasoning as gbuffer_instanced.hlsli.
+// mul(M^T, v) == mul(v, M).
 #include "forward_pbr_common.hlsli"
 
 cbuffer cbViewProj : register(b0)

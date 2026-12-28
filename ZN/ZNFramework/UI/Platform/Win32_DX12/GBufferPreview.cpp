@@ -4,7 +4,6 @@
 #include "ZNFramework/UI/ImGuiAnchor.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GBufferManager.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/ShadowMap.h"
 #include "imgui.h"
 #include <algorithm>
 
@@ -13,7 +12,7 @@ using namespace ZNFramework;
 void Platform::Direct3D::DrawGBufferPreview(ImGuiLayer& layer, ID3D12Device* device, CommandQueue& queue)
 {
     GBufferManager* gbufferMgr = queue.GetGBufferManager();
-    ShadowMap* shadowMapPtr    = queue.GetShadowMap();
+    RenderTexture* shadowMapPtr = queue.GetShadowMap();
 
     // Refresh descriptors every frame so GBuffer resize is automatically reflected
     ImTextureID baseColorTexId = layer.SetTexture(device, gbufferMgr->GetBaseColorSRV(), 1);
