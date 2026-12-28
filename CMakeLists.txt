@@ -80,7 +80,7 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
+			bloom_threshold bloom_downsample bloom_upsample tonemap comic antialias)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})

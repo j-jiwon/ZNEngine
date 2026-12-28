@@ -20,6 +20,7 @@ void ZNApplicationContext::SetScene(ZNScene* scene)
 	scene->ApplySkybox();
 	scene->ApplyBloom();
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
+	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 
 	if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow())
 		FitCamera(window->Width(), window->Height());

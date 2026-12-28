@@ -1,0 +1,176 @@
+#include "StyleDoorScene.h"
+#include "TestApp/UI/UILayout.h"
+#include "ZNFramework/Simulation/Rules/PhysicsRule.h"
+#include "ZNFramework/Simulation/Rules/ReturnFallenRule.h"
+#include "ZNFramework/Simulation/Rules/WalkRule.h"
+#include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+
+using namespace ZNFramework;
+
+namespace
+{
+    constexpr float kDistance = 3.6f;    // of the camera from the person, m
+    constexpr float kShoulder = 0.45f, kHigher = 0.35f;   // it looks over the shoulder: straight ahead leads through the door
+    constexpr float kFrame = 0.28f;      // the camera stays this far from the edge of an opening, m
+    constexpr float kAboveGround = 0.3f;
+    constexpr float kDegrees = 57.2957795f;
+}
+
+StyleDoorScene::StyleDoorScene()
+    : WorldScene("doors.json")
+{
+}
+
+void StyleDoorScene::Initialize()
+{
+    ZNCamera* cam = new ZNCamera();
+    cam->SetPosition(ZNVector3(2.5f, 1.6f, -5.0f));
+    cam->SetRotation(-3.0f, 0.0f);
+    cam->SetMoveSpeed(4.0f);
+    SetCamera(cam);
+
+    ZNDirectionalLight* light = Platform::CreateDirectionalLight();
+    light->SetDirection(ZNVector3(-0.55f, -0.75f, 0.42f));
+    light->SetIntensity(3.0f);
+    light->SetColor(ZNVector3(1.0f, 0.97f, 0.92f));
+    light->SetAmbientIntensity(0.55f);
+    SetDirectionalLight(light);
+
+    SetEnvCubemapTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
+    SetSkyboxTexture(GetResourcePath() / L"Textures" / L"studio_grey.jpg");
+
+    AddLook("ground", ZNVector4(0.42f, 0.42f, 0.43f, 1.0f), 0.75f, 0.0f, SurfacePattern::Concrete);
+    AddLook("oak",    ZNVector4(0.50f, 0.31f, 0.16f, 1.0f), 0.55f, 0.0f, SurfacePattern::Wood);
+    AddLook("red",    ZNVector4(0.55f, 0.06f, 0.05f, 1.0f), 0.40f);
+    AddLook("teal",   ZNVector4(0.03f, 0.30f, 0.32f, 1.0f), 0.40f);
+    AddLook("yellow", ZNVector4(0.75f, 0.45f, 0.04f, 1.0f), 0.40f);
+
+    // The figure keeps its materials for as long as the scene is there.
+    const auto look = [this](ZNVector4 color, float roughness, SurfacePattern pattern = SurfacePattern::Plain) { return CreateMaterial(color, roughness, pattern); };
+    figure.Build(*this, { look(ZNVector4(0.66f, 0.42f, 0.30f, 1.0f), 0.55f), look(ZNVector4(0.06f, 0.04f, 0.035f, 1.0f), 0.60f),
+                          look(ZNVector4(0.60f, 0.07f, 0.06f, 1.0f), 0.85f, SurfacePattern::Fabric), look(ZNVector4(0.04f, 0.08f, 0.20f, 1.0f), 0.90f, SurfacePattern::Fabric),
+                          look(ZNVector4(0.80f, 0.80f, 0.78f, 1.0f), 0.60f) });
+
+    SetComparable(false);
+    SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
+    LoadWorldFile();
+    if (simulation)
+        simulation->Play();
+}
+
+void StyleDoorScene::AddRules(ZNSim::Simulation& sim)
+{
+    sim.AddRule(std::make_unique<ZNSim::WalkRule>());
+    sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
+    sim.AddRule(std::make_unique<ZNSim::ReturnFallenRule>(-10.0f));
+}
+
+// The opening of a door is below its top and between its sides.
+void StyleDoorScene::FindDoors()
+{
+    style.doors.clear();
+    for (const ZNSim::Object& object : simulation->GetWorld().GetObjects())
+    {
+        if (!std::string_view(object.name).starts_with("door_") || !std::string_view(object.name).ends_with("_top"))
+            continue;
+        StyleDoor& door = style.doors.emplace_back();
+        door.across = object.pose.rotation.Rotate(ZNVector3(1.0f, 0.0f, 0.0f));
+        door.halfWidth = object.shape.halfExtents.x;
+        door.halfHeight = 0.5f * (object.pose.position.y - object.shape.halfExtents.y);
+        door.middle = ZNVector3(object.pose.position.x, door.halfHeight, object.pose.position.z);
+    }
+}
+
+void StyleDoorScene::Update(float deltaTime)
+{
+    WorldScene::Update(deltaTime);
+    ZNCamera* cam = GetCamera();
+    const ZNSim::Object* object = simulation ? simulation->GetWorld().Find("person") : nullptr;
+    if (!cam || !object || !object->walk)
+        return;
+
+    FindDoors();
+    const ZNVector3 now = simulation->GetBlendedPose(*object).position;
+    if (simulation->GetTime() < time)   // back to the start
+    {
+        personDrawn = false;
+        entered = -1;
+        person = now;
+        eye = cam->GetPosition();
+        style.cameraDrawn = false;
+    }
+    time = simulation->GetTime();
+    for (size_t i = 0; i < style.doors.size(); ++i)
+        if (style.doors[i].IsBetween(person, now))
+        {
+            personDrawn = !personDrawn;
+            entered = static_cast<int>(i);
+        }
+    person = now;
+
+    const View seen = GetView();
+    if (seen == View::Follow)
+        KeepBehind(now);
+    else
+        entered = -1;
+    // The camera that goes with the person is in the same style, unless there is a door between them.
+    // On its own it changes where it flies through one.
+    const ZNVector3 at = cam->GetPosition();
+    if (seen == View::Free)
+        style.cameraDrawn ^= style.AreBetween(eye, at);
+    else
+        style.cameraDrawn = personDrawn != style.AreBetween(now, at);
+    eye = at;
+    ZNGraphicsContext::GetInstance().SetStyleDoors(style);
+
+    figure.SetVisible(seen != View::Walk);
+    figure.Update(now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), object->velocity, object->walk->onGround,
+                  simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f, personDrawn && twelve ? 12.0f : 0.0f);
+
+    // Shadows only where the person is, in steps so that their edges do not crawl.
+    SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
+}
+
+// The camera goes through the same door as the person, and until then sees them through its opening.
+void StyleDoorScene::KeepBehind(const ZNVector3& now)
+{
+    ZNCamera& cam = *GetCamera();
+    ZNVector3 at = cam.GetPosition() + cam.GetRight() * kShoulder + ZNVector3(0.0f, kHigher, 0.0f);
+    if (entered >= 0 && entered < static_cast<int>(style.doors.size()))
+    {
+        const StyleDoor& door = style.doors[entered];
+        const float mine = door.Side(now), its = door.Side(at);
+        if ((mine < 0.0f) == (its < 0.0f))
+            entered = -1;
+        else
+        {
+            const float part = mine / (mine - its);   // of the way to the camera that is in front of the door
+            const ZNVector3 way = at - now, through = now + way * part - door.middle;
+            const float sideways = ZNVector3::Dot(through, door.across);
+            const float widest = door.halfWidth - kFrame, highest = door.halfHeight - kFrame;
+            const ZNVector3 allowed = way + (door.across * (std::clamp(sideways, -widest, widest) - sideways)
+                                             + ZNVector3(0.0f, std::clamp(through.y, -highest, highest) - through.y, 0.0f)) * (1.0f / (std::max)(part, 0.01f));
+            // Turns by as much as it moved around the person, who so stays at the same place in the picture.
+            const auto around = [](const ZNVector3& v) { return std::atan2(v.x, v.z); };
+            const auto above = [](const ZNVector3& v) { return std::atan2(v.y, std::sqrt(v.x * v.x + v.z * v.z)); };
+            const float turn = std::remainder(around(allowed) - around(way), 6.2831853f), tilt = above(way) - above(allowed);
+            if (std::fabs(turn) + std::fabs(tilt) > 1e-4f)
+                cam.SetRotation((cam.GetPitch() + tilt) * kDegrees, (cam.GetYaw() + turn) * kDegrees);
+            at = now + allowed;
+        }
+    }
+    at.y = (std::max)(at.y, kAboveGround);
+    cam.SetPosition(at);
+}
+
+bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
+{
+    UILayout::Value("Here", "%s", personDrawn ? "drawn" : "as it is");
+    ImGui::Checkbox("12 poses a second", &twelve);
+    ImGui::SetItemTooltip("Drawn, the person moves like in a film made by hand");
+    RenderWalkHelp();
+    return false;
+}

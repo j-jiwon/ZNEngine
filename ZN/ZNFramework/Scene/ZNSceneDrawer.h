@@ -31,8 +31,10 @@ namespace ZNFramework
 		void Resize(uint32 width, uint32 height);
 		// The target is RGBA16F and as large as this. What was in it is gone.
 		void Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
-		// Where in the world each pixel is, for ZNToneMapping under water.
+		// What is seen at each pixel, for the effects after this: where in the world, facing where, its own color.
 		ZNRenderTexture& GetPositions() const;
+		ZNRenderTexture& GetNormals() const;
+		ZNRenderTexture& GetBaseColors() const;
 
 	private:
 		void DrawShadows(ZNRenderCommands& commands, const ZNScene& scene);

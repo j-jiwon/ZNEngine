@@ -87,6 +87,8 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 ZNSceneDrawer::~ZNSceneDrawer() = default;
 
 ZNRenderTexture& ZNSceneDrawer::GetPositions() const { return *surfaces[WorldPosition]; }
+ZNRenderTexture& ZNSceneDrawer::GetNormals() const { return *surfaces[Normal]; }
+ZNRenderTexture& ZNSceneDrawer::GetBaseColors() const { return *surfaces[BaseColor]; }
 
 void ZNSceneDrawer::Resize(uint32 width, uint32 height)
 {

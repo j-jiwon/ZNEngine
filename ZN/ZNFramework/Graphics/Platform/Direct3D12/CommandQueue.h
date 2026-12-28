@@ -22,6 +22,7 @@ class ZNLighting;
 class ZNOcclusion;
 class ZNToneMapping;
 class ZNAntialias;
+class ZNComic;
 class ZNSky;
 class ZNCamera;
 class ZNMatrix4;
@@ -37,6 +38,7 @@ struct Effects
     ZNSky*         sky         = nullptr;
     ZNBloom*       bloom       = nullptr;
     ZNToneMapping* toneMapping = nullptr;
+    ZNComic*       comic       = nullptr;   // only with style doors
     ZNAntialias*   antialias   = nullptr;
 };
 
@@ -45,6 +47,7 @@ struct ScreenTargets
 {
     RenderTexture* sceneCopy    = nullptr;   // SceneColor before water is drawn into it
     RenderTexture* picture      = nullptr;   // tone mapped, before ZNAntialias
+    RenderTexture* drawnPicture = nullptr;   // the same after ZNComic
 };
 
 class CommandQueue : public ZNCommandQueue

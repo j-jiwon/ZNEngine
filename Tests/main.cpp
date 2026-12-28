@@ -18,6 +18,7 @@
 #include "ZNFramework/Simulation/Rules/WalkRule.h"
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
+#include "ZNFramework/Graphics/StyleDoors.h"   // only a header
 #include "ZNFramework/Math/ZNTransform.h"
 #include <algorithm>
 #include <cmath>
@@ -2883,6 +2884,40 @@ namespace
 				CHECK(object.pose.position.y > -3.0f && object.pose.position.y < 1.5f);
 	}
 
+	void TestStyleDoors(const std::filesystem::path& resources)
+	{
+		using ZNFramework::StyleDoor;
+		ZNFramework::StyleDoors style;
+		style.doors = { StyleDoor{ ZNVector3(0, 1, 4), ZNVector3(1, 0, 0), 0.9f, 1.0f }, StyleDoor{ ZNVector3(0, 1, 10), ZNVector3(1, 0, 0), 0.9f, 1.0f } };
+		const ZNVector3 start(0, 1, 0);
+		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 3.9f)));
+		CHECK(style.AreBetween(start, ZNVector3(0, 1, 4.1f)));
+		CHECK(style.AreBetween(ZNVector3(0, 1, 4.1f), start));      // and back
+		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 12)));       // two doors: as before
+		CHECK(!style.AreBetween(start, ZNVector3(3, 1, 5)));        // past it
+		CHECK(!style.AreBetween(start, ZNVector3(0, 6, 5)));        // over it
+		style.doors = { StyleDoor{ ZNVector3(4, 1, 0), ZNVector3(0, 0, 1), 0.9f, 1.0f } };   // turned
+		CHECK(style.AreBetween(start, ZNVector3(5, 1, 0.5f)));
+		CHECK(!style.AreBetween(start, ZNVector3(0, 1, 5)));
+
+		// Straight ahead leads through the doors of the scene.
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "doors.json", desc, error));
+		Simulation sim(desc);
+		sim.AddRule(std::make_unique<WalkRule>());
+		sim.AddRule(std::make_unique<PhysicsRule>());
+		Object* person = sim.GetWorld().Find("person");
+		CHECK(person && person->walk);
+		if (!person || !person->walk)
+			return;
+		person->walk->wish = ZNVector3(0, 0, 1);
+		person->walk->hurry = true;
+		for (int i = 0; i < 4 * 240; ++i)
+			sim.Step();
+		CHECK(person->pose.position.z > 17.0f && std::fabs(person->pose.position.x) < 0.05f && person->walk->onGround);
+	}
+
 	// A box to stand on, with a door, between two storeys 3 m apart.
 	void TestElevator()
 	{
@@ -3263,6 +3298,7 @@ int main(int argc, char** argv)
 		TestDrag();
 		TestTouch();
 		TestElevator();
+		TestStyleDoors(resources);
 		TestComparison();
 		TestCircuit();
 		TestBreaker();

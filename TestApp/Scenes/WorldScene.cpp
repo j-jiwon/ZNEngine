@@ -34,6 +34,15 @@ WorldScene::WorldScene(std::string worldFile)
 
 WorldScene::~WorldScene() = default;
 
+ZNMaterial* WorldScene::CreateMaterial(ZNVector4 color, float roughness, SurfacePattern pattern)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, 0.0f, roughness));
+    MaterialParams params = materials.back()->GetParams();
+    params.SetSurface(pattern);
+    materials.back()->SetParams(params);
+    return materials.back().get();
+}
+
 void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, float metallic, SurfacePattern pattern)
 {
     materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, metallic, roughness));
@@ -522,6 +531,15 @@ void WorldScene::ShowView(View view)
     OnView(view);
 }
 
+// The keys belong to the person: seen from inside, or from behind.
+bool WorldScene::IsWalking() const
+{
+    if (!simulation || (shownView != View::Walk && shownView != View::Follow))
+        return false;
+    const ZNSim::Object* person = FindPerson(simulation->GetWorld());
+    return person && (shownView == View::Walk || person->name == viewed);
+}
+
 // What the keys mean for the person. In water they go where the eyes look, on land only around.
 void WorldScene::Walk()
 {
@@ -529,7 +547,7 @@ void WorldScene::Walk()
         return;
     ZNVector3 wish;
     bool up = false, hurry = false;
-    if (const ZNCamera* cam = GetCamera(); cam && shownView == View::Walk)
+    if (const ZNCamera* cam = GetCamera(); cam && IsWalking())
     {
         const auto axis = [](KEY_TYPE more, KEY_TYPE less) { return (IsHeld(more) ? 1.0f : 0.0f) - (IsHeld(less) ? 1.0f : 0.0f); };
         const bool swims = FindPerson(simulation->GetWorld())->walk->submerged > 0.6f;
@@ -681,7 +699,7 @@ void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
     case KEY_TYPE::KEY_P: TogglePlay(); break;
     case KEY_TYPE::KEY_N: StepAll(); break;
     case KEY_TYPE::KEY_R: ResetAll(); break;
-    case KEY_TYPE::KEY_C: wantsCompare = true; break;
+    case KEY_TYPE::KEY_C: wantsCompare = comparable; break;
     case KEY_TYPE::KEY_M:
         if (sounds)
             sounds->on = !sounds->on;
@@ -1006,9 +1024,12 @@ void WorldScene::RenderTopBar()
     ImGui::TextDisabled("%.1f s", simulation->GetTime());
     ImGui::SetItemTooltip("Step %llu", static_cast<unsigned long long>(simulation->GetStepCount()));
     ImGui::SameLine(left + 70.0f);   // the same place, however long the number
-    if (UILayout::Toggle("Compare", second != nullptr))
-        wantsCompare = true;
-    ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    if (comparable)
+    {
+        if (UILayout::Toggle("Compare", second != nullptr))
+            wantsCompare = true;
+        ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    }
     if (views.size() > 1)
     {
         std::vector<const char*> names;
@@ -1027,7 +1048,7 @@ void WorldScene::RenderTopBar()
 
 void WorldScene::RenderWalkHelp()
 {
-    if (shownView != View::Walk || !simulation)
+    if (!IsWalking())
         return;
     const ZNSim::Object* person = FindPerson(simulation->GetWorld());
     if (!person)

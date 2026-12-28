@@ -133,6 +133,8 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLighting.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSky.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNComic.h" />
+    <ClInclude Include="ZNFramework\Graphics\StyleDoors.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNToneMapping.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Lights\DirectionalLight.h" />
@@ -255,6 +257,7 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLampShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNComic.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Lights\DirectionalLight.cpp" />

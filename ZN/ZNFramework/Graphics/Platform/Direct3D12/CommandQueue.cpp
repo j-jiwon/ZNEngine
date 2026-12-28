@@ -8,6 +8,7 @@
 #include "GBufferManager.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNComic.h"
 #include "ZNFramework/Graphics/Effects/ZNImageLight.h"
 #include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
@@ -269,8 +270,13 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.AddPass(std::make_unique<EffectPass>("ToneMapping", [this]() {
             effects.toneMapping->Draw(commands, *sceneColorRT, effects.bloom->GetResult(), gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.picture);
         }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Comic", [this]() {
+            if (ZNComic::IsNeeded())
+                effects.comic->Draw(commands, *screenTargets.picture, gbufferManager->Get(GBufferManager::BaseColor), gbufferManager->Get(GBufferManager::Normal),
+                                    gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.drawnPicture);
+        }));
         renderGraph.AddPass(std::make_unique<EffectPass>("Antialias", [this]() {
-            effects.antialias->Draw(commands, *screenTargets.picture, swapChain->GetBackBuffer());
+            effects.antialias->Draw(commands, ZNComic::IsNeeded() ? *screenTargets.drawnPicture : *screenTargets.picture, swapChain->GetBackBuffer());
         }));
     }
 
@@ -366,6 +372,7 @@ void CommandQueue::ImportScreenTargets()
         return;
     renderGraph.Import("SceneCopy", *screenTargets.sceneCopy);
     renderGraph.Import("Picture", *screenTargets.picture);
+    renderGraph.Import("DrawnPicture", *screenTargets.drawnPicture);
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()

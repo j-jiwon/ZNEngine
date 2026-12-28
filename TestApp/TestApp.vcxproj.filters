@@ -55,6 +55,18 @@
     <ClInclude Include="Scenes\PoolScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
+    <ClCompile Include="Scenes\Mannequin.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\Mannequin.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClCompile Include="Scenes\StyleDoorScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClInclude Include="Scenes\StyleDoorScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
     <ClInclude Include="Scenes\SceneManager.h">
       <Filter>Scenes</Filter>
     </ClInclude>

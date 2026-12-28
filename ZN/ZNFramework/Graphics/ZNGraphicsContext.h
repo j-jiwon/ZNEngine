@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "ZNFramework/Graphics/StyleDoors.h"
 #include "ZNFramework/Math/ZNVector3.h"
 
 namespace ZNFramework
@@ -158,6 +159,10 @@ namespace ZNFramework
         // Set by the scene every frame. The time, in seconds, moves ripples and the light below them.
         void SetUnderWater(const UnderWater& water) { underWater = water; }
         const UnderWater& GetUnderWater() const { return underWater; }
+        // Doors to another style, for ZNComic. None unless the scene that is shown sets them.
+        void SetStyleDoors(const StyleDoors& doors) { styleDoors = doors; }
+        const StyleDoors& GetStyleDoors() const { return styleDoors; }
+
         void  SetWaterTime(float seconds) { waterTime = seconds; }
         float GetWaterTime() const { return waterTime; }
 
@@ -179,6 +184,7 @@ namespace ZNFramework
         ZNShader* gbufferFrontInstancedShader = nullptr;
         ZNShader* shadowInstancedShader = nullptr;
         UnderWater underWater;
+        StyleDoors styleDoors;
         float waterTime = 0.f;
         bool instancingEnabled = true;
         bool tearingAllowed = false;
