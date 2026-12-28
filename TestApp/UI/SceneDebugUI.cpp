@@ -233,9 +233,19 @@ void SceneDebugUI::RenderDebugEntries()
 // The scene, how it plays, and at the right end what is there in every scene.
 void SceneDebugUI::RenderTopBar()
 {
-    if (ImGui::BeginViewportSideBar("##bar", ImGui::GetMainViewport(), ImGuiDir_Up, UILayout::BarHeight,
-                                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings))
+    // A white menu bar with a black line below it. What is in it has no outlines.
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(255, 255, 255, 255));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    const bool shown = ImGui::BeginViewportSideBar("##bar", ImGui::GetMainViewport(), ImGuiDir_Up, UILayout::BarHeight,
+                                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (shown)
     {
+        const ImVec2 corner = ImGui::GetWindowPos();
+        const float below = corner.y + ImGui::GetWindowHeight();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(corner.x, below - 1.0f), ImVec2(corner.x + ImGui::GetWindowWidth(), below), IM_COL32(0, 0, 0, 255));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
         const auto gap = [] {
             ImGui::SameLine(0.0f, 14.0f);
             ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
@@ -245,7 +255,7 @@ void SceneDebugUI::RenderTopBar()
 
         const auto& entries = SceneManager::Get().GetEntries();
         const int current = SceneManager::Get().GetCurrentIndex();
-        ImGui::SetNextItemWidth(170.0f);
+        ImGui::SetNextItemWidth(140.0f);
         if (ImGui::BeginCombo("##scene", current >= 0 ? entries[current].name.c_str() : "", ImGuiComboFlags_HeightLargest))
         {
             for (int i = 0; i < static_cast<int>(entries.size()); ++i)
@@ -277,14 +287,15 @@ void SceneDebugUI::RenderTopBar()
             visible = false;
         ImGui::SetItemTooltip("F2");
 
-        ImGui::SetNextWindowPos(ImVec2(left, UILayout::Top() - UILayout::Margin + 4.0f));
+        ImGui::PopStyleVar();
+        ImGui::SetNextWindowPos(ImVec2(left, UILayout::Top() - UILayout::Margin - 1.0f));
         if (ImGui::BeginPopup("tools"))
         {
-            ImGui::Checkbox("Objects", &showObjects);
-            ImGui::Checkbox("Statistics", &showStatistics);
-            ImGui::Checkbox("Rendering", &showRendering);
+            UILayout::Checkbox("Objects", &showObjects);
+            UILayout::Checkbox("Statistics", &showStatistics);
+            UILayout::Checkbox("Rendering", &showRendering);
             if (ZNGraphicsContext::GetInstance().GetCommandQueue())   // not on the Mac
-                ImGui::Checkbox("G-buffer", &showGBuffer);
+                UILayout::Checkbox("G-buffer", &showGBuffer);
             if (onToolsExtras)
             {
                 ImGui::Separator();
@@ -301,17 +312,17 @@ void SceneDebugUI::RenderRendering(ZNScene* scene)
 {
     ZNGraphicsContext& gctx = ZNGraphicsContext::GetInstance();
     ZNCommandQueue* cq = gctx.GetCommandQueue();
-    UILayout::BeginTool("Rendering");
+    UILayout::BeginTool("Rendering", &showRendering);
 
     if (cq)   // not on the Mac
     {
         bool wireframe = (cq->GetViewMode() == ViewMode::Wireframe);
-        if (ImGui::Checkbox("Wireframe", &wireframe))
+        if (UILayout::Checkbox("Wireframe", &wireframe))
             cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
 
         // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
         bool tearing = gctx.IsTearingAllowed();
-        if (ImGui::Checkbox("Allow Tearing", &tearing))
+        if (UILayout::Checkbox("Allow Tearing", &tearing))
             gctx.SetTearingAllowed(tearing);
 
         // Off = every object issues its own draw, so that Statistics can be read before and after on an
@@ -319,15 +330,15 @@ void SceneDebugUI::RenderRendering(ZNScene* scene)
         // for the selection highlight (see ZNScene::InstancingUsable).
         bool instanced = gctx.IsInstancingEnabled();
         ImGui::BeginDisabled(wireframe);
-        if (ImGui::Checkbox("Instanced Draws", &instanced))
+        if (UILayout::Checkbox("Instanced Draws", &instanced))
             gctx.SetInstancingEnabled(instanced);
         ImGui::EndDisabled();
 
         // Only where the scene has any.
         if (!spotEntries.empty())
-            ImGui::Checkbox("Spotlight Indicators", &showSpotIndicators);
+            UILayout::Checkbox("Spotlight Indicators", &showSpotIndicators);
         if (!camEntries.empty())
-            ImGui::Checkbox("Camera Indicators", &showCamIndicators);
+            UILayout::Checkbox("Camera Indicators", &showCamIndicators);
     }
     if (onDebugExtras)
         onDebugExtras();
@@ -393,13 +404,13 @@ void SceneDebugUI::RenderLogPanel()
         LogChannel ch = static_cast<LogChannel>(i);
         bool on = log.IsChannelEnabled(ch);
         ImGui::SameLine();
-        if (ImGui::Checkbox(ZNLog::ChannelName(ch), &on))
+        if (UILayout::Checkbox(ZNLog::ChannelName(ch), &on))
             log.SetChannelEnabled(ch, on);
     }
 
     ImGui::SameLine(); if (ImGui::Button("Clear")) log.Clear();
     ImGui::SameLine(); const bool doCopy = ImGui::Button("Copy");
-    ImGui::SameLine(); ImGui::Checkbox("Auto", &logAutoScroll);
+    ImGui::SameLine(); UILayout::Checkbox("Auto", &logAutoScroll);
     ImGui::Separator();
 
     ImGui::BeginChild("log_scroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
@@ -409,10 +420,10 @@ void SceneDebugUI::RenderLogPanel()
         ImVec4 col;
         switch (e.level)
         {
-        case LogLevel::Trace: col = ImVec4(0.55f, 0.55f, 0.55f, 1.f); break;
-        case LogLevel::Warn:  col = ImVec4(0.95f, 0.80f, 0.20f, 1.f); break;
-        case LogLevel::Error: col = ImVec4(0.96f, 0.35f, 0.30f, 1.f); break;
-        default:              col = ImVec4(0.85f, 0.85f, 0.85f, 1.f); break;
+        case LogLevel::Trace: col = ImVec4(0.40f, 0.40f, 0.40f, 1.f); break;
+        case LogLevel::Warn:  col = ImVec4(0.55f, 0.35f, 0.00f, 1.f); break;
+        case LogLevel::Error: col = ImVec4(0.75f, 0.05f, 0.05f, 1.f); break;
+        default:              col = ImVec4(0.00f, 0.00f, 0.00f, 1.f); break;
         }
         char buf[1280];
         snprintf(buf, sizeof(buf), "[%llu][%s][%s] %s",
@@ -523,7 +534,7 @@ void SceneDebugUI::RenderStatistics(ZNScene* scene)
         }
     }
 
-    UILayout::BeginTool("Statistics");
+    UILayout::BeginTool("Statistics", &showStatistics);
     UILayout::Value("Frame", "%.2f ms", cpuMs);
     if (queue)
     {
@@ -553,7 +564,7 @@ void SceneDebugUI::RenderObjects(ZNScene* scene)
 {
     // The list scrolls by itself, so that what is selected stays in view below it.
     const float space = std::clamp(UILayout::ToolSpace(500.0f), 260.0f, 760.0f);
-    UILayout::BeginTool("Objects", space);
+    UILayout::BeginTool("Objects", &showObjects, space);
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputTextWithHint("##search", "Search", objectFilter.InputBuf, IM_ARRAYSIZE(objectFilter.InputBuf)))
         objectFilter.Build();
@@ -829,10 +840,11 @@ void SceneDebugUI::RenderToggle()
     ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x - UILayout::Margin, viewport->Pos.y + UILayout::Margin), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
     ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::Begin("##ui_toggle", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
     if (ImGui::Button("Show UI"))
         visible = true;
     ImGui::SetItemTooltip("F2");
     ImGui::End();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
 }

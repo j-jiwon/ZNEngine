@@ -88,7 +88,7 @@ namespace
     {
         if (!ImGui::BeginTable("columns", 1 + static_cast<int>(names.size())))
             return false;
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 104.0f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110.0f);
         for (size_t i = 0; i < names.size(); ++i)
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
         if (names.size() < 2)
@@ -715,7 +715,7 @@ bool BuildingScene::RenderWater(ZNSim::Simulation& sim)
         row("Street water", [&](int i) { slider(i, &ZNSim::PipePart::degrees, 2.0f, 30.0f, 1.0f, "%.0f \xC2\xB0""C"); });
         boilerRow("Boiler", [&](int i) {
             bool on = !world.IsControlOn(parts[i].control);
-            if (ImGui::Checkbox("##on", &on))
+            if (UILayout::Checkbox("##on", &on))
                 SetControl(parts[i].control, !on);
             ImGui::SameLine();
             RenderDegrees(flows[i].degrees);
@@ -735,14 +735,14 @@ bool BuildingScene::RenderWater(ZNSim::Simulation& sim)
         if (part < 0)
             return;
         bool on = world.IsControlOn(parts[part].control);
-        if (ImGui::Checkbox(id, &on))
+        if (UILayout::Checkbox(id, &on))
             SetControl(parts[part].control, on);
     };
     if (ImGui::BeginTable("taps", 7, ImGuiTableFlags_SizingFixedFit))
     {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch);
         for (const char* title : { "Cold", "Hot", "Drain", "cm", "\xC2\xB0""C", "l/s" })
-            ImGui::TableSetupColumn(title, ImGuiTableColumnFlags_WidthFixed, title[0] == 'l' || title[0] == 'c' || title[0] == '\xC2' ? 38.0f : 0.0f);
+            ImGui::TableSetupColumn(title, ImGuiTableColumnFlags_WidthFixed, title[0] == 'l' || title[0] == 'c' ? 32.0f : title[0] == '\xC2' ? 42.0f : 0.0f);
         ImGui::TableNextRow();
         for (int i = 0; i < 7; ++i)
         {
@@ -863,7 +863,7 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
         row("Breakers", [&](const Panel& panel) { slider(&ZNSim::CircuitPart::amps, 10.0f, 60.0f, "%.0f A", panel.ordinary); });
         row("Can trip", [&](const Panel& panel) {
             bool trips = !panel.breakers.empty() && parts[panel.breakers.front()].trips;
-            if (!ImGui::Checkbox("##trips", &trips))
+            if (!UILayout::Checkbox("##trips", &trips))
                 return;
             for (const int i : panel.breakers)
             {
@@ -889,8 +889,8 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
         {
             ImGui::TableSetupColumn("on");
             ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("load", ImGuiTableColumnFlags_WidthFixed, 70.0f);
-            ImGui::TableSetupColumn("amps", ImGuiTableColumnFlags_WidthFixed, 88.0f);
+            ImGui::TableSetupColumn("load", ImGuiTableColumnFlags_WidthFixed, 64.0f);
+            ImGui::TableSetupColumn("amps", ImGuiTableColumnFlags_WidthFixed, 100.0f);
             std::set<std::string> seen;
             for (const int i : panel.breakers)
             {
@@ -901,7 +901,7 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
                 ImGui::PushID(part.name.c_str());
                 ImGui::TableNextColumn();
                 bool on = !world.IsControlOn(part.control);
-                if (ImGui::Checkbox("##on", &on))
+                if (UILayout::Checkbox("##on", &on))
                     SetControl(part.control, !on);
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
@@ -912,7 +912,7 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
                 ImGui::TableNextColumn();
                 // Too much: how close it is to letting go.
                 if (flows[i].heat > 0.005f)
-                    ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "heat %.0f %%", 100.0f * flows[i].heat);
+                    ImGui::TextColored(ImVec4(0.75f, 0.05f, 0.05f, 1.0f), "heat %.0f %%", 100.0f * flows[i].heat);
                 else
                     ImGui::Text("%.1f / %.0f A", std::fabs(flows[i].amps), part.amps);
                 ImGui::SetItemTooltip("%.1f A of %.0f, heat %.0f %%", std::fabs(flows[i].amps), part.amps, 100.0f * flows[i].heat);
@@ -936,7 +936,7 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
                     ImGui::TableNextColumn();
                     bool on = world.IsControlOn(parts[i].control);
                     ImGui::BeginDisabled(automatic.count(parts[i].control) != 0);   // the boiler does that by itself
-                    if (ImGui::Checkbox("##on", &on))
+                    if (UILayout::Checkbox("##on", &on))
                         SetControl(parts[i].control, on);
                     ImGui::EndDisabled();
                     ImGui::TableNextColumn();
@@ -1014,11 +1014,14 @@ void BuildingScene::RenderElevators(ZNSim::Simulation& sim, bool& changed)
         if (found == breakerOf.end())
             return;
         bool on = !world.IsControlOn(found->second);
-        if (ImGui::Checkbox("##on", &on))
+        if (UILayout::Checkbox("##on", &on))
             SetControl(found->second, !on);
         ImGui::SetItemTooltip("%s", found->second.c_str());
     };
+    ImGui::EndTable();
     UILayout::Section("Conditions");
+    if (!BeginColumns(names))
+        return;
     row("Top speed", [&](size_t i) {
         if (!UILayout::Bar("##value", &elevators[i].speed, 0.1f, 2.5f, "%.2f m/s", ImGuiSliderFlags_AlwaysClamp))
             return;
@@ -1050,7 +1053,7 @@ void BuildingScene::RenderView()
         for (Storey& storey : storeys)
         {
             ImGui::TableNextColumn();
-            if (ImGui::Checkbox(storey.name.c_str(), &storey.shown))
+            if (UILayout::Checkbox(storey.name.c_str(), &storey.shown))
                 SetGroupShown(storey.group, storey.shown);
         }
         ImGui::EndTable();
@@ -1063,7 +1066,7 @@ void BuildingScene::RenderView()
         const Part& part = kParts[i];
         ImGui::PushID(part.name);
         bool shown = partsShown[i];
-        if (ImGui::Checkbox(part.name, &shown))
+        if (UILayout::Checkbox(part.name, &shown))
             ShowPart(i, shown);
         if (part.color.w > 0.0f)
         {

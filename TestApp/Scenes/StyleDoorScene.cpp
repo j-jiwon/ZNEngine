@@ -186,9 +186,9 @@ void StyleDoorScene::KeepBehind(const ZNVector3& now)
 bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     UILayout::Value("Here", "%s", personStyle == DrawingStyle::Real ? "as it is" : personStyle == DrawingStyle::Comic ? "comic" : "sketch");
-    ImGui::Checkbox("Fewer poses when drawn", &fewPoses);
+    UILayout::Checkbox("Fewer poses when drawn", &fewPoses);
     ImGui::SetItemTooltip("12 a second in the comic, 8 in the sketch, as in a film made by hand");
-    ImGui::Checkbox("Drawn effects", &marks);
+    UILayout::Checkbox("Drawn effects", &marks);
     ImGui::SetItemTooltip("The sounds of the feet, and in the comic also echoes and speed lines");
     RenderWalkHelp();
     return false;

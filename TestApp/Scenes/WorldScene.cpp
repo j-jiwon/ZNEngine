@@ -1,4 +1,5 @@
 #include "WorldScene.h"
+#include "SceneManager.h"
 #include "TestApp/UI/SceneDebugUI.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Simulation/ShapeMath.h"
@@ -756,10 +757,10 @@ void WorldScene::RenderUI()
             wantsReload = true;
         if (sounds)
         {
-            ImGui::Checkbox("Sound", &sounds->on);
+            UILayout::Checkbox("Sound", &sounds->on);
             ImGui::SetItemTooltip("M");
             ImGui::SetNextItemWidth(130.0f);
-            ImGui::SliderFloat("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
+            UILayout::Bar("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
         }
     };
     if (ui.IsVisible())
@@ -776,7 +777,7 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ZNSim::Volume& volume = volumes[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::Separator();
-        bool changed = ImGui::Checkbox(UILayout::Readable(volume.name).c_str(), &volume.on);
+        bool changed = UILayout::Checkbox(UILayout::Readable(volume.name).c_str(), &volume.on);
         ImGui::BeginDisabled(!volume.on);
         if (volume.gravity)
         {
@@ -801,7 +802,7 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
 // Every part of it, with its values.
 bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
 {
-    constexpr float kValues = 132.0f;   // in line with what follows the labels
+    constexpr float kValues = 124.0f;   // in line with what follows the labels
     bool anyChanged = false;
     std::vector<ZNSim::CircuitPart>& circuit = world.GetWorld().GetCircuit();
     for (size_t i = 0; i < circuit.size(); ++i)
@@ -829,7 +830,7 @@ bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
             ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(-1.0f, 0.0f), heat);
             changed = UILayout::Slider("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
             UILayout::Label("Can trip");
-            changed |= ImGui::Checkbox("##trips", &part.trips);
+            changed |= UILayout::Checkbox("##trips", &part.trips);
         }
         if (part.type == Type::Source)
             changed = UILayout::Slider("Voltage", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
@@ -865,7 +866,7 @@ void WorldScene::RenderDegrees(float degrees)
 {
     const ZNVector3 color = WarmthColor(degrees);
     const float most = (std::max)({ color.x, color.y, color.z });
-    ImGui::TextColored(ImVec4(0.3f + 0.7f * color.x / most, 0.3f + 0.7f * color.y / most, 0.3f + 0.7f * color.z / most, 1.0f), "%.0f \xC2\xB0""C", degrees);
+    ImGui::TextColored(ImVec4(0.6f * color.x / most, 0.6f * color.y / most, 0.6f * color.z / most, 1.0f), "%.0f \xC2\xB0""C", degrees);
 }
 
 static ImVec4 WireColor(float load)
@@ -881,9 +882,10 @@ void WorldScene::RenderLoad(float load)
     ImVec2 corner = ImGui::GetCursorScreenPos();
     corner.y += 0.5f * size.y - 5.0f;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_FrameBg), 4.0f);
+    draw->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_FrameBg));
     if (load > 0.005f)
-        draw->AddRectFilled(corner, ImVec2(corner.x + size.x * std::clamp(load, 0.06f, 1.0f), corner.y + 10.0f), ImGui::GetColorU32(WireColor(load)), 4.0f);
+        draw->AddRectFilled(corner, ImVec2(corner.x + size.x * std::clamp(load, 0.06f, 1.0f), corner.y + 10.0f), ImGui::GetColorU32(WireColor(load)));
+    draw->AddRect(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_Border));
     ImGui::Dummy(size);
 }
 
@@ -895,7 +897,7 @@ void WorldScene::RenderWireColor(float load)
 
 namespace
 {
-    constexpr ImU32 kColors[2] = { IM_COL32(90, 190, 255, 255), IM_COL32(255, 165, 60, 255) };
+    constexpr ImU32 kColors[2] = { IM_COL32(0, 70, 190, 255), IM_COL32(200, 70, 0, 255) };
 
     // The last seconds of the same object in both worlds.
     void DrawGraph(const ZNSim::RecordRule::Track* const (&tracks)[2], int quantity)
@@ -923,7 +925,8 @@ namespace
         const ImVec2 size(ImGui::GetContentRegionAvail().x, 100.0f), corner = ImGui::GetCursorScreenPos();
         const ImVec2 end(corner.x + size.x, corner.y + size.y);
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(corner, end, IM_COL32(20, 22, 28, 255));
+        draw->AddRectFilled(corner, end, IM_COL32(255, 255, 255, 255));
+        draw->AddRect(corner, end, IM_COL32(0, 0, 0, 255));
         draw->PushClipRect(corner, end, true);
         for (int which = 1; which >= 0; --which)
         {
@@ -935,9 +938,9 @@ namespace
         draw->PopClipRect();
         char text[32];
         snprintf(text, sizeof(text), "%.2f", high);
-        draw->AddText(ImVec2(corner.x + 4.0f, corner.y + 2.0f), IM_COL32(170, 170, 170, 255), text);
+        draw->AddText(ImVec2(corner.x + 4.0f, corner.y + 2.0f), ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
         snprintf(text, sizeof(text), "%.2f", low);
-        draw->AddText(ImVec2(corner.x + 4.0f, end.y - ImGui::GetTextLineHeight() - 2.0f), IM_COL32(170, 170, 170, 255), text);
+        draw->AddText(ImVec2(corner.x + 4.0f, end.y - ImGui::GetTextLineHeight() - 2.0f), ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
         ImGui::Dummy(size);
     }
 }
@@ -1038,7 +1041,7 @@ void WorldScene::RenderTopBar()
         int chosen = static_cast<int>(std::find(views.begin(), views.end(), shownView) - views.begin());
         ImGui::SameLine();
         ImGui::BeginGroup();
-        if (UILayout::Choose("views", names, chosen, 64.0f * names.size()))
+        if (UILayout::Choose("views", names, chosen, 70.0f * names.size()))
             ShowView(views[chosen]);
         ImGui::EndGroup();
         ImGui::SetItemTooltip("Where to see it from   (V)");
@@ -1066,7 +1069,7 @@ void WorldScene::RenderWalkHelp()
 
 void WorldScene::RenderScenePanel()
 {
-    UILayout::BeginScenePanel("World");
+    UILayout::BeginScenePanel(SceneManager::Get().GetEntries()[SceneManager::Get().GetCurrentIndex()].name.c_str());
     if (second)
         RenderComparison();
     else if (simulation)
