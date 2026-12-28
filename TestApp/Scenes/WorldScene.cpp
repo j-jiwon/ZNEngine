@@ -1,4 +1,5 @@
 #include "WorldScene.h"
+#include "SceneManager.h"
 #include "TestApp/UI/SceneDebugUI.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Simulation/ShapeMath.h"
@@ -33,6 +34,15 @@ WorldScene::WorldScene(std::string worldFile)
 }
 
 WorldScene::~WorldScene() = default;
+
+ZNMaterial* WorldScene::CreateMaterial(ZNVector4 color, float roughness, SurfacePattern pattern)
+{
+    materials.emplace_back(ZNMaterialFactory::CreatePBR(shader.get(), color, 0.0f, roughness));
+    MaterialParams params = materials.back()->GetParams();
+    params.SetSurface(pattern);
+    materials.back()->SetParams(params);
+    return materials.back().get();
+}
 
 void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, float metallic, SurfacePattern pattern)
 {
@@ -398,6 +408,12 @@ std::vector<std::string> WorldScene::SwitchesOn() const
     for (const ZNSim::PipePart& part : world.GetPlumbing())
         if (part.type == ZNSim::PipePart::Type::Cistern)
             std::erase(on, part.control);
+    for (const ZNSim::Elevator& elevator : world.GetElevators())   // it answers calls by itself
+    {
+        std::erase(on, elevator.pump);
+        for (size_t stop = 0; stop < elevator.stops.size(); ++stop)
+            std::erase(on, elevator.CallOf(static_cast<int>(stop)));
+    }
     return on;
 }
 
@@ -516,6 +532,15 @@ void WorldScene::ShowView(View view)
     OnView(view);
 }
 
+// The keys belong to the person: seen from inside, or from behind.
+bool WorldScene::IsWalking() const
+{
+    if (!simulation || (shownView != View::Walk && shownView != View::Follow))
+        return false;
+    const ZNSim::Object* person = FindPerson(simulation->GetWorld());
+    return person && (shownView == View::Walk || person->name == viewed);
+}
+
 // What the keys mean for the person. In water they go where the eyes look, on land only around.
 void WorldScene::Walk()
 {
@@ -523,7 +548,7 @@ void WorldScene::Walk()
         return;
     ZNVector3 wish;
     bool up = false, hurry = false;
-    if (const ZNCamera* cam = GetCamera(); cam && shownView == View::Walk)
+    if (const ZNCamera* cam = GetCamera(); cam && IsWalking())
     {
         const auto axis = [](KEY_TYPE more, KEY_TYPE less) { return (IsHeld(more) ? 1.0f : 0.0f) - (IsHeld(less) ? 1.0f : 0.0f); };
         const bool swims = FindPerson(simulation->GetWorld())->walk->submerged > 0.6f;
@@ -675,7 +700,7 @@ void WorldScene::OnKeyboardEvent(const KeyboardEvent& event)
     case KEY_TYPE::KEY_P: TogglePlay(); break;
     case KEY_TYPE::KEY_N: StepAll(); break;
     case KEY_TYPE::KEY_R: ResetAll(); break;
-    case KEY_TYPE::KEY_C: wantsCompare = true; break;
+    case KEY_TYPE::KEY_C: wantsCompare = comparable; break;
     case KEY_TYPE::KEY_M:
         if (sounds)
             sounds->on = !sounds->on;
@@ -732,10 +757,10 @@ void WorldScene::RenderUI()
             wantsReload = true;
         if (sounds)
         {
-            ImGui::Checkbox("Sound", &sounds->on);
+            UILayout::Checkbox("Sound", &sounds->on);
             ImGui::SetItemTooltip("M");
             ImGui::SetNextItemWidth(130.0f);
-            ImGui::SliderFloat("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
+            UILayout::Bar("##volume", &sounds->volume, 0.0f, 1.0f, "Volume %.2f", ImGuiSliderFlags_AlwaysClamp);
         }
     };
     if (ui.IsVisible())
@@ -752,7 +777,7 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
         ZNSim::Volume& volume = volumes[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::Separator();
-        bool changed = ImGui::Checkbox(UILayout::Readable(volume.name).c_str(), &volume.on);
+        bool changed = UILayout::Checkbox(UILayout::Readable(volume.name).c_str(), &volume.on);
         ImGui::BeginDisabled(!volume.on);
         if (volume.gravity)
         {
@@ -777,7 +802,7 @@ bool WorldScene::RenderConditions(ZNSim::Simulation& world)
 // Every part of it, with its values.
 bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
 {
-    constexpr float kValues = 132.0f;   // in line with what follows the labels
+    constexpr float kValues = 124.0f;   // in line with what follows the labels
     bool anyChanged = false;
     std::vector<ZNSim::CircuitPart>& circuit = world.GetWorld().GetCircuit();
     for (size_t i = 0; i < circuit.size(); ++i)
@@ -805,7 +830,7 @@ bool WorldScene::RenderCircuit(ZNSim::Simulation& world)
             ImGui::ProgressBar((std::min)(flow.heat, 1.0f), ImVec2(-1.0f, 0.0f), heat);
             changed = UILayout::Slider("Rated", &part.amps, 1.0f, 100.0f, "%.0f A", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
             UILayout::Label("Can trip");
-            changed |= ImGui::Checkbox("##trips", &part.trips);
+            changed |= UILayout::Checkbox("##trips", &part.trips);
         }
         if (part.type == Type::Source)
             changed = UILayout::Slider("Voltage", &part.volts, 1.0f, 400.0f, "%.0f V", ImGuiSliderFlags_AlwaysClamp);
@@ -841,7 +866,7 @@ void WorldScene::RenderDegrees(float degrees)
 {
     const ZNVector3 color = WarmthColor(degrees);
     const float most = (std::max)({ color.x, color.y, color.z });
-    ImGui::TextColored(ImVec4(0.3f + 0.7f * color.x / most, 0.3f + 0.7f * color.y / most, 0.3f + 0.7f * color.z / most, 1.0f), "%.0f \xC2\xB0""C", degrees);
+    ImGui::TextColored(ImVec4(0.6f * color.x / most, 0.6f * color.y / most, 0.6f * color.z / most, 1.0f), "%.0f \xC2\xB0""C", degrees);
 }
 
 static ImVec4 WireColor(float load)
@@ -857,9 +882,10 @@ void WorldScene::RenderLoad(float load)
     ImVec2 corner = ImGui::GetCursorScreenPos();
     corner.y += 0.5f * size.y - 5.0f;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_FrameBg), 4.0f);
+    draw->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_FrameBg));
     if (load > 0.005f)
-        draw->AddRectFilled(corner, ImVec2(corner.x + size.x * std::clamp(load, 0.06f, 1.0f), corner.y + 10.0f), ImGui::GetColorU32(WireColor(load)), 4.0f);
+        draw->AddRectFilled(corner, ImVec2(corner.x + size.x * std::clamp(load, 0.06f, 1.0f), corner.y + 10.0f), ImGui::GetColorU32(WireColor(load)));
+    draw->AddRect(corner, ImVec2(corner.x + size.x, corner.y + 10.0f), ImGui::GetColorU32(ImGuiCol_Border));
     ImGui::Dummy(size);
 }
 
@@ -871,7 +897,7 @@ void WorldScene::RenderWireColor(float load)
 
 namespace
 {
-    constexpr ImU32 kColors[2] = { IM_COL32(90, 190, 255, 255), IM_COL32(255, 165, 60, 255) };
+    constexpr ImU32 kColors[2] = { IM_COL32(0, 70, 190, 255), IM_COL32(200, 70, 0, 255) };
 
     // The last seconds of the same object in both worlds.
     void DrawGraph(const ZNSim::RecordRule::Track* const (&tracks)[2], int quantity)
@@ -899,7 +925,8 @@ namespace
         const ImVec2 size(ImGui::GetContentRegionAvail().x, 100.0f), corner = ImGui::GetCursorScreenPos();
         const ImVec2 end(corner.x + size.x, corner.y + size.y);
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(corner, end, IM_COL32(20, 22, 28, 255));
+        draw->AddRectFilled(corner, end, IM_COL32(255, 255, 255, 255));
+        draw->AddRect(corner, end, IM_COL32(0, 0, 0, 255));
         draw->PushClipRect(corner, end, true);
         for (int which = 1; which >= 0; --which)
         {
@@ -911,9 +938,9 @@ namespace
         draw->PopClipRect();
         char text[32];
         snprintf(text, sizeof(text), "%.2f", high);
-        draw->AddText(ImVec2(corner.x + 4.0f, corner.y + 2.0f), IM_COL32(170, 170, 170, 255), text);
+        draw->AddText(ImVec2(corner.x + 4.0f, corner.y + 2.0f), ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
         snprintf(text, sizeof(text), "%.2f", low);
-        draw->AddText(ImVec2(corner.x + 4.0f, end.y - ImGui::GetTextLineHeight() - 2.0f), IM_COL32(170, 170, 170, 255), text);
+        draw->AddText(ImVec2(corner.x + 4.0f, end.y - ImGui::GetTextLineHeight() - 2.0f), ImGui::GetColorU32(ImGuiCol_TextDisabled), text);
         ImGui::Dummy(size);
     }
 }
@@ -1000,9 +1027,12 @@ void WorldScene::RenderTopBar()
     ImGui::TextDisabled("%.1f s", simulation->GetTime());
     ImGui::SetItemTooltip("Step %llu", static_cast<unsigned long long>(simulation->GetStepCount()));
     ImGui::SameLine(left + 70.0f);   // the same place, however long the number
-    if (UILayout::Toggle("Compare", second != nullptr))
-        wantsCompare = true;
-    ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    if (comparable)
+    {
+        if (UILayout::Toggle("Compare", second != nullptr))
+            wantsCompare = true;
+        ImGui::SetItemTooltip("Two worlds side by side   (C)");
+    }
     if (views.size() > 1)
     {
         std::vector<const char*> names;
@@ -1011,7 +1041,7 @@ void WorldScene::RenderTopBar()
         int chosen = static_cast<int>(std::find(views.begin(), views.end(), shownView) - views.begin());
         ImGui::SameLine();
         ImGui::BeginGroup();
-        if (UILayout::Choose("views", names, chosen, 64.0f * names.size()))
+        if (UILayout::Choose("views", names, chosen, 70.0f * names.size()))
             ShowView(views[chosen]);
         ImGui::EndGroup();
         ImGui::SetItemTooltip("Where to see it from   (V)");
@@ -1021,7 +1051,7 @@ void WorldScene::RenderTopBar()
 
 void WorldScene::RenderWalkHelp()
 {
-    if (shownView != View::Walk || !simulation)
+    if (!IsWalking())
         return;
     const ZNSim::Object* person = FindPerson(simulation->GetWorld());
     if (!person)
@@ -1039,7 +1069,7 @@ void WorldScene::RenderWalkHelp()
 
 void WorldScene::RenderScenePanel()
 {
-    UILayout::BeginScenePanel("World");
+    UILayout::BeginScenePanel(SceneManager::Get().GetEntries()[SceneManager::Get().GetCurrentIndex()].name.c_str());
     if (second)
         RenderComparison();
     else if (simulation)

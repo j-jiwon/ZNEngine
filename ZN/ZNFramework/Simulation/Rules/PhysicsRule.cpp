@@ -202,7 +202,10 @@ struct PhysicsRule::Impl
 	void Create(const World& world)
 	{
 		const JPH::uint count = static_cast<JPH::uint>(world.GetObjects().size());
-		const JPH::uint maxPairs = (std::max)(1024u, count * 16u);
+		// Fixed ones never meet each other. Room that is not needed costs time in every step, a lot of it in Debug.
+		const JPH::uint moving = static_cast<JPH::uint>(std::count_if(world.GetObjects().begin(), world.GetObjects().end(),
+			[](const Object& object) { return object.moves || object.carried; }));
+		const JPH::uint maxPairs = (std::max)(1024u, (std::min)(count, moving * 64u) * 16u);
 
 		links.clear();
 		walkers.clear();   // before the system they are in
@@ -237,8 +240,8 @@ struct PhysicsRule::Impl
 			else
 				shape = MakeShape(object);
 			JPH::BodyCreationSettings body(shape, ToJolt(object.pose.position), ToJolt(object.pose.rotation),
-				object.moves ? JPH::EMotionType::Dynamic : object.drive ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static,
-				object.moves || object.drive ? kMoving : kFixed);
+				object.moves ? JPH::EMotionType::Dynamic : object.carried ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static,
+				object.moves || object.carried ? kMoving : kFixed);
 			body.mUserData = links.size();            // index into World::GetObjects()
 			body.mFriction = object.friction;
 			body.mRestitution = object.bounce;
@@ -253,6 +256,12 @@ struct PhysicsRule::Impl
 			body.mMotionQuality = JPH::EMotionQuality::LinearCast;
 			// Without this, slow balls stop at the seams between the triangles of a mesh.
 			body.mEnhancedInternalEdgeRemoval = true;
+			if (object.carried && object.shape.type == Shape::Type::Mesh)
+			{
+				// Jolt cannot tell the mass of a mesh, and does not need it for what nothing can push.
+				body.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
+				body.mMassPropertiesOverride.SetMassAndInertiaOfSolidBox(JPH::Vec3::sReplicate(1.0f), 1000.0f);
+			}
 			if (object.moves)
 			{
 				body.mLinearVelocity = ToJolt(object.velocity);
@@ -260,7 +269,7 @@ struct PhysicsRule::Impl
 			}
 
 			const JPH::BodyID id = system->GetBodyInterfaceNoLock().CreateAndAddBody(
-				body, object.moves || object.drive ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+				body, object.moves || object.carried ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
 			links.push_back({ id, object.pose, object.velocity, object.spin });
 		}
 		system->OptimizeBroadPhase();
@@ -326,7 +335,7 @@ struct PhysicsRule::Impl
 			Link& link = links[i];
 			if (object.walk)
 				continue;
-			if (object.drive)
+			if (object.carried)
 			{
 				// Reach the new pose by moving through the step, so that it hits things at full speed.
 				bodies.MoveKinematic(link.body, ToJolt(object.pose.position), ToJolt(object.pose.rotation), dt);

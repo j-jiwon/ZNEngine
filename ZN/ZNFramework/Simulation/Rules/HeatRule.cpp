@@ -15,6 +15,8 @@ namespace
 	constexpr float kPipeLoss = 10.0f;      // W/m2 per degree, from a bare pipe to the air
 	constexpr float kBasinLoss = 50.0f;     // the same from open water, most of it by evaporation
 	constexpr float kHeaterHours = 3.0f;    // insulated
+	constexpr float kTankHours = 60.0f;     // the same, much larger
+	constexpr float kTankSlack = 3.0f;      // degrees that a tank may cool down before it is heated again
 	constexpr float kStart = 0.03f;         // l/s, from where on a heater notices that water is drawn
 	constexpr float kEnoughPower = 0.5f;    // of what a machine is made for. Below, it stands still
 	constexpr int   kCoolEvery = 24;        // steps: cooling is slow
@@ -36,7 +38,7 @@ void HeatRule::Begin(World& world)
 		Ends e;
 		e.from = number(part.from);
 		e.to = number(part.to);
-		flows[i].degrees = air;   // nobody used any water for a long time
+		flows[i].degrees = part.keeps ? part.degrees : air;   // nobody used any water for a long time
 		if (part.type == PipePart::Type::Pipe && !part.drain)
 		{
 			float length = 0.0f;
@@ -95,7 +97,8 @@ void HeatRule::Heat(World& world, size_t part, float dt)
 {
 	const PipePart& heater = world.GetPlumbing()[part];
 	PipeFlow& flow = world.GetPipeFlows()[part];
-	const bool wanted = !world.IsControlOn(heater.control) && std::fabs(flow.liters) >= kStart;
+	const bool cold = flow.degrees < heater.degrees - (flow.watts > 0.0f ? 0.05f : kTankSlack);
+	const bool wanted = !world.IsControlOn(heater.control) && (heater.keeps ? cold : std::fabs(flow.liters) >= kStart);
 	bool running = wanted;
 	for (const int object : ends[part].runs)
 		running = running && world.GetObjects()[object].power >= kEnoughPower;
@@ -125,7 +128,7 @@ void HeatRule::Cool(World& world, float seconds)
 				d += (air - d) * part;
 		}
 		else if (parts[i].type == PipePart::Type::Heater)
-			flow.degrees += (air - flow.degrees) * (1.0f - std::exp(-seconds / (3600.0f * kHeaterHours)));
+			flow.degrees += (air - flow.degrees) * (1.0f - std::exp(-seconds / (3600.0f * (parts[i].keeps ? kTankHours : kHeaterHours))));
 		else if (parts[i].type == PipePart::Type::Basin && flow.held > 0.0f)
 		{
 			size_t ring = 0;

@@ -3,6 +3,7 @@
 #include "ZNFramework/Application/Platform/ApplicationPlatform.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNDrawing.h"
 #include "ZNFramework/Graphics/Effects/ZNToneMapping.h"
 #include "ZNFramework/Graphics/Platform/Metal/RenderCommands.h"
 #include "ZNFramework/Graphics/Platform/Metal/RenderTexture.h"
@@ -40,9 +41,11 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* device
 	const uint32 width = own.Width(), height = own.Height();
 	sceneColor.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false));
 	picture.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA8, false));
+	drawnPicture.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA8, false));
 	drawer = std::make_unique<ZNSceneDrawer>(width, height);
 	bloom = std::make_unique<ZNBloom>(width, height);
 	toneMapping = std::make_unique<ZNToneMapping>();
+	drawing = std::make_unique<ZNDrawing>();
 	antialias = std::make_unique<ZNAntialias>();
 
 	imgui.Init(own);
@@ -57,6 +60,7 @@ void ApplicationContext::OnResize(uint32 width, uint32 height)
 {
 	sceneColor->Resize(width, height);
 	picture->Resize(width, height);
+	drawnPicture->Resize(width, height);
 	drawer->Resize(width, height);
 	bloom->Resize(width, height);
 	FitCamera(width, height);
@@ -115,5 +119,7 @@ void ApplicationContext::Render(RenderCommands& commands, RenderTexture& screen)
 	bloom->Draw(commands, *sceneColor);
 	toneMapping->SetBloomIntensity(currentScene->GetBloomIntensity());
 	toneMapping->Draw(commands, *sceneColor, bloom->GetResult(), drawer->GetPositions(), *picture);
-	antialias->Draw(commands, *picture, screen);
+	if (ZNDrawing::IsNeeded())
+		drawing->Draw(commands, *picture, drawer->GetBaseColors(), drawer->GetNormals(), drawer->GetPositions(), *drawnPicture);
+	antialias->Draw(commands, ZNDrawing::IsNeeded() ? *drawnPicture : *picture, screen);
 }

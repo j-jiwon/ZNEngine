@@ -58,12 +58,13 @@ protected:
     enum class View
     {
         Free,     // the camera goes wherever the keys and the mouse take it
-        Follow,   // looks at one object and moves along with it; the mouse turns around it
+        Follow,   // looks at one object and moves along with it; the mouse turns around it. A person walks as in Walk
         Ride,     // sits on top of it and looks where it goes
         Walk,     // through the eyes of the world's person, who goes where the keys say
     };
     void SetViews(std::vector<View> views, std::string object = {}, float distance = 5.0f);
     void ShowView(View view);
+    View GetView() const { return shownView; }
     void SetWalkingYaw(float degrees) { walkYaw = degrees; }   // which way the person looks at first
     virtual void OnView(View view) {}   // the view changed
     void RenderWalkHelp();              // the keys, and what the person is doing
@@ -80,7 +81,11 @@ protected:
     // The part of the scene that gets shadows; widened while two worlds are shown.
     void SetShadowArea(ZNFramework::ZNVector3 middle, float size, float farPlane);
 
+    void SetComparable(bool on) { comparable = on; }   // off: this scene has no use for a second world
+
     void LoadWorldFile();
+    // For what a scene adds itself. Kept until the scene is gone.
+    ZNFramework::ZNMaterial* CreateMaterial(ZNFramework::ZNVector4 color, float roughness, ZNFramework::SurfacePattern pattern);
     void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f,
                  ZNFramework::SurfacePattern pattern = ZNFramework::SurfacePattern::Plain);
     void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha. For glass as well
@@ -135,6 +140,7 @@ private:
     void RenderTopBar();
     void UpdateView(float deltaTime);
     void ShowWater();
+    bool IsWalking() const;
     void Walk();
     void PlayHits();
     void RenderScenePanel();
@@ -188,6 +194,7 @@ private:
     float       wet = 0.0f;              // the person, one frame ago
 
     int  pressedX = -1, pressedY = -1;   // where the left button went down
+    bool comparable = true;
     int  followed = 0;           // index into the tracks
     int  quantity = 0;           // what the graph shows
     int  shownWorld = 0;         // whose conditions the panel shows

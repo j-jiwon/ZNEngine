@@ -702,7 +702,7 @@ void VehicleScene::RenderData()
             scrubbing = true;   // Update() shows this exact frame and resets the interpolator
         }
         bool lp = logSource->IsLoop();
-        if (ImGui::Checkbox("Loop", &lp)) logSource->SetLoop(lp);
+        if (UILayout::Checkbox("Loop", &lp)) logSource->SetLoop(lp);
         ImGui::SameLine();
         ImGui::TextDisabled("%d frames at %.0f Hz", logSource->FrameCount(), logSource->GetSensorHz());
     }
@@ -758,7 +758,7 @@ void VehicleScene::RenderTraffic()
     ImGui::EndDisabled();
 
     bool instOn = ZNGraphicsContext::GetInstance().IsInstancingEnabled();
-    if (ImGui::Checkbox("Instanced draws", &instOn))
+    if (UILayout::Checkbox("Instanced draws", &instOn))
         ZNGraphicsContext::GetInstance().SetInstancingEnabled(instOn);
     ImGui::SameLine();
     ImGui::TextDisabled(instOn ? "one draw per mesh" : "one draw per object");

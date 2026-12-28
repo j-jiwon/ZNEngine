@@ -1,4 +1,5 @@
 #pragma once
+#include "NetworkSolver.h"
 #include "ZNFramework/Simulation/Rule.h"
 #include <vector>
 
@@ -38,6 +39,7 @@ namespace ZNSim
 		unsigned            controlChanges = 0;
 
 		std::vector<int>    island;   // per point: a point it is connected to, itself for the one that counts as 0 V
-		std::vector<double> matrix, volts;
+		std::vector<double> volts;
+		NetworkSolver       solver;
 	};
 }

@@ -87,6 +87,8 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 ZNSceneDrawer::~ZNSceneDrawer() = default;
 
 ZNRenderTexture& ZNSceneDrawer::GetPositions() const { return *surfaces[WorldPosition]; }
+ZNRenderTexture& ZNSceneDrawer::GetNormals() const { return *surfaces[Normal]; }
+ZNRenderTexture& ZNSceneDrawer::GetBaseColors() const { return *surfaces[BaseColor]; }
 
 void ZNSceneDrawer::Resize(uint32 width, uint32 height)
 {
@@ -129,23 +131,32 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 	const auto& lights = scene.GetPointLights();
 	const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
 		return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-	lampShadows->Update(commands, lights, any ? scene.GetLampShadowVersion() : 0,
-		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); });
+	if (any)
+		scene.FindLampCasters();
+	lampShadows->Update(commands, lights, {
+		[&](const ZNPointLight& light) { return scene.GetLampShadowVersion(light); },
+		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
+		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } });
 }
 
 void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp)
 {
+	commands.SetPipeline(*casters);
+	const auto draw = [&](const ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds) {
+		commands.SetConstants(0, &viewProjection, sizeof(viewProjection));
+		::Draw(commands, mesh, worlds);
+	};
+	if (ofLamp)
+	{
+		scene.ForEachLampCaster(viewProjection, draw);
+		return;
+	}
 	std::map<const ZNMesh*, std::vector<ZNMatrix4>> groups;
 	for (const ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object) && object->GetCastShadow() && (!ofLamp || object->GetBlocksLamps()))
+		if (IsShown(*object) && object->GetCastShadow())
 			groups[object->GetMesh()].push_back(object->GetWorldMatrix());
-
-	commands.SetPipeline(*casters);
 	for (const auto& [mesh, worlds] : groups)
-	{
-		commands.SetConstants(0, &viewProjection, sizeof(viewProjection));
-		::Draw(commands, *mesh, worlds);
-	}
+		draw(*mesh, worlds);
 }
 
 void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene)

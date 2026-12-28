@@ -14,7 +14,8 @@ This document lists the source and license information for third-party libraries
 >   in a product for sale require permission — see the note in its section.
 > - **`night_free_Bg.jpg` requires attribution (CC BY 3.0, not CC0).** Credit HDRI Hub anywhere the
 >   demo is published, including the video description or end credits.
-> - **`duplex.json` / `duplex.meshes` require attribution (CC BY 4.0).** Credit buildingSMART International.
+> - **`duplex.json` / `duplex.meshes` and `clinic.json` / `clinic.meshes` require attribution (CC BY 4.0).**
+>   Credit buildingSMART International.
 
 ## Damaged Helmet
 
@@ -57,10 +58,21 @@ The model was rebuilt and converted to conform to the final glTF 2.0 specificati
 - Source: [buildingSMART Community Sample Test Files](https://github.com/buildingsmart-community/Community-Sample-Test-Files), folder `IFC 2.3.0.1 (IFC 2x3)/Duplex Apartment`
 - License: [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/)
 
-Changed for ZNEngine by `Tools/import_duplex.py`: the architecture, plumbing and electrical files were
+Changed for ZNEngine by `Tools/import_building.py`: the architecture, plumbing and electrical files were
 converted from IFC to the engine's world format and joined, straight pipes became cylinders, detailed
 taps were simplified, window frames and the direction of some faces were repaired, colors were replaced,
 and machines that are in two files were kept once. The original files are not included.
+
+## Medical-Dental Clinic
+
+- Files: `Resources/Worlds/clinic.json`, `Resources/Worlds/clinic.meshes`
+- Credit: BSI (2020) "Medical-Dental Test Files," buildingSMART International
+- Source: [buildingSMART Community Sample Test Files](https://github.com/buildingsmart-community/Community-Sample-Test-Files), folder `IFC 2.3.0.1 (IFC 2x3)/Medical-Dental Clinic`
+- License: [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/)
+
+Changed for ZNEngine by `Tools/import_building.py`: as the Duplex Apartment above. Pipes that were broken
+or not joined in the drawings were joined, wires were laid, and floors were made from the outlines of the
+rooms, as the files used here have none. The original files are not included.
 
 ## HDRI Night
 
@@ -103,12 +115,13 @@ The following assets were created by the ZNEngine author and are distributed und
 [BSD 3-Clause License](../LICENSE) as the engine source.
 
 - Files: `Resources/Textures/studio_grey.jpg`, `Resources/Textures/ball_stripes.png`,
-  `Resources/Textures/led.png`,
+  `Resources/Textures/led.png`, `Resources/Textures/sound_words.png`,
   `Resources/Models/MirrorBall/mirrorball_a.fbx`
 - Creator / Copyright: Copyright 2026 Jung Jiwon
 - Usage: `studio_grey.jpg` is the studio environment and skybox texture used by `VehicleScene`;
   `ball_stripes.png` is the ball texture used by `FallingBallScene`;
   `led.png` is the light of one LED in `PinballScene`;
+  `sound_words.png` holds the sound words of `StyleDoorScene`, drawn by `Tools/make_sound_words.py` without a font;
   `mirrorball_a.fbx` is the mirror-ball model used by `MirrorBallScene`.
 
 ## Note on environment texture formats

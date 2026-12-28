@@ -98,6 +98,7 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Simulation\Rules\TouchRule.cpp" />
+    <ClCompile Include="ZNFramework\Simulation\Rules\ElevatorRule.cpp" />
     <ClCompile Include="ZNFramework\Simulation\Rules\VolumeRule.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -113,6 +114,13 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Simulation\Rules\CircuitRule.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Simulation\Rules\NetworkSolver.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
       <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
@@ -183,9 +191,11 @@
     <ClInclude Include="ZNFramework\Simulation\Rules\PortalRule.h" />
     <ClInclude Include="ZNFramework\Simulation\ShapeMath.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\TouchRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\ElevatorRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\VolumeRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\WaveRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\CircuitRule.h" />
+    <ClInclude Include="ZNFramework\Simulation\Rules\NetworkSolver.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\PlumbingRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\HeatRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\RecordRule.h" />

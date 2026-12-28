@@ -97,6 +97,9 @@ namespace ZNFramework
 		ZNMesh* mesh = nullptr;
 		ZNMaterial* material = nullptr;
 		Transform transform;             // local transform (relative to parent)
+		mutable Transform localOf;       // what `local` was worked out from: most objects never move
+		mutable ZNMatrix4 local;
+		mutable bool      hasLocal = false;
 		ZNGameObject* parent = nullptr;  // R1: scene-graph hierarchy
 		std::vector<ZNGameObject*> children;
 		bool isActive = true;

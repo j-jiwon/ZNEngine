@@ -174,6 +174,7 @@ namespace ZNFramework
 			};
 			std::string          look;
 			const GlowLook*      glow = nullptr;
+			std::pair<int, int> area;   // of the building, see kAreaSize
 			std::vector<size_t>  objects;   // indices into World::GetObjects()
 			std::vector<int>     levels;    // of brightness, as shown now. One per object; 0 without a glow
 			std::map<int, Piece> pieces;    // by level
@@ -207,6 +208,7 @@ namespace ZNFramework
 		using MeshKey = std::tuple<std::string, std::vector<float>, std::shared_ptr<const std::vector<ZNVector3>>, const ZNMaterial*>;
 		std::map<MeshKey, std::unique_ptr<ZNMesh>> meshes;
 		std::vector<ZNObjectHandle> handles;   // same order as World::GetObjects()
+		std::vector<bool> settled;             // same order: already put where it is. Only for what never moves
 		std::vector<ZNObjectHandle> volumeHandles;   // same order as World::GetVolumes()
 		std::unordered_map<std::string, GlowLook> glows;
 		std::vector<Glowing> glowing;
@@ -216,7 +218,8 @@ namespace ZNFramework
 		ZNObjectHandle       ledRoot;   // parent of the ones that are set into something
 		// One material per brightness, shared by all LEDs of a look, so that they are drawn instanced.
 		std::map<std::pair<std::string, int>, std::unique_ptr<ZNMaterial>> ledMaterials;
-		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill, brightest first
+		std::vector<std::unique_ptr<ZNPointLight>> lights;   // what the LEDs spill
+		std::vector<size_t> lightOf;   // for each light the object it stands for, or SIZE_MAX
 		std::unordered_map<std::string, BeadLook> beadLooks;
 		std::vector<Stream>  streams;
 		ZNMaterial*          fixtureWater = nullptr;

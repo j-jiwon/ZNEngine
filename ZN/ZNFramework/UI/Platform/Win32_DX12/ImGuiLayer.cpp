@@ -21,7 +21,7 @@ void ImGuiLayer::Init(HWND hwnd, ID3D12Device* device, ID3D12CommandQueue* comma
 
 	wchar_t windows[MAX_PATH] = {};
 	GetWindowsDirectoryW(windows, MAX_PATH);
-	SetUpImGui(std::filesystem::path(windows) / L"Fonts" / L"segoeui.ttf");
+	SetUpImGui(std::filesystem::path(windows) / L"Fonts" / L"segoeui.ttf", 2.0f);
 
 	ImGui_ImplWin32_Init(hwnd);
 

@@ -8,6 +8,7 @@
 #include "GBufferManager.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNDrawing.h"
 #include "ZNFramework/Graphics/Effects/ZNImageLight.h"
 #include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
@@ -269,8 +270,13 @@ void CommandQueue::BuildRenderGraph()
         renderGraph.AddPass(std::make_unique<EffectPass>("ToneMapping", [this]() {
             effects.toneMapping->Draw(commands, *sceneColorRT, effects.bloom->GetResult(), gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.picture);
         }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Drawing", [this]() {
+            if (ZNDrawing::IsNeeded())
+                effects.drawing->Draw(commands, *screenTargets.picture, gbufferManager->Get(GBufferManager::BaseColor), gbufferManager->Get(GBufferManager::Normal),
+                                    gbufferManager->Get(GBufferManager::WorldPos), *screenTargets.drawnPicture);
+        }));
         renderGraph.AddPass(std::make_unique<EffectPass>("Antialias", [this]() {
-            effects.antialias->Draw(commands, *screenTargets.picture, swapChain->GetBackBuffer());
+            effects.antialias->Draw(commands, ZNDrawing::IsNeeded() ? *screenTargets.drawnPicture : *screenTargets.picture, swapChain->GetBackBuffer());
         }));
     }
 
@@ -315,6 +321,7 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushBuffer(const void* data, uint32 st
         instanceBytesUsed = (offset + count) * stride;
     }
 
+    // A view of nothing is an error, so a full buffer shows its last element.
     const uint32 srvIndex = instanceWorldSrvIndex % kMaxInstanceBatchesPerFrame;
     instanceWorldSrvIndex++;
 
@@ -326,8 +333,8 @@ D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushBuffer(const void* data, uint32 st
     srvDesc.Format                     = DXGI_FORMAT_UNKNOWN;
     srvDesc.ViewDimension               = D3D12_SRV_DIMENSION_BUFFER;
     srvDesc.Shader4ComponentMapping     = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srvDesc.Buffer.FirstElement         = count > 0 ? offset : 0;
-    srvDesc.Buffer.NumElements          = count;
+    srvDesc.Buffer.FirstElement         = count > 0 ? offset : kBytes / stride - 1;
+    srvDesc.Buffer.NumElements          = count > 0 ? count : 1;
     srvDesc.Buffer.StructureByteStride  = stride;
     device->Device()->CreateShaderResourceView(instanceWorldBuffer.Get(), &srvDesc, handle);
 
@@ -365,6 +372,7 @@ void CommandQueue::ImportScreenTargets()
         return;
     renderGraph.Import("SceneCopy", *screenTargets.sceneCopy);
     renderGraph.Import("Picture", *screenTargets.picture);
+    renderGraph.Import("DrawnPicture", *screenTargets.drawnPicture);
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::CopySceneForReading()

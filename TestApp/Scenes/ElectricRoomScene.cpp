@@ -92,7 +92,7 @@ bool ElectricRoomScene::RenderPanelControls(ZNSim::Simulation& sim)
         const bool breaker = part.type == Type::Breaker;   // its control being on means that it is off
         bool on = sim.GetWorld().IsControlOn(part.control) != breaker;
         ImGui::TableNextColumn();
-        if (ImGui::Checkbox(UILayout::Readable(breaker ? part.name : part.control).c_str(), &on))
+        if (UILayout::Checkbox(UILayout::Readable(breaker ? part.name : part.control).c_str(), &on))
             SetControl(part.control, on != breaker);
     }
     ImGui::EndTable();

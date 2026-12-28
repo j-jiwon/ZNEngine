@@ -57,7 +57,7 @@ optimize_always(${SIM_FILES} ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework
 add_executable(Tests Tests/main.cpp)
 target_link_libraries(Tests PRIVATE ZNSim)
 enable_testing()
-foreach(group basics house walk waves volumes pinball)
+foreach(group basics house clinic walk waves volumes pinball)
 	add_test(NAME ${group} COMMAND Tests "${CMAKE_SOURCE_DIR}/Resources" ${group})
 endforeach()
 
@@ -80,7 +80,7 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap antialias)
+			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})
@@ -128,7 +128,8 @@ optimize_always(
 	ZN/ZNFramework/Graphics/Panorama.cpp
 	ZN/ZNFramework/Graphics/ZNMeshFactory.cpp
 	ZN/ZNFramework/Scene/WaterMesh.cpp
-	ZN/ZNFramework/Scene/BasinMesh.cpp)
+	ZN/ZNFramework/Scene/BasinMesh.cpp
+	TestApp/Scenes/Hero.cpp)
 
 # ---- TestApp: the scenes. On the Mac without those that load models or have other cameras.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)

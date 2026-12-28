@@ -98,7 +98,7 @@ void WaveRule::Begin(World& world)
 		const Grid grid(volume, surface);
 		for (const Object& object : world.GetObjects())
 		{
-			if (!object.solid || object.moves || object.drive || object.walk || object.shape.type == Shape::Type::Mesh)
+			if (!object.solid || object.moves || object.carried || object.walk || object.shape.type == Shape::Type::Mesh)
 				continue;
 			// Thin walls between two points still count.
 			const float margin = 0.4f * (std::max)(grid.stepX, grid.stepZ);
@@ -143,7 +143,7 @@ void WaveRule::Step(World& world, float dt)
 		float displaced = 0.0f;
 		scratch.assign(count, 0.0f);
 		for (const Object& object : world.GetObjects())
-			if (object.solid && !object.hidden && (object.moves || object.drive || object.walk) && object.shape.type != Shape::Type::Mesh)
+			if (object.solid && !object.hidden && (object.moves || object.carried || object.walk) && object.shape.type != Shape::Type::Mesh)
 				displaced += AddPushed(object, grid, scratch);
 		if (water.running)   // else: what is in it already had made room
 			for (size_t k = 0; k < count; ++k)

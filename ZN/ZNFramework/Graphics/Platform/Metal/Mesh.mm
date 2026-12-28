@@ -31,7 +31,7 @@ namespace
 
 void Mesh::Init(const std::vector<Vertex>& vertexBuffer, const std::vector<uint32>& indexBuffer)
 {
-	MarkChanged();
+	MarkChanged(vertexBuffer);
 	vertexCount = static_cast<uint32>(vertexBuffer.size());
 	indexCount = static_cast<uint32>(indexBuffer.size());
 	vertices = vertexCount ? MakeBuffer(vertexBuffer) : nil;
@@ -44,7 +44,7 @@ void Mesh::UpdateVertices(const std::vector<Vertex>& vertexBuffer)
 	if (vertexBuffer.size() != vertexCount || vertexBuffer.empty())
 		return;
 	vertices = MakeBuffer(vertexBuffer);
-	MarkChanged();
+	MarkChanged(vertexBuffer);
 }
 
 void Mesh::Render()

@@ -11,6 +11,7 @@ namespace ZNFramework
 	class RenderTexture;
 	class Window;
 	class ZNAntialias;
+	class ZNDrawing;
 	class ZNBloom;
 	class ZNRenderTexture;
 	class ZNSceneDrawer;
@@ -34,10 +35,11 @@ namespace ZNFramework
 		id<MTLCommandQueue> queue = nil;
 		ImGuiLayer          imgui;
 
-		std::unique_ptr<ZNRenderTexture> sceneColor, picture;
+		std::unique_ptr<ZNRenderTexture> sceneColor, picture, drawnPicture;
 		std::unique_ptr<ZNSceneDrawer>   drawer;
 		std::unique_ptr<ZNBloom>         bloom;
 		std::unique_ptr<ZNToneMapping>   toneMapping;
+		std::unique_ptr<ZNDrawing>         drawing;
 		std::unique_ptr<ZNAntialias>     antialias;
 	};
 }

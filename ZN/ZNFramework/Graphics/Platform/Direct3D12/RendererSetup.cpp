@@ -7,6 +7,7 @@
 #include "RenderTexture.h"
 #include "ZNFramework/Graphics/Effects/ZNAntialias.h"
 #include "ZNFramework/Graphics/Effects/ZNBloom.h"
+#include "ZNFramework/Graphics/Effects/ZNDrawing.h"
 #include "ZNFramework/Graphics/Effects/ZNImageLight.h"
 #include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
@@ -91,6 +92,7 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     ScreenTargets targets;
     targets.sceneCopy = createTarget(DXGI_FORMAT_R16G16B16A16_FLOAT);
     targets.picture = createTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
+    targets.drawnPicture = createTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
     queue.SetScreenTargets(targets);
 
     Effects effects;
@@ -101,6 +103,7 @@ void RendererSetup::CreateResources(CommandQueue& queue, uint32 width, uint32 he
     effects.sky = new ZNSky();
     effects.bloom = new ZNBloom(width, height);
     effects.toneMapping = new ZNToneMapping();
+    effects.drawing = new ZNDrawing();
     effects.antialias = new ZNAntialias();
     queue.SetEffects(effects);
 }
@@ -122,7 +125,7 @@ void RendererSetup::ResizeResources(CommandQueue& queue, uint32 width, uint32 he
     const ScreenTargets& targets = queue.GetScreenTargets();
     if (targets.picture)
     {
-        for (RenderTexture* target : { targets.sceneCopy, targets.picture })
+        for (RenderTexture* target : { targets.sceneCopy, targets.picture, targets.drawnPicture })
             target->Resize(width, height);
         queue.ImportScreenTargets();
     }

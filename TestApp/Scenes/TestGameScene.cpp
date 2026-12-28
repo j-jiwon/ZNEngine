@@ -1,5 +1,6 @@
 #include "TestGameScene.h"
 #include "TestApp/UI/SceneDebugUI.h"
+#include "TestApp/UI/UILayout.h"
 #include "SceneModels.h"
 #include <Windows.h>
 #include <iostream>
@@ -200,7 +201,7 @@ void TestGameScene::RenderUI()
 {
     // The only thing to set here, so it goes into the bar (spot/cam indicators: SceneDebugUI)
     SceneDebugUI::Get().onTopBar = [this]() {
-        if (ImGui::Checkbox("Grid", &debug.showGrid))
+        if (UILayout::Checkbox("Grid", &debug.showGrid))
             if (debug.gridPlane) debug.gridPlane->SetVisible(debug.showGrid);
     };
 }

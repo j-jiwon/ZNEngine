@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <stdexcept>
@@ -561,6 +562,103 @@ namespace
 		return part;
 	}
 
+	Elevator ReadElevator(const json& j, size_t index)
+	{
+		const std::string at = "elevators[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "stops", "speed", "cab", "doors", "buttons", "pump", "supply" });
+		Elevator e;
+		e.name = ReadName(j, at);
+		const std::string where = "'" + e.name + "'";
+		const auto list = [&](const char* key) -> const json& {
+			if (!j.contains(key) || !j[key].is_array() || j[key].empty())
+				Fail(where + ": needs a list of '" + key + "'");
+			return j[key];
+		};
+		const auto text = [&](const json& from, const char* key, const std::string& in) {
+			if (!from.contains(key) || !from[key].is_string() || from[key].get<std::string>().empty())
+				Fail(in + ": needs the name of an object as '" + key + "'");
+			return from[key].get<std::string>();
+		};
+		for (const json& stop : list("stops"))
+			e.stops.push_back(ReadNumber(stop, where + ".stops"));
+		if (e.stops.size() < 2 || e.stops[0] != 0.0f || std::adjacent_find(e.stops.begin(), e.stops.end(), std::greater_equal<float>()) != e.stops.end())
+			Fail(where + ".stops: expected heights that go up from 0");
+		if (j.contains("speed"))
+			e.speed = ReadPositive(j["speed"], where + ".speed");
+		const auto stopIn = [&](const json& from, const std::string& in) {
+			const int stop = from["stop"].is_number_integer() ? from["stop"].get<int>() : 0;
+			if (stop < 1 || stop > static_cast<int>(e.stops.size()))
+				Fail(in + ".stop: expected a number from 1 to " + std::to_string(e.stops.size()));
+			return stop - 1;
+		};
+		for (const json& part : list("cab"))
+		{
+			if (!part.is_string())
+				Fail(where + ".cab: expected names of objects");
+			e.cab.push_back(part.get<std::string>());
+		}
+		for (const json& part : list("doors"))
+		{
+			const std::string in = where + ".doors";
+			CheckKeys(part, in, { "object", "slide", "stop" });
+			Elevator::Door door;
+			door.object = text(part, "object", in);
+			if (!part.contains("slide"))
+				Fail(in + ": needs a 'slide'");
+			door.slide = ReadVector(part["slide"], in + ".slide");
+			if (part.contains("stop"))
+				door.stop = stopIn(part, in);
+			e.doors.push_back(door);
+		}
+		if (j.contains("buttons"))
+			for (const json& part : list("buttons"))
+			{
+				const std::string in = where + ".buttons";
+				CheckKeys(part, in, { "object", "stop" });
+				if (!part.contains("stop"))
+					Fail(in + ": needs a 'stop'");
+				e.buttons.push_back({ text(part, "object", in), stopIn(part, in) });
+			}
+		if (j.contains("pump"))   e.pump = text(j, "pump", where);
+		if (j.contains("supply")) e.supply = text(j, "supply", where);
+		return e;
+	}
+
+	void CheckElevators(const WorldDesc& desc)
+	{
+		std::unordered_map<std::string, const ObjectDesc*> objects;
+		for (const ObjectDesc& d : desc.objects)
+			objects[d.name] = &d;
+		std::unordered_set<std::string> loads, moved;
+		for (const CircuitPart& part : desc.circuit)
+			if (part.type == CircuitPart::Type::Load)
+				loads.insert(part.name);
+		for (const Elevator& e : desc.elevators)
+		{
+			const std::string where = "'" + e.name + "'";
+			const auto known = [&](const std::string& name) {
+				const auto found = objects.find(name);
+				if (found == objects.end())
+					Fail(where + ": there is no object '" + name + "'");
+				return found->second;
+			};
+			const auto moves = [&](const std::string& name) {
+				const ObjectDesc* d = known(name);
+				if (d->moves || d->drive || d->walk || !moved.insert(name).second)
+					Fail(where + ": '" + name + "' is already moved by something else");
+			};
+			for (const std::string& name : e.cab)
+				moves(name);
+			for (const Elevator::Door& door : e.doors)
+				moves(door.object);
+			for (const Elevator::Button& button : e.buttons)
+				known(button.object);
+			for (const std::string& name : { e.pump, e.supply })
+				if (!name.empty() && (!known(name) || !loads.count(name)))
+					Fail(where + ": '" + name + "' has to be an object that uses electricity");
+		}
+	}
+
 	void CheckCircuit(const std::vector<CircuitPart>& circuit)
 	{
 		std::unordered_set<std::string> names;
@@ -655,11 +753,12 @@ namespace
 			part.degrees = degrees("main", part.degrees);
 			break;
 		case Type::Heater:
-			CheckKeys(j["heater"], where + ".heater", { "control", "watts", "degrees", "liters", "radius", "bends", "runs" });
+			CheckKeys(j["heater"], where + ".heater", { "control", "watts", "degrees", "liters", "radius", "bends", "runs", "keeps" });
 			part.control = control("heater");
 			part.watts = positive("heater", "watts");
 			part.degrees = degrees("heater", 50.0f);
 			part.liters = positive("heater", "liters");
+			part.keeps = j["heater"].value("keeps", false);
 			readPath("heater");
 			if (j["heater"].contains("runs"))
 				part.runs = j["heater"]["runs"].get<std::vector<std::string>>();
@@ -813,7 +912,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "air", "meshes", "objects", "walls", "ramps", "volumes", "circuit", "plumbing" });
+		CheckKeys(root, "world", { "gravity", "air", "meshes", "objects", "walls", "ramps", "volumes", "circuit", "plumbing", "elevators" });
 
 		WorldDesc desc;
 		Meshes meshes;
@@ -876,6 +975,15 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 			for (const json& j : root["plumbing"])
 				desc.plumbing.push_back(ReadPipePart(j, desc.plumbing.size()));
 			CheckPlumbing(desc.plumbing);
+		}
+
+		if (root.contains("elevators"))
+		{
+			if (!root["elevators"].is_array())
+				Fail("elevators: expected a list");
+			for (const json& j : root["elevators"])
+				desc.elevators.push_back(ReadElevator(j, desc.elevators.size()));
+			CheckElevators(desc);
 		}
 
 		std::unordered_set<std::string> names;

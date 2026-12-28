@@ -176,6 +176,18 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNDrawing.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNDrawing.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\StyleDoors.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\DrawingMarks.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSky.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
