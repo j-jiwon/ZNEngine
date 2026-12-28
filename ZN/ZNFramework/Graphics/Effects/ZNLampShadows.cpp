@@ -9,6 +9,8 @@ namespace
 {
 	constexpr int kFilledPerFrame = 4;   // switching on all lamps of a house at once must not make the picture stop
 
+	constexpr int kSidesPerFrame = 6;    // of those that already have a shadow, but where something moves
+
 	bool Same(const ZNVector3& a, const ZNVector3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 }
 
@@ -27,8 +29,7 @@ void ZNLampShadows::Prepare(ZNRenderCommands& commands)
 	}
 }
 
-void ZNLampShadows::Update(ZNRenderCommands& commands, const std::vector<ZNPointLight*>& lights, uint64 casters,
-                           const std::function<void(const ZNMatrix4&)>& draw)
+void ZNLampShadows::Update(ZNRenderCommands& commands, const std::vector<ZNPointLight*>& lights, const Casters& casters)
 {
 	for (Slot& slot : slots)
 		slot.light = nullptr;
@@ -54,25 +55,31 @@ void ZNLampShadows::Update(ZNRenderCommands& commands, const std::vector<ZNPoint
 			own = std::find_if(std::begin(slots), std::end(slots), [](const Slot& slot) { return !slot.light; });
 		if (own == std::end(slots))
 			break;
-		*own = Slot{ light->GetPosition(), light->GetRadius(), 0, false, light };
+		*own = Slot{ light->GetPosition(), light->GetRadius() };
+		own->light = light;
 	}
 
 	// First those that have no shadow at all, then outdated ones.
-	int left = kFilledPerFrame;
-	for (const bool outdated : { false, true })
-		for (uint32 i = 0; i < kLamps && left > 0; ++i)
+	int lamps = kFilledPerFrame;
+	for (uint32 i = 0; i < kLamps && lamps > 0; ++i)
+		if (slots[i].light && !slots[i].filled)
 		{
-			Slot& slot = slots[i];
-			if (!slot.light || slot.filled != outdated || (outdated && slot.casters == casters))
-				continue;
-			Fill(commands, i, draw);
-			slot.casters = casters;
-			slot.filled = true;
-			--left;
+			Fill(commands, i, casters, 6);
+			--lamps;
 		}
+	int sides = kSidesPerFrame;
+	const uint32 start = first;
+	for (uint32 k = 0; k < kLamps && sides > 0; ++k)
+	{
+		const uint32 i = (start + k) % kLamps;
+		if (!slots[i].light || !slots[i].filled || slots[i].around == casters.around(*slots[i].light))
+			continue;
+		sides -= Fill(commands, i, casters, sides);
+		first = i + 1;
+	}
 }
 
-void ZNLampShadows::Fill(ZNRenderCommands& commands, uint32 slot, const std::function<void(const ZNMatrix4&)>& draw)
+int ZNLampShadows::Fill(ZNRenderCommands& commands, uint32 index, const Casters& casters, int most)
 {
 	if (!hasRoom)
 	{
@@ -83,16 +90,29 @@ void ZNLampShadows::Fill(ZNRenderCommands& commands, uint32 slot, const std::fun
 		hasRoom = true;
 	}
 
+	Slot& slot = slots[index];
 	ZNCamera camera;
-	camera.SetPerspective(3.14159265f / 2.0f, 1.0f, kNear, slots[slot].radius);
+	camera.SetPerspective(3.14159265f / 2.0f, 1.0f, kNear, slot.radius);
+	int drawn = 0;
 	for (uint32 side = 0; side < 6; ++side)
 	{
 		const CubeSide& to = GetCubeSide(side);
-		camera.SetView(slots[slot].position, slots[slot].position + to.direction, to.up);
-		commands.Begin(*texture, slot * 6 + side);
-		draw(camera.ViewProjectionMatrix());
+		camera.SetView(slot.position, slot.position + to.direction, to.up);
+		const ZNMatrix4 view = camera.ViewProjectionMatrix();
+		const uint64 version = casters.in(view);
+		if (slot.filled && slot.in[side] == version)
+			continue;
+		if (drawn == most)
+			return drawn;   // the rest in the next frame
+		commands.Begin(*texture, index * 6 + side);
+		casters.draw(view);
 		commands.End();
+		slot.in[side] = version;
+		++drawn;
 	}
+	slot.around = casters.around(*slot.light);
+	slot.filled = true;
+	return drawn;
 }
 
 int ZNLampShadows::SlotOf(const ZNPointLight* light) const

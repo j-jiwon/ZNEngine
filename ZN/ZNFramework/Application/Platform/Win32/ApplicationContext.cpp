@@ -216,8 +216,12 @@ void ApplicationContext::RegisterRenderCallbacks()
         const auto& lights = currentScene->GetPointLights();
         const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
             return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-        cmdQueue->GetEffects().lampShadows->Update(cmdQueue->GetCommands(), lights, any ? currentScene->GetLampShadowVersion() : 0,
-            [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); });
+        if (any)
+            currentScene->FindLampCasters();
+        cmdQueue->GetEffects().lampShadows->Update(cmdQueue->GetCommands(), lights, {
+            [this](const ZNPointLight& light) { return currentScene->GetLampShadowVersion(light); },
+            [this](const ZNMatrix4& viewProj) { return currentScene->GetLampShadowVersion(viewProj); },
+            [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); } });
     });
 }
 

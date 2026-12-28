@@ -10,6 +10,8 @@
 // Electricity comes from the street to the breaker panels. Lights, their switches, outlets and
 // machines go on and off with a click; an outlet then has something plugged in. The color of a wire
 // shows its load. A click on a panel puts breakers back that let go, or switches off what hangs on it.
+// An elevator is called with the buttons beside its doors and in its cab. Going up its pump needs a lot of
+// electricity, going down only its valve a little; without any it stops where it is.
 // V: walk through it, up the stairs as well. The doors are taken out meanwhile, as they cannot open.
 // X: walls see-through or solid. L: night. The panel hides storeys, furniture and each kind of pipe.
 class BuildingScene : public WorldScene
@@ -34,6 +36,7 @@ private:
     void ShowPart(size_t index, bool shown);
     bool RenderWater(ZNSim::Simulation& simulation);
     bool RenderPower(ZNSim::Simulation& simulation);
+    void RenderElevators(ZNSim::Simulation& simulation, bool& changed);
     void RenderView();
     void Choose(const char* heading, const std::vector<std::string>& names, int& shown);
     void ClickPanel(const ZNSim::World& world, const std::string& panel);
@@ -73,6 +76,7 @@ private:
     std::unordered_map<std::string, std::string> automatic;   // {what a boiler turns on: the control that a click on it changes}
     std::vector<int>     mains;                       // the same, of the pipes from the street
     std::vector<Panel>   panels;
+    std::unordered_map<std::string, std::string> breakerOf;   // {what uses electricity: the control that turns its breaker off}
     std::unordered_map<std::string, std::string> controlOf;   // {object: the control that turns it on}
 
     int tab = 0, shownMain = 0, shownPanel = 0;   // in the panel

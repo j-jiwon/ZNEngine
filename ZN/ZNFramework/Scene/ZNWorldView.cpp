@@ -24,6 +24,7 @@ namespace
 	}
 
 	constexpr size_t kMostCopied = 300;    // triangles. More copies cost the GPU more than the draws they save
+	constexpr float kAreaSize = 12.0f;   // m. Meshes are merged by area, so that a lamp does not have to draw all of a large building
 
 	constexpr int   kLedLevels = 12;
 	constexpr int   kShadeLevels = 40;
@@ -263,7 +264,7 @@ ZNMaterial* ZNWorldView::MaterialAt(const GlowLook& look, const std::string& nam
 // Not what has to move, grow or light up in part.
 bool ZNWorldView::CanMerge(const ZNSim::Object& object) const
 {
-	if (!merging || object.shape.type != ZNSim::Shape::Type::Mesh || object.moves || object.drive || !looks.count(object.look))
+	if (!merging || object.shape.type != ZNSim::Shape::Type::Mesh || object.moves || object.carried || !looks.count(object.look))
 		return false;
 	const auto glow = glows.find(object.look);
 	return glow == glows.end() || (!glow->second.led && glow->second.glow.reach == 0.0f && glow->second.glow.swell == 0.0f);
@@ -364,11 +365,18 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		const bool passes = !filter || filter(object);
 		if (passes && CanMerge(object) && (uses[{ object.look, object.shape.triangles.get() }] - 1) * object.shape.triangles->size() / 3 <= kMostCopied)
 		{
-			auto merged = std::find_if(mergedLooks.begin(), mergedLooks.end(), [&](const Merged& one) { return one.look == object.look; });
+			// See-through ones stay in one piece: they would be drawn over each other in another order.
+			std::pair<int, int> area;
+			if (!looks[object.look].seeThrough)
+			{
+				const ZNVector3 middle = object.pose.position + object.pose.rotation.Rotate(MiddleOf(object.shape));
+				area = { static_cast<int>(std::floor(middle.x / kAreaSize)), static_cast<int>(std::floor(middle.z / kAreaSize)) };
+			}
+			auto merged = std::find_if(mergedLooks.begin(), mergedLooks.end(), [&](const Merged& one) { return one.look == object.look && one.area == area; });
 			if (merged == mergedLooks.end())
 			{
 				const auto glow = glows.find(object.look);
-				mergedLooks.push_back(Merged{ object.look, glow == glows.end() ? nullptr : &glow->second });
+				mergedLooks.push_back(Merged{ object.look, glow == glows.end() ? nullptr : &glow->second, area });
 				merged = std::prev(mergedLooks.end());
 			}
 			if (merged->glow)
@@ -444,7 +452,7 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 		if (!shown)
 			continue;
 		shown->SetVisible(!objects[i].hidden);
-		if (settled[i] && !objects[i].moves && !objects[i].drive)
+		if (settled[i] && !objects[i].moves && !objects[i].carried)
 			continue;
 		settled[i] = true;
 		const ZNSim::Pose pose = simulation.GetBlendedPose(objects[i]);

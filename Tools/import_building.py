@@ -54,6 +54,8 @@ DEFAULTS = {
         "machines": {},       # {kind: [W, A of its breaker]}, over what the drawings say
         "plugged": {},        # {kind: W} at the outlet behind them. For what is not on a circuit in the drawings
     },
+    # The pump that pushes the cab up, W; its lamp and doors, W; m/s. For those on no breaker in the drawings: on the largest panel.
+    "elevator": {"watts": 15000, "lamp": 200, "speed": 0.5},
 }
 
 
@@ -79,12 +81,12 @@ def settings_of(name):
         for key, value in own.items():
             if key not in defaults and where not in ("water.heaters", "electricity.panels") and not (where == "" and key in ("about", "source")):
                 sys.exit("%s: unknown setting '%s%s'" % (path, where and where + ".", key))
-            result[key] = merged(defaults[key], value, (where and where + ".") + key) if key in ("water", "electricity", "street", "heater", "taps", "cistern", "flush_valve", "urinal") else value
+            result[key] = merged(defaults[key], value, (where and where + ".") + key) if key in ("water", "electricity", "elevator", "street", "heater", "taps", "cistern", "flush_valve", "urinal") else value
         for key, value in defaults.items():
             if key not in own and where and value not in (None, {}) and not isinstance(value, dict):
                 REPORT.note("Assumed, as the settings do not say", "%s.%s = %s" % (where, key, value))
         return result
-    result = merged(DEFAULTS, given, "")
+    result = merged(DEFAULTS, given, "")   # (what is set for elevators is only listed when there is one)
     for part in ("water", "electricity"):   # to list all of their defaults
         if part not in given:
             merged(DEFAULTS[part], {}, part)
@@ -385,6 +387,44 @@ def describe(kind, name, properties, material, leave_out):
 
 
 # ---- Shapes -------------------------------------------------------------------------------------
+
+def without_loose(corners, triangles):
+    """Of a wall: without the slanted faces across a hole. Assimp closes a hole that reaches two sides of a wall with one."""
+    key = [tuple(round(v * 500) for v in c) for c in corners]
+    edges = collections.Counter(frozenset((key[t[k]], key[t[k - 2]])) for t in triangles for k in range(3))
+    def beside(point, way):
+        """Is there wall, on the face that looks `way`?"""
+        for t in triangles:
+            a, b, c = (corners[i] for i in t)
+            normal = cross(sub(b, a), sub(c, a))
+            size = math.hypot(*normal)
+            if size < 1e-9 or abs(dot(normal, way)) < 0.999 * size or abs(dot(sub(point, a), way)) > 0.002:
+                continue
+            sides = [dot(cross(sub(q, p), sub(point, p)), normal) for p, q in ((a, b), (b, c), (c, a))]
+            if min(sides) >= 0:
+                return True
+        return False
+    left = []
+    for t in triangles:
+        loose = False
+        for k in range(3):
+            a, b, c = corners[t[k]], corners[t[k - 2]], corners[t[k - 1]]
+            along = sub(b, a)
+            if edges[frozenset((key[t[k]], key[t[k - 2]]))] != 1 or abs(along[1]) < 0.1 or math.hypot(along[0], along[2]) < 0.1:
+                continue
+            through = min((sub(c, a), sub(c, b)), key=lambda v: math.hypot(*v))
+            size = math.hypot(*through)
+            if size < 0.02 or abs(dot(through, along)) > 0.01 * size * math.hypot(*along) or abs(through[1]) > 0.01 * size:
+                continue
+            way = scaled(through, 1 / size)
+            aside = cross(way, along)
+            aside = scaled(aside, 0.01 / math.hypot(*aside))
+            middle = scaled(add(a, b), 0.5)
+            loose |= not beside(add(middle, aside), way) and not beside(sub(middle, aside), way)
+        if not loose:
+            left.append(t)
+    return left
+
 
 def simplified(corners, triangles, cell):
     """Corners in the same cell become one. For taps with 17000 triangles."""
@@ -1292,7 +1332,46 @@ def tube(path, radius, sides=8):
     return corners, facing_out(corners, triangles)
 
 
-def electricity(devices, panels, ceilings, options):
+def around_shaft(path, shaft, aside):
+    """The same path, but along the outside of an elevator shaft ((x, z), (x, z), height of its top) instead of through it."""
+    (x0, z0), (x1, z1), top = shaft
+    x0, z0, x1, z1 = x0 - aside, z0 - aside, x1 + aside, z1 + aside
+    enters = leaves = None
+    for i, (a, b) in enumerate(zip(path, path[1:])):
+        if min(a[1], b[1]) > top:
+            continue
+        low, high = 0.0, 1.0   # the part of this piece that is in it
+        for start, end, first, last in ((a[0], b[0], x0, x1), (a[2], b[2], z0, z1)):
+            way = end - start
+            if abs(way) < 1e-9:
+                if not first < start < last:
+                    high = -1.0
+                continue
+            t = sorted(((first - start) / way, (last - start) / way))
+            low, high = max(low, t[0]), min(high, t[1])
+        if high - low < 1e-9:
+            continue
+        at = lambda t: add(a, scaled(sub(b, a), t))
+        enters = enters or (i, at(low))
+        leaves = (i, at(high))
+    if not enters:
+        return path
+    # Along the edge, the shorter way around.
+    wide, deep = x1 - x0, z1 - z0
+    def edge(p):
+        return min((abs(p[2] - z0), p[0] - x0), (abs(p[0] - x1), wide + p[2] - z0), (abs(p[2] - z1), wide + deep + x1 - p[0]), (abs(p[0] - x0), 2 * wide + deep + z1 - p[2]))[1]
+    (first, a), (last, b) = enters, leaves
+    whole, start, end = 2 * (wide + deep), edge(a), edge(b)
+    ahead = (end - start) % whole
+    marks = [(0.0, (x0, z0)), (wide, (x1, z0)), (wide + deep, (x1, z1)), (2 * wide + deep, (x0, z1))]
+    if ahead <= whole / 2:
+        turns = sorted(((m - start) % whole, c) for m, c in marks if (m - start) % whole < ahead)
+    else:
+        turns = sorted(((start - m) % whole, c) for m, c in marks if (start - m) % whole < whole - ahead)
+    return [*path[:first + 1], a, *((x, a[1], z) for _, (x, z) in turns), (b[0], a[1], b[2]), b, *path[last + 1:]]
+
+
+def electricity(devices, panels, ceilings, options, shafts):
     """(circuit, wires) for the world file. `devices`: {name: {kind, at, group, room, panel, circuits, watts, volts}},
     `panels`: {name: {at, group, parent, volts, amps}}. Wires are {name, path, radius, group}."""
     circuit, wires = [], []
@@ -1302,6 +1381,8 @@ def electricity(devices, panels, ceilings, options):
         circuit.append({"name": name, kind: values, "from": start, "to": end})
     def wire(name, path, amps, start, end, group, shown=True):
         """Both the way there and back: twice the resistance."""
+        for shaft in shafts:
+            path = around_shaft(path, shaft, 0.012 * (len(wires) % 12))
         points, path = path, []
         for p in points:
             if path and math.dist(p, path[-1]) < 0.004:
@@ -1575,7 +1656,145 @@ def plate(outline, top, thick=0.1):
     return corners, facing_out(corners, flat + [(n + c, n + b, n + a) for a, b, c in flat] + sides)
 
 
-def missing_floors(floors, laid, rooms, doors):
+def block(low, high):
+    """(position, corners, triangles) of a box, its origin in the middle."""
+    middle = [(a + b) / 2 for a, b in zip(low, high)]
+    half = [(b - a) / 2 for a, b in zip(low, high)]
+    corners = [tuple(h * (1 if i >> k & 1 else -1) for k, h in enumerate(half)) for i in range(8)]
+    faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
+    return tuple(middle), corners, facing_out(corners, [t for a, b, c, d in faces for t in ((a, b, c), (a, c, d))])
+
+
+def elevator_of(name, corners, triangles, floors, walls, rooms):
+    """What the drawings show as one piece, taken apart so that it can move: (entry for the world file, objects, ways to
+    the electricity). The objects are {name, look, group, at, corners, triangles} or, for the piston, a cylinder.
+    None when it does not look like a cab with a door between rails."""
+    bodies = []
+    for triangles_of in bodies_of(corners, triangles):
+        used = sorted({i for t in triangles_of for i in t})
+        bodies.append(([min(corners[i][k] for i in used) for k in range(3)], [max(corners[i][k] for i in used) for k in range(3)], triangles_of))
+    size = lambda b: [h - l for l, h in zip(b[0], b[1])]
+    cabs = [b for b in bodies if min(size(b)[0], size(b)[2]) > 0.8 and 1.9 < size(b)[1] < 3.5]
+    if len(cabs) != 1:
+        return None
+    cab = cabs[0]
+    middle = [(l + h) / 2 for l, h in zip(cab[0], cab[1])]
+    levels = sorted(set(round(y, 4) for y in heights_at(middle[0] + 0.011, middle[2] + 0.007, corners, cab[2])))   # below and above its floor, below and above its ceiling
+    panels = [b for b in bodies if b is not cab and size(b)[1] > 1.8 and min(size(b)[0], size(b)[2]) < 0.12 and max(size(b)[0], size(b)[2]) > 0.6]
+    if len(levels) < 3 or len(panels) != 1:
+        return None
+    floor, ceiling = levels[1], levels[2]
+    door = panels[0]
+    pistons = [b for b in bodies if b is not cab and b is not door and b[1][1] < floor + 0.01 and size(b)[1] > 1.0]
+    rails = [b for b in bodies if b not in (cab, door) and b not in pistons and size(b)[1] > 1.5 * size(cab)[1]]
+    shoes = [b for b in bodies if b not in (cab, door) and b not in pistons and b not in rails]
+    low, high = min(b[0][1] for b in rails or [cab]), max(b[1][1] for b in rails or [cab])
+    stops = sorted((height, group) for group, height in floors.items() if low - 0.3 < height and height + cab[1][1] - floor < high + 0.3)
+    if len(stops) < 2:
+        return None
+
+    # `a` runs along the door, `d` through it, `out` is where it leads.
+    d = 0 if size(door)[0] < size(door)[2] else 2
+    a = 2 - d
+    out = 1 if door[0][d] + door[1][d] > 2 * middle[d] else -1
+    start, end = door[0][a], door[1][a]
+    near, far = sorted((door[0][d], door[1][d]), key=lambda v: v * out)
+    between = (start + end) / 2
+    tall = door[1][1] - door[0][1]
+    lowest, objects = stops[0][0], []
+    down = floor - lowest   # the drawings show it anywhere
+
+    def boxed(own, look, group, along, up, deep):
+        low, high = [0.0] * 3, [0.0] * 3
+        low[a], high[a] = along
+        low[1], high[1] = up
+        low[d], high[d] = sorted(deep)
+        at, own_corners, own_triangles = block(low, high)
+        objects.append({"name": name + own, "look": look, "group": group, "at": at, "corners": own_corners, "triangles": own_triangles})
+        return name + own
+    def piece(own, look, group, parts, shift):
+        """As in the drawings."""
+        at = (middle[0], parts[0][0][1], middle[2])
+        flat = [t for b in parts for t in b[2]]
+        used = {i: k for k, i in enumerate(sorted({i for t in flat for i in t}))}
+        own_corners, own_triangles = simplified([sub(corners[i], at) for i in used], [tuple(used[i] for i in t) for t in flat], 0.0002)
+        objects.append({"name": name + own, "look": look, "group": group, "at": sub(at, (0, shift, 0)), "corners": own_corners, "triangles": facing_out(own_corners, own_triangles)})
+        return name + own
+    def slides(way):
+        slide = [0.0, 0.0, 0.0]
+        slide[a] = round(way * (end - start) / 2, 4)
+        return slide
+
+    group = stops[0][1]
+    in_cab = [piece("", "steel", group, [cab, *shoes], down)]
+    pit = min([b[0][1] for b in pistons] + [lowest - 1.0])
+    if pistons:   # long enough to reach the last storey: it comes out of a hole that is as deep
+        radius = (pistons[0][1][0] - pistons[0][0][0]) / 2
+        top = lowest - (floor - levels[0])
+        long = stops[-1][0] - pit
+        objects.append({"name": name + "_piston", "look": "chrome", "group": group, "radius": round(radius, 4), "height": round(long, 4),
+                        "at": ((pistons[0][0][0] + pistons[0][1][0]) / 2, top - long / 2, (pistons[0][0][2] + pistons[0][1][2]) / 2)})
+        in_cab.append(name + "_piston")
+    if rails:
+        piece("_rails", "beam", group, rails, 0.0)
+    boxed("_pit", "concrete", group, (cab[0][a] - 0.1, cab[1][a] + 0.1), (pit - 0.1, pit), (cab[0][d] - 0.1, cab[1][d] + 0.1))
+
+    # The outer face of the wall that the door is in.
+    faces = [w[1][d] if out > 0 else w[0][d] for w in walls if w[0][1] < lowest + 1.0 < w[1][1] and w[0][a] < start - 0.1 and w[1][a] > end + 0.1
+             and w[1][d] - w[0][d] < 0.5 and 0.0 < (w[1][d] if out > 0 else w[0][d]) * out - far * out < 0.6]
+    face = min(faces, key=lambda v: v * out) if faces else far + out * 0.15
+    thick = 0.023   # m, of a door
+    doors, buttons = [], []
+    for side, (left, right) in (("left", (start, between)), ("right", (between, end))):
+        doors.append({"object": boxed("_door_" + side, "steel", group, (left, right), (lowest, lowest + tall), (near, near + out * thick)), "slide": slides(-1 if side == "left" else 1)})
+    for number, (height, own_group) in enumerate(stops, 1):
+        for side, (left, right) in (("left", (start - 0.02, between)), ("right", (between, end + 0.02))):   # behind the wall, and a little larger than the hole in it
+            doors.append({"object": boxed("_landing_%d_%s" % (number, side), "steel", own_group, (left, right), (height, height + tall + 0.12), (far - out * 0.01, far - out * 0.01 + out * thick)),
+                          "slide": slides(-1 if side == "left" else 1), "stop": number})
+        boxed("_sill_%d" % number, "beam", own_group, (start, end), (height - 0.1, height), (near + out * 0.03, face))
+        buttons.append({"object": boxed("_button_%d" % number, "button", own_group, (end + 0.15, end + 0.25), (height + 1.05, height + 1.15), (face, face + out * 0.02)), "stop": number})
+    # Inside, beside the door: one above the other.
+    inner = near - out * 0.04
+    across = min(end + 0.22, (end + cab[1][a]) / 2)
+    for step in range(1, 12):   # where the wall around the door begins
+        probe = [0.0, floor + 1.2, 0.0]
+        probe[a], probe[d] = across, near - out * 0.4
+        way = [0.0, 0.0, 0.0]
+        way[d] = out * 0.01 * step * 4
+        if crossings(probe, tuple(way), corners, cab[2]) != crossings(add(probe, way), tuple(way), corners, cab[2]):
+            inner = max((probe[d] + way[d] * k / 40 for k in range(41)
+                         if crossings(add(probe, scaled(way, k / 40)), tuple(way), corners, cab[2]) == crossings(probe, tuple(way), corners, cab[2])), key=lambda v: v * out)
+            break
+    for number in range(1, len(stops) + 1):
+        up = lowest + 0.95 + 0.14 * number
+        own = boxed("_inside_%d" % number, "button", group, (across - 0.045, across + 0.045), (up - 0.045, up + 0.045), (inner - out * 0.02, inner))
+        in_cab.append(own)
+        buttons.append({"object": own, "stop": number})
+    lamp = boxed("_lamp", "lamp", group, (middle[a] - 0.5, middle[a] + 0.5), (ceiling - down - 0.03, ceiling - down), (middle[d] - 0.3, middle[d] + 0.3))
+    in_cab.append(lamp)
+
+    # The pump stands in a room of its own, if there is one.
+    own_rooms = [(max(p[0] for p in outline) + min(p[0] for p in outline), max(p[1] for p in outline) + min(p[1] for p in outline), height)
+                 for room, height, outline in rooms if re.match(r"(Elev\w*\.? *(equip|mach)|Machine room)", room, re.I)]
+    if own_rooms:
+        x, z, height = min(own_rooms, key=lambda r: math.dist((r[0] / 2, r[1] / 2), (middle[0], middle[2])))
+        x, z = x / 2, z / 2
+        half = (0.45, 0.3)
+    else:
+        x, z, height, half = cab[0][0] + 0.25, cab[0][2] + 0.25, pit, (0.2, 0.2)
+        REPORT.note("Assumed", "the pump of %s stands below it: there is no room for its machines" % name)
+    at, own_corners, own_triangles = block((x - half[0], height, z - half[1]), (x + half[0], height + 1.0 if own_rooms else height + 0.6, z + half[1]))
+    objects.append({"name": name + "_pump", "look": "machine", "group": group, "at": at, "corners": own_corners, "triangles": own_triangles})
+
+    entry = {"name": name, "stops": [round(height - lowest, 4) for height, _ in stops], "cab": in_cab, "doors": doors, "buttons": buttons, "pump": name + "_pump", "supply": lamp}
+    box = [0.0] * 3   # beside the door, where the cable to the cab begins
+    box[a], box[1], box[d] = end + 0.2, lowest + 2.3, face
+    around = 0.3      # m, from the cab to behind the walls
+    return entry, objects, {"pump": at, "lamp": tuple(box), "shaft": ((cab[0][0] - around, cab[0][2] - around), (cab[1][0] + around, cab[1][2] + around)),
+                            "top": stops[-1][0] + cab[1][1] - floor + 0.5}, group
+
+
+def missing_floors(floors, laid, rooms, doors, shafts):
     """[(storey, corners, triangles)] below the rooms of storeys that have no floor in the drawings."""
     found = []
     for group, height in floors.items():
@@ -1589,7 +1808,7 @@ def missing_floors(floors, laid, rooms, doors):
             more, faces = plate(outline, top)
             triangles.extend(tuple(i + len(corners) for i in t) for t in faces)
             corners.extend(more)
-        left = [name for name, _ in own if not lowest and re.match("Stair|Elevator|Shaft|Roof", name)]
+        left = [name for name, _ in own if not lowest and re.match("Stair|Elevator|Shaft|Roof", name) or shafts and re.match("Elevator|Shaft", name)]
         for name, outline in own:
             if name not in left:
                 lay(outline, height)
@@ -1615,6 +1834,7 @@ def main():
     water, water_names, links = {}, {}, []   # of the plumbing file: what is known of its parts, by name, and their names by id
     placed = set()   # machines are in more than one file
     rooms, floors, covers, named, high = [], {}, collections.defaultdict(list), {}, 2.9
+    lifts, elevators, shafts, wall_boxes = [], [], [], []
     laid, doors = collections.Counter(), []   # m2 of floor on each storey; the space every door takes
     middle_of_all = options["middle"]
     in_rooms = {"outlet", "light", "sign", "light_switch", "thermostat", "toilet", "urinal", "fountain", "washbasin", "sink", "bathtub", "shower", *electric["machines"], *electric["plugged"]}
@@ -1721,6 +1941,15 @@ def main():
                     flat = [v[0] + first for v in numbers(primitive["indices"], {5121: "B", 5123: "H", 5125: "I"}[component], 1)]
                     triangles += [(flat[k], flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]   # and so do the triangles
 
+                if own == "elevator":   # for later, when all of the walls are known
+                    turned = moved(corners, turn, position)
+                    span = [min(v) for v in zip(*turned)], [max(v) for v in zip(*turned)]
+                    if any(all(abs(span[0][k] + span[1][k] - o[0][k] - o[1][k]) < 1.0 for k in (0, 2)) for *_, o in lifts):
+                        REPORT.note("Look at", "%s shows an elevator that another file has as well: left out" % file_name)
+                        continue
+                    counts[own] += 1
+                    lifts.append(("elevator_%d" % counts[own], turned, triangles, feeds, span))
+                    continue
                 opened = opened_toilet([tuple(dot(turn[r], c) for r in range(3)) for c in corners], triangles) if own == "toilet" else None
                 if opened:
                     corners, triangles, rim = opened
@@ -1789,6 +2018,8 @@ def main():
                         if look == "window":
                             corners, triangles = with_holes(corners, triangles, frames.get(guid, []))
                         corners, triangles = simplified(corners, triangles, 0.006 if len(triangles) > 1500 else 0.0002)
+                        if own == "wall":
+                            triangles = without_loose(moved(corners, turn, position), triangles)
                         triangles = facing_out(corners, triangles)
                         same = (tuple(tuple(round(v, 4) for v in c) for c in corners), tuple(triangles))
                         if same not in mesh_names:
@@ -1813,6 +2044,9 @@ def main():
                         for storey in floors:
                             if min(c[1] for c in turned) - 0.5 < floors[storey] < max(c[1] for c in turned) + 0.5:
                                 laid[storey] += size
+                if own == "wall":
+                    turned = moved(corners, turn, position)
+                    wall_boxes.append(([min(v) for v in zip(*turned)], [max(v) for v in zip(*turned)]))
                 if own == "covering":
                     covers[group].append(max(position[1] + dot(turn[1], c) for c in corners))
                 if own in in_rooms or look == "machine":
@@ -1822,7 +2056,44 @@ def main():
                 if look == "door":
                     entry["solid"] = False   # they cannot open, so people walk through them
                 objects.append(entry)
-    for group, corners, triangles in missing_floors(floors, laid, rooms, doors):
+    for name, corners, triangles, feeds, span in lifts:
+        found = elevator_of(name, corners, triangles, floors, wall_boxes, rooms)
+        if not found:
+            REPORT.note("Look at", "%s does not look like a cab with a door between rails: it does not move" % name)
+            at = tuple(span[0])
+            meshes.append((name, [sub(c, at) for c in corners], facing_out(corners, triangles)))
+            objects.append({"name": name, "shape": {"mesh": name}, "position": [round(v, 4) + 0.0 for v in at], "look": "machine", "group": min(floors, key=floors.get)})
+            continue
+        entry, parts, ways, group = found
+        entry["speed"] = options["elevator"]["speed"]
+        for part in parts:
+            if "radius" in part:
+                shape = {"cylinder": {"radius": part["radius"], "height": part["height"]}}
+            else:
+                meshes.append((part["name"], part["corners"], part["triangles"]))
+                shape = {"mesh": part["name"]}
+            objects.append({"name": part["name"], "shape": shape, "position": [round(v, 4) + 0.0 for v in part["at"]], "look": part["look"], "group": part["group"]})
+            room = room_of(part["at"], rooms, high)
+            if room and part["look"] in ("machine", "lamp"):
+                objects[-1]["room"] = room
+        REPORT.note("Assumed", "%s: doors on every storey, buttons, a lamp and a pump of %g kW; %g m/s" % (name, options["elevator"]["watts"] / 1000, entry["speed"]))
+        if panels:
+            label = feeds.get("panel") if feeds.get("panel") in panels else max(panels, key=lambda p: (panels[p]["amps"], p))
+            poles = 2 if panels[label]["split"] else 3
+            taken = max([0] + [n for d in devices.values() if d.get("panel") == label for n in d.get("circuits", [])])
+            first = taken + 1 + taken % 2
+            device = {"group": group, "room": None, "panel": label, "volts": panels[label]["volts"]}
+            devices[name + "_pump"] = {**device, "kind": "elevator", "at": ways["pump"], "poles": poles, "watts": feeds.get("watts") or options["elevator"]["watts"],
+                                       "circuits": feeds.get("circuits") or [first + 2 * k for k in range(poles)]}
+            devices[name + "_lamp"] = {**device, "kind": "light", "at": ways["lamp"], "watts": options["elevator"]["lamp"], "circuits": [first + 2 * poles]}
+            if "circuits" not in feeds:
+                REPORT.note("Assumed", "%s hangs on panel %s: it is on no breaker in the drawings" % (name, label))
+        else:
+            del entry["pump"], entry["supply"]
+        REPORT.facts.append("%s: %d storeys, %s m apart" % (name, len(entry["stops"]), ", ".join("%.2f" % (b - a) for a, b in zip(entry["stops"], entry["stops"][1:]))))
+        elevators.append(entry)
+        shafts.append((*ways["shaft"], ways["top"]))
+    for group, corners, triangles in missing_floors(floors, laid, rooms, doors, bool(elevators)):
         meshes.append(("floor_of_" + group, corners, triangles))
         objects.append({"name": "floor_of_" + group, "shape": {"mesh": "floor_of_" + group}, "position": [0.0, 0.0, 0.0], "look": "floor", "group": group})
     # Not in the drawings: whoever looks around in the building.
@@ -1843,7 +2114,7 @@ def main():
     pipes = plumbing(water, [(water_names[a], water_names[b]) for a, b in links if a in water_names and b in water_names], options["water"])
     # Pipes lie above the ceilings too, so what lies above them is as good a guess as any.
     ceilings = {**{group: round(sorted(tops)[len(tops) // 2] + 0.05, 2) for group, tops in covers.items()}, **options["ceilings"]}
-    circuit, wires = electricity(devices, panels, ceilings, electric)
+    circuit, wires = electricity(devices, panels, ceilings, electric, shafts)
     for wire in wires:
         start = wire["path"][0]
         corners, triangles = tube([sub(p, start) for p in wire["path"]], wire["radius"])
@@ -1858,6 +2129,9 @@ def main():
         file.write(",\n".join("    " + json.dumps(part) for part in pipes))
         file.write('\n  ],\n  "circuit": [\n')
         file.write(",\n".join("    " + json.dumps(part) for part in circuit))
+        if elevators:
+            file.write('\n  ],\n  "elevators": [\n')
+            file.write(",\n".join("    " + json.dumps(entry) for entry in elevators))
         file.write("\n  ]\n}\n")
     # "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every corner,
     # three corner numbers of every triangle. All numbers have 4 bytes, little-endian.

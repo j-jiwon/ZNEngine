@@ -15,7 +15,8 @@ float PipePart::Ring::RadiusAt(float angle) const
 World::World(const WorldDesc& desc)
 	: environment(desc.environment), volumes(desc.volumes), surfaces(desc.volumes.size()),
 	  circuit(desc.circuit), flows(desc.circuit.size()),
-	  plumbing(desc.plumbing), pipeFlows(desc.plumbing.size())
+	  plumbing(desc.plumbing), pipeFlows(desc.plumbing.size()),
+	  elevators(desc.elevators), cabs(desc.elevators.size())
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)
@@ -24,6 +25,18 @@ World::World(const WorldDesc& desc)
 			d.density, d.bounce, d.friction, d.look, d.group, d.room, d.kick, d.oneWay, d.portal });
 		objects.back().solid = d.solid;
 		objects.back().walk = d.walk;
+		objects.back().carried = d.drive.has_value();
+	}
+	const auto carry = [this](const std::string& name) {
+		if (Object* object = Find(name))
+			object->carried = true;
+	};
+	for (const Elevator& elevator : elevators)
+	{
+		for (const std::string& name : elevator.cab)
+			carry(name);
+		for (const Elevator::Door& door : elevator.doors)
+			carry(door.object);
 	}
 }
 

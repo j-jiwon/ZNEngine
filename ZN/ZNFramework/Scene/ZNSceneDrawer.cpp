@@ -129,8 +129,12 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 	const auto& lights = scene.GetPointLights();
 	const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
 		return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-	lampShadows->Update(commands, lights, any ? scene.GetLampShadowVersion() : 0,
-		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); });
+	if (any)
+		scene.FindLampCasters();
+	lampShadows->Update(commands, lights, {
+		[&](const ZNPointLight& light) { return scene.GetLampShadowVersion(light); },
+		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
+		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } });
 }
 
 void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp)

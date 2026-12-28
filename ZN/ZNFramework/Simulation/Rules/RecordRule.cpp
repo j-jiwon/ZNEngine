@@ -110,5 +110,7 @@ std::vector<std::string> ZNSim::DifferentConditions(const WorldDesc& a, const Wo
 		Compare(lines, a.plumbing[i].name + " degrees", a.plumbing[i].degrees, b.plumbing[i].degrees);
 		Compare(lines, a.plumbing[i].name + " watts", a.plumbing[i].watts, b.plumbing[i].watts);
 	}
+	for (size_t i = 0; i < (std::min)(a.elevators.size(), b.elevators.size()); ++i)
+		Compare(lines, a.elevators[i].name + " speed", a.elevators[i].speed, b.elevators[i].speed);
 	return lines;
 }

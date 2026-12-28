@@ -174,6 +174,7 @@ namespace ZNFramework
 			};
 			std::string          look;
 			const GlowLook*      glow = nullptr;
+			std::pair<int, int> area;   // of the building, see kAreaSize
 			std::vector<size_t>  objects;   // indices into World::GetObjects()
 			std::vector<int>     levels;    // of brightness, as shown now. One per object; 0 without a glow
 			std::map<int, Piece> pieces;    // by level

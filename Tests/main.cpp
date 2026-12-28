@@ -4,6 +4,7 @@
 #include "ZNFramework/Simulation/Rules/HeatRule.h"
 #include "ZNFramework/Simulation/Rules/PlumbingRule.h"
 #include "ZNFramework/Simulation/Rules/DriveRule.h"
+#include "ZNFramework/Simulation/Rules/ElevatorRule.h"
 #include "ZNFramework/Simulation/Rules/KickRule.h"
 #include "ZNFramework/Simulation/Rules/PhysicsRule.h"
 #include "ZNFramework/Simulation/Rules/PortalRule.h"
@@ -2594,7 +2595,7 @@ namespace
 			for (const char* line : { "main_breaker_ms2_a", "main_breaker_ms2_b", "main_breaker_ms2_c" })
 				CHECK(amps(world, line) < 10.0f);   // a few lights have no switch
 			for (const CircuitPart& part : desc.circuit)
-				if (part.type == CircuitPart::Type::Switch)
+				if (part.type == CircuitPart::Type::Switch && part.control != desc.elevators.at(0).pump)   // only runs for seconds
 					world.SetControl(part.control, true);
 			sim.Step();
 			// 673 A is written next to this panel in the drawings.
@@ -2606,7 +2607,7 @@ namespace
 			CHECK(Balanced(world));
 			int dark = 0;
 			for (const CircuitPart& part : desc.circuit)
-				if (part.type == CircuitPart::Type::Load && world.Find(part.name) && world.Find(part.name)->power < 0.5f)
+				if (part.type == CircuitPart::Type::Load && world.Find(part.name) && world.Find(part.name)->power < 0.5f && part.name != desc.elevators[0].pump)
 					++dark;
 			CHECK(dark == 0);
 			// Two minutes: a circuit with too much on it lets go, and no main breaker does.
@@ -2882,6 +2883,265 @@ namespace
 				CHECK(object.pose.position.y > -3.0f && object.pose.position.y < 1.5f);
 	}
 
+	// A box to stand on, with a door, between two storeys 3 m apart.
+	void TestElevator()
+	{
+		WorldDesc desc;
+		desc.objects = { Person(ZNVector3(0, 0.02f, 0)), Box("cab", ZNVector3(0, -0.05f, 0), ZNVector3(2, 0.1f, 2)), Box("door", ZNVector3(0, 1.0f, 1.0f), ZNVector3(1, 2, 0.04f)),
+			Box("landing_1", ZNVector3(0, 1.0f, 1.1f), ZNVector3(1, 2, 0.04f)), Box("landing_2", ZNVector3(0, 4.0f, 1.1f), ZNVector3(1, 2, 0.04f)),
+			Box("button", ZNVector3(3, 1, 0), ZNVector3(0.1f, 0.1f, 0.1f)), Box("pump", ZNVector3(9, 1, 0), ZNVector3(1, 1, 1)), Box("lamp", ZNVector3(9, 5, 0), ZNVector3(1, 1, 1)) };
+		Elevator lift;
+		lift.name = "lift";
+		lift.stops = { 0.0f, 3.0f };
+		lift.speed = 1.0f;
+		lift.cab = { "cab" };
+		lift.doors = { { "door", ZNVector3(1, 0, 0), -1 }, { "landing_1", ZNVector3(1, 0, 0), 0 }, { "landing_2", ZNVector3(1, 0, 0), 1 } };
+		lift.buttons = { { "button", 1 } };
+		lift.pump = "pump";
+		lift.supply = "lamp";
+		desc.elevators = { lift };
+		// The circuit is not what is tested here: the electricity is there or not.
+		struct Power : Rule
+		{
+			bool* pump; bool* lamp;
+			Power(bool* p, bool* l) : pump(p), lamp(l) {}
+			void Step(World& world, float) override
+			{
+				world.Find("pump")->power = *pump && world.IsControlOn("pump") ? 1.0f : 0.0f;
+				world.Find("lamp")->power = *lamp ? 1.0f : 0.0f;
+			}
+		};
+		bool pump = true, lamp = true;
+		const auto rules = [&](Simulation& sim) {
+			sim.AddRule(std::make_unique<Power>(&pump, &lamp));
+			sim.AddRule(std::make_unique<ElevatorRule>());
+			sim.AddRule(std::make_unique<WalkRule>());
+			sim.AddRule(std::make_unique<PhysicsRule>());
+		};
+		const auto ran = [&](Simulation& sim) { return sim.GetWorld().IsControlOn("pump"); };
+		{
+			Simulation sim(desc);
+			rules(sim);
+			World& world = sim.GetWorld();
+			const Cab& cab = world.GetCabs()[0];
+			sim.Step(240);
+			CHECK(cab.stop == 0 && cab.open == 0.0f && cab.doing == Cab::Doing::Waits && !ran(sim));
+
+			// Up, with somebody in it who never leaves the floor.
+			world.SetControl("lift_call_2", true);
+			sim.Step(2);
+			CHECK(world.Find("button")->power == 1.0f && ran(sim));
+			bool stands = true, shut = true;
+			float fastest = 0.0f, hardest = 0.0f, before = 0.0f;
+			int steps = 0;
+			for (; steps < 10 * 240 && cab.stop != 1; ++steps)
+			{
+				sim.Step();
+				const Object* person = world.Find("person");
+				stands &= std::fabs(FeetOf(*person) - cab.height) < 0.03f && (steps < 5 || person->walk->onGround);
+				shut &= cab.open == 0.0f;
+				fastest = (std::max)(fastest, cab.velocity);
+				if (cab.velocity > 0.05f)   // the last millimetres are too short to tell
+					hardest = (std::max)(hardest, std::fabs(cab.velocity - before) * 240.0f);
+				before = cab.velocity;
+			}
+			CHECK(stands && shut);
+			CHECK(std::fabs((fastest) - (1.0f)) < 0.001f);
+			CHECK(hardest < 0.6f);
+			// 3 m at 1 m/s, and 2 s to start and to stop, each at half the speed.
+			CHECK(std::fabs((steps / 240.0f) - (5.0f)) < 0.1f);
+			CHECK(cab.height == 3.0f && !ran(sim) && world.Find("button")->power == 0.0f);
+			sim.Step(3 * 240);
+			CHECK(cab.open == 1.0f);
+			CHECK(std::fabs((world.Find("door")->pose.position.x) - (1.0f)) < 0.001f);
+			CHECK(std::fabs((world.Find("door")->pose.position.y) - (4.0f)) < 0.001f);
+			CHECK(std::fabs((world.Find("landing_2")->pose.position.x) - (1.0f)) < 0.001f);
+			CHECK(std::fabs((world.Find("landing_1")->pose.position.x) - (0.0f)) < 0.001f);
+
+			// Whoever stands in the door keeps it open, and the cab waits although it is called.
+			world.Find("person")->pose.position.z = 0.95f;
+			world.SetControl("lift_call_1", true);
+			sim.Step(10 * 240);
+			CHECK(cab.open == 1.0f && cab.stop == 1);
+			world.Find("person")->pose.position.z = 0.0f;
+			bool pumped = false;
+			for (int i = 0; i < 20 * 240 && cab.stop != 0; ++i)
+			{
+				sim.Step();
+				pumped |= ran(sim);
+			}
+			CHECK(cab.stop == 0 && !pumped);   // down by its own weight
+			CHECK(std::fabs((FeetOf(*world.Find("person"))) - (0.0f)) < 0.03f);
+		}
+		{
+			// The electricity goes off halfway: it stays there, with its doors shut. Afterwards it sinks to the storey below.
+			Simulation sim(desc);
+			rules(sim);
+			World& world = sim.GetWorld();
+			const Cab& cab = world.GetCabs()[0];
+			world.SetControl("lift_call_2", true);
+			sim.Step(3 * 240);
+			lamp = pump = false;
+			sim.Step(240);
+			const float height = cab.height;
+			CHECK(height > 1.0f && height < 2.5f && cab.velocity == 0.0f && cab.doing == Cab::Doing::NoPower);
+			CHECK(!world.IsControlOn("lift_call_2") && !ran(sim));
+			sim.Step(5 * 240);
+			CHECK(cab.height == height && cab.open == 0.0f);
+			lamp = pump = true;
+			sim.Step(8 * 240);
+			CHECK(cab.stop == 0 && cab.open == 1.0f);
+
+			// Only the pump has none: the call is given up, and the doors open again.
+			pump = false;
+			world.SetControl("lift_call_2", true);
+			sim.Step(20 * 240);
+			CHECK(cab.stop == 0 && !world.IsControlOn("lift_call_2") && !ran(sim));
+			// From above it still gets down.
+			pump = true;
+			world.SetControl("lift_call_2", true);
+			sim.Step(12 * 240);
+			CHECK(cab.stop == 1);
+			pump = false;
+			world.SetControl("lift_call_1", true);
+			sim.Step(14 * 240);
+			CHECK(cab.stop == 0);
+			pump = true;
+			sim.Reset();
+			CHECK(world.GetCabs()[0].stop == 0 && world.GetCabs()[0].height == 0.0f);
+		}
+
+		WorldDesc faster = desc;
+		faster.elevators[0].speed = 2.0f;
+		CHECK(DifferentConditions(desc, faster).size() == 1);
+
+		const auto parses = [](const std::string& elevator) {
+			WorldDesc read;
+			std::string error;
+			return ParseWorld(R"({"objects":[{"name":"a","shape":{"sphere":1}},{"name":"b","shape":{"sphere":1}},{"name":"c","shape":{"sphere":1},"moves":true}],"elevators":[)" + elevator + "]}", read, error);
+		};
+		const std::string door = R"("doors":[{"object":"b","slide":[1,0,0]}])";
+		CHECK(parses(R"({"name":"e","stops":[0,3],"cab":["a"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0],"cab":["a"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3,2],"cab":["a"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[1,3],"cab":["a"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["x"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["b"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["c"],)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["a"]})"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["a"],"pump":"b",)" + door + "}"));
+		CHECK(!parses(R"({"name":"e","stops":[0,3],"cab":["a"],"doors":[{"object":"b","slide":[1,0,0],"stop":3}]})"));
+	}
+
+	// From the corridor into the cab, up, and out on the other storey.
+	void TestClinicElevator(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		if (!LoadWorld(resources / "Worlds" / "clinic.json", desc, error) || desc.elevators.size() != 1)
+		{
+			CHECK(false);
+			return;
+		}
+		const Elevator& lift = desc.elevators[0];
+		CHECK(lift.stops.size() == 2 && lift.doors.size() == 6 && lift.buttons.size() == 4);
+		const auto control = [&](const std::string& load) {   // of the breaker that this hangs on
+			std::string point;
+			for (const CircuitPart& part : desc.circuit)
+				if (part.name == load)
+					point = part.from;
+			for (int k = 0; k < 9; ++k)
+				for (const CircuitPart& part : desc.circuit)
+					if (part.to == point && part.type != CircuitPart::Type::Load)
+					{
+						if (part.type == CircuitPart::Type::Breaker)
+							return part.control;
+						point = part.from;
+						break;
+					}
+			return std::string();
+		};
+		for (ObjectDesc& object : desc.objects)
+			if (object.walk)
+				object.pose.position = ZNVector3(9.31f, 0.9f, 1.5f);   // across a hole in a wall that once had a face too many
+		// Only what is around the shaft, and what uses electricity: the rest of the building has nothing to do with it.
+		std::unordered_set<std::string> keep = { lift.pump, lift.supply };
+		std::erase_if(desc.objects, [&](const ObjectDesc& object) {
+			if (keep.count(object.name) || object.name.starts_with("elevator_"))
+				return false;
+			ZNVector3 low = object.pose.position, high = low;
+			if (object.shape.type == Shape::Type::Mesh)
+			{
+				low = ZNVector3(1e9f, 1e9f, 1e9f);
+				high = ZNVector3(-1e9f, -1e9f, -1e9f);
+				for (const ZNVector3& corner : *object.shape.triangles)
+				{
+					const ZNVector3 p = object.pose.position + object.pose.rotation.Rotate(corner);
+					low = ZNVector3((std::min)(low.x, p.x), (std::min)(low.y, p.y), (std::min)(low.z, p.z));
+					high = ZNVector3((std::max)(high.x, p.x), (std::max)(high.y, p.y), (std::max)(high.z, p.z));
+				}
+			}
+			return high.x < 7.0f || low.x > 12.0f || high.z < -3.5f || low.z > 2.0f;
+		});
+		Simulation sim(desc);
+		sim.AddRule(std::make_unique<CircuitRule>());
+		sim.AddRule(std::make_unique<ElevatorRule>());
+		sim.AddRule(std::make_unique<WalkRule>());
+		sim.AddRule(std::make_unique<PhysicsRule>());
+		World& world = sim.GetWorld();
+		const Cab& cab = world.GetCabs()[0];
+		const Object* lamp = world.Find(lift.supply);
+		Object* person = world.Find("person");
+		const auto walk = [&](float z, float seconds) {
+			person->walk->wish = ZNVector3(0, 0, z);
+			sim.Step(static_cast<int>(seconds * 240));
+			person->walk->wish = ZNVector3();
+		};
+		walk(-1.0f, 3.0f);
+		CHECK(person->pose.position.z < -0.1f && person->pose.position.z > -0.6f);   // the doors are shut
+		CHECK(lamp->power > 0.9f);
+		walk(1.0f, 0.4f);
+		world.SetControl(lift.CallOf(0), true);
+		sim.Step(3 * 240);
+		CHECK(cab.open == 1.0f);
+		walk(-1.0f, 1.2f);
+		CHECK(person->pose.position.z < -0.9f && person->pose.position.z > -2.2f);
+		CHECK(std::fabs((FeetOf(*person)) - (0.0f)) < 0.04f);
+		world.SetControl(lift.CallOf(1), true);
+		float most = 0.0f;
+		bool stands = true;
+		for (int i = 0; i < 30 * 240 && cab.stop != 1; ++i)
+		{
+			sim.Step();
+			most = (std::max)(most, world.Find(lift.pump)->power);
+			stands &= std::fabs(FeetOf(*person) - cab.height) < 0.04f;
+		}
+		CHECK(cab.stop == 1 && stands);
+		CHECK(most > 0.85f && most < 1.05f);
+		sim.Step(3 * 240);
+		walk(1.0f, 1.5f);
+		CHECK(person->pose.position.z > -0.4f);
+		CHECK(std::fabs((FeetOf(*person)) - (lift.stops[1])) < 0.04f);
+
+		// Its pump alone is switched off: down it goes, up it does not.
+		sim.Step(8 * 240);
+		world.SetControl(control(lift.pump), true);
+		world.SetControl(lift.CallOf(0), true);
+		sim.Step(16 * 240);
+		CHECK(cab.stop == 0);
+		world.SetControl(lift.CallOf(1), true);
+		sim.Step(12 * 240);
+		CHECK(cab.stop == 0 && !world.IsControlOn(lift.CallOf(1)));
+		// And when all of the building has no electricity, it stops between the storeys.
+		world.SetControl(control(lift.pump), false);
+		world.SetControl(lift.CallOf(1), true);
+		sim.Step(8 * 240);
+		CHECK(cab.velocity > 0.0f);
+		world.SetControl("main_breaker_ms2_off", true);
+		sim.Step(2 * 240);
+		CHECK(cab.stop == -1 && cab.velocity == 0.0f && cab.doing == Cab::Doing::NoPower && lamp->power < 0.01f);
+	}
+
 	void TestWalkingInHouse(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -3002,6 +3262,7 @@ int main(int argc, char** argv)
 		TestBuoyancy();
 		TestDrag();
 		TestTouch();
+		TestElevator();
 		TestComparison();
 		TestCircuit();
 		TestBreaker();
@@ -3029,7 +3290,10 @@ int main(int argc, char** argv)
 		TestHits();
 	}
 	if (part.empty() || part == "clinic")
+	{
 		TestClinic(resources);
+		TestClinicElevator(resources);
+	}
 	if (part.empty() || part == "waves")
 		TestWaves();
 	if (part.empty() || part == "volumes")

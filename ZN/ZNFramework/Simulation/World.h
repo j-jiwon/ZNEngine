@@ -242,6 +242,46 @@ namespace ZNSim
 		double joules = 0.0;         // the same since the start
 	};
 
+	// A cab that goes up and down between storeys, with doors. A pump pushes it up; going down it only lets
+	// go, slowly. Doors and the way down need a little electricity as well. Called with the controls from
+	// CallOf(), which go off when it is there. Everything it moves is an object. See ElevatorRule.
+	struct Elevator
+	{
+		struct Door
+		{
+			std::string object;
+			ZNVector3   slide;          // this far when it is open
+			int         stop = -1;      // the storey it is on, or -1: in the cab
+		};
+		struct Button
+		{
+			std::string object;         // Object::power is 1 while the call waits
+			int         stop = 0;       // that it calls the cab to
+		};
+
+		std::string name;
+		std::vector<float>       stops;          // m above where the cab starts, from the bottom up. The first is 0
+		float                    speed = 0.5f;   // m/s
+		std::vector<std::string> cab;            // everything that goes up and down, without its doors
+		std::vector<Door>        doors;
+		std::vector<Button>      buttons;
+		std::string pump;               // an object that uses electricity, on a switch with its own name. Empty: needs none
+		std::string supply;             // the same for the rest, always on: the lamp in the cab
+
+		std::string CallOf(int stop) const { return name + "_call_" + std::to_string(stop + 1); }
+	};
+
+	// What it is doing right now.
+	struct Cab
+	{
+		enum class Doing { Waits, Opens, Closes, GoesUp, GoesDown, NoPower };
+		Doing doing = Doing::Waits;
+		float height = 0.0f;      // m above the first stop
+		float velocity = 0.0f;    // m/s
+		float open = 0.0f;        // its doors, 0..1. They only open at a stop
+		int   stop = 0;           // where it stands, or -1: between two of them, or moving
+	};
+
 	struct Environment
 	{
 		ZNVector3 gravity = ZNVector3(0.0f, -9.81f, 0.0f);
@@ -256,6 +296,7 @@ namespace ZNSim
 		std::vector<Volume>     volumes;
 		std::vector<CircuitPart> circuit;
 		std::vector<PipePart>   plumbing;
+		std::vector<Elevator>   elevators;
 	};
 
 	struct Object
@@ -289,6 +330,7 @@ namespace ZNSim
 		float       drag = 0.0f;       // part of the velocity lost per second...
 		float       spinDrag = 0.0f;   // ...and of the spin
 		std::optional<Walk> walk;
+		bool        carried = false;   // moved by a rule, whatever is in the way: has a drive, or belongs to an elevator
 	};
 
 	// Two objects that began to touch during the last step. Objects that stay in touch are not repeated.
@@ -334,6 +376,13 @@ namespace ZNSim
 		std::vector<PipeFlow>&       GetPipeFlows()       { return pipeFlows; }
 		const std::vector<PipeFlow>& GetPipeFlows() const { return pipeFlows; }
 
+		std::vector<Elevator>&       GetElevators()       { return elevators; }
+		const std::vector<Elevator>& GetElevators() const { return elevators; }
+
+		// Same order as the elevators.
+		std::vector<Cab>&       GetCabs()       { return cabs; }
+		const std::vector<Cab>& GetCabs() const { return cabs; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
@@ -359,6 +408,8 @@ namespace ZNSim
 		std::vector<CircuitFlow> flows;
 		std::vector<PipePart> plumbing;
 		std::vector<PipeFlow> pipeFlows;
+		std::vector<Elevator> elevators;
+		std::vector<Cab> cabs;
 		std::unordered_set<std::string> controls;   // the ones that are on
 		unsigned            controlChanges = 0;
 	};

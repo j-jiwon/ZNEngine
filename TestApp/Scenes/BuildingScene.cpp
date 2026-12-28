@@ -1,6 +1,7 @@
 #include "BuildingScene.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Simulation/Rules/CircuitRule.h"
+#include "ZNFramework/Simulation/Rules/ElevatorRule.h"
 #include "ZNFramework/Simulation/Rules/HeatRule.h"
 #include "ZNFramework/Simulation/Rules/PhysicsRule.h"
 #include "ZNFramework/Simulation/Rules/PlumbingRule.h"
@@ -38,7 +39,7 @@ namespace
         { "Drain",       ZNVector4(0.24f, 0.20f, 0.17f, 1.0f), { "pipe_drain" } },
         { "Rain",        ZNVector4(0.10f, 0.52f, 0.50f, 1.0f), { "pipe_rain", "pipe_other" } },
         { "Baths, taps, boilers", ZNVector4(0, 0, 0, 0), { "ceramic", "chrome", "steel", "machine", "shower" } },
-        { "Electric",    ZNVector4(0.95f, 0.72f, 0.05f, 1.0f), { "outlet", "switch", "panel", "lamp", "device", "appliance" } },
+        { "Electric",    ZNVector4(0.95f, 0.72f, 0.05f, 1.0f), { "outlet", "switch", "panel", "lamp", "device", "appliance", "button" } },
         { "Wires",       ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), { "cable" } },
         { "Furniture",   ZNVector4(0, 0, 0, 0), { "cabinet", "counter", "cloth", "table" } },
     };
@@ -191,6 +192,7 @@ void BuildingScene::Initialize()
     SetLamps(16);
     AddLampLook("outlet",    kParts[6].color, ZNVector3(3.0f, 0.9f, 0.15f), 0.0f, 1.0f);
     AddLampLook("appliance", ZNVector4(0.80f, 0.80f, 0.82f, 1.0f), ZNVector3(0.9f, 0.55f, 0.15f), 0.0f, 1.0f);
+    AddLampLook("button",    ZNVector4(0.72f, 0.72f, 0.70f, 1.0f), ZNVector3(3.0f, 1.3f, 0.2f), 0.0f, 1.0f);
     AddLampLook("machine",   ZNVector4(0.35f, 0.42f, 0.50f, 1.0f), ZNVector3(0.40f, 0.20f, 0.04f), 0.0f, 1.0f);
 
     HideBackFaces(true);   // walls, floors and roof touch each other; seen when the camera is inside a wall
@@ -253,6 +255,7 @@ void BuildingScene::AddRules(ZNSim::Simulation& sim)
     sim.AddRule(std::make_unique<ZNSim::PlumbingRule>());
     sim.AddRule(std::make_unique<ZNSim::CircuitRule>());
     sim.AddRule(std::make_unique<ZNSim::HeatRule>());
+    sim.AddRule(std::make_unique<ZNSim::ElevatorRule>());
     sim.AddRule(std::make_unique<ZNSim::WalkRule>());
     sim.AddRule(std::make_unique<ZNSim::PhysicsRule>());
     sim.AddRule(std::make_unique<ZNSim::ReturnFallenRule>(-3.0f));   // there is no ground around the house
@@ -315,6 +318,28 @@ void BuildingScene::FindPanels(const ZNSim::World& world)
                 works[part.control].insert(i);
                 controlOf[parts[i].name] = part.control;
             });
+
+    // Back from what uses it to the first breaker.
+    std::unordered_map<std::string, int> into;
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].type != Type::Load)
+            into[parts[i].to] = static_cast<int>(i);
+    breakerOf.clear();
+    for (const ZNSim::CircuitPart& part : parts)
+        if (part.type == Type::Load)
+            for (auto before = into.find(part.from); before != into.end(); before = into.find(parts[before->second].from))
+                if (parts[before->second].type == Type::Breaker || parts[before->second].type == Type::Source)
+                {
+                    breakerOf[part.name] = parts[before->second].control;
+                    break;
+                }
+    // What works by itself: a click changes what it depends on.
+    for (auto& [name, control] : automatic)
+        if (control.empty())
+            control = breakerOf[name];
+    for (const ZNSim::Elevator& elevator : world.GetElevators())
+        if (!elevator.pump.empty())
+            automatic[elevator.pump] = breakerOf[elevator.pump];
 
     const auto titleOf = [&](const ZNSim::CircuitPart& breaker) {
         if (breaker.name.starts_with("main_breaker_"))
@@ -446,7 +471,7 @@ void BuildingScene::FindFixtures(const ZNSim::World& world)
         {
             boilers[mainOf[parts[i].from]] = static_cast<int>(i);
             for (const std::string& name : parts[i].runs)
-                automatic[name] = name == parts[i].name ? parts[i].control : name + "_breaker_off";
+                automatic[name] = name == parts[i].name ? parts[i].control : std::string();   // its breaker, from FindPanels()
         }
     fixtures.clear();
     for (size_t i = 0; i < parts.size(); ++i)
@@ -526,6 +551,11 @@ bool BuildingScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, 
         else
             offer(middle, wide, toggle(basin.control));
     }
+
+    for (const ZNSim::Elevator& elevator : world.GetElevators())
+        for (const ZNSim::Elevator::Button& button : elevator.buttons)
+            if (const ZNSim::Object* object = world.Find(button.object))
+                offer(MiddleOf(*object), 0.08f, [this, call = elevator.CallOf(button.stop)] { SetControl(call, true); });
 
     // Everything on a switch, and the switches.
     std::unordered_map<std::string, std::string> switches;
@@ -944,6 +974,63 @@ bool BuildingScene::RenderPower(ZNSim::Simulation& sim)
     return changed;
 }
 
+// Where the cabs are, and what they need. Calls are the same in both worlds.
+void BuildingScene::RenderElevators(ZNSim::Simulation& sim, bool& changed)
+{
+    ZNSim::World& world = sim.GetWorld();
+    std::vector<ZNSim::Elevator>& elevators = world.GetElevators();
+    const std::vector<ZNSim::Cab>& cabs = world.GetCabs();
+    std::vector<std::string> names;
+    for (const ZNSim::Elevator& elevator : elevators)
+        names.push_back(UILayout::Readable(elevator.name));
+    if (!BeginColumns(names))
+        return;
+    const auto row = [&](const char* label, const std::function<void(size_t)>& cell) { Row(label, elevators.size(), cell); };
+    row("Now", [&](size_t i) {
+        const char* doing[] = { "Waits", "Doors open", "Doors close", "Goes up", "Goes down", "No electricity" };
+        ImGui::TextUnformatted(doing[static_cast<int>(cabs[i].doing)]);
+    });
+    row("Height", [&](size_t i) { ImGui::Text("%.2f m", cabs[i].height); });
+    row("Speed now", [&](size_t i) { ImGui::Text("%.2f m/s", std::fabs(cabs[i].velocity)); });
+    row("Pump uses", [&](size_t i) {
+        float watts = 0.0f;
+        for (size_t k = 0; k < world.GetCircuit().size(); ++k)
+            if (const std::string& name = world.GetCircuit()[k].name; world.GetCircuit()[k].type == ZNSim::CircuitPart::Type::Load && name.starts_with(elevators[i].pump) && !elevators[i].pump.empty())
+                watts += std::fabs(world.GetFlows()[k].volts * world.GetFlows()[k].amps);
+        ImGui::Text("%.1f kW", watts / 1000.0f);
+    });
+    row("Go to", [&](size_t i) {
+        for (int stop = static_cast<int>(elevators[i].stops.size()) - 1; stop >= 0; --stop)
+        {
+            const std::string call = elevators[i].CallOf(stop);
+            if (UILayout::Toggle(("Floor " + std::to_string(stop + 1)).c_str(), world.IsControlOn(call)))
+                SetControl(call, true);
+            if (stop > 0)
+                ImGui::SameLine();
+        }
+    });
+    const auto breaker = [&](const std::string& user) {
+        const auto found = breakerOf.find(user);
+        if (found == breakerOf.end())
+            return;
+        bool on = !world.IsControlOn(found->second);
+        if (ImGui::Checkbox("##on", &on))
+            SetControl(found->second, !on);
+        ImGui::SetItemTooltip("%s", found->second.c_str());
+    };
+    UILayout::Section("Conditions");
+    row("Top speed", [&](size_t i) {
+        if (!UILayout::Bar("##value", &elevators[i].speed, 0.1f, 2.5f, "%.2f m/s", ImGuiSliderFlags_AlwaysClamp))
+            return;
+        sim.GetInitial().elevators[i].speed = elevators[i].speed;
+        changed = true;
+    });
+    row("Pump breaker", [&](size_t i) { breaker(elevators[i].pump); });
+    row("Doors, lamp", [&](size_t i) { breaker(elevators[i].supply); });
+    ImGui::EndTable();
+    UILayout::Hint("In the building: click a button beside the doors or in the cab. Its pump: a click on it turns its breaker off.");
+}
+
 // What is shown, not a condition: the same for both worlds.
 void BuildingScene::RenderView()
 {
@@ -990,12 +1077,18 @@ void BuildingScene::RenderView()
 
 bool BuildingScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
-    UILayout::Choose("tab", { "Water", "Electricity", "View" }, tab);
+    std::vector<const char*> tabs = { "Water", "Electricity", "View" };
+    if (!sim.GetWorld().GetElevators().empty())
+        tabs.push_back("Elevator");
+    tab = (std::min)(tab, static_cast<int>(tabs.size()) - 1);
+    UILayout::Choose("tab", tabs, tab);
     bool changed = false;
     if (tab == 0)
         changed = RenderWater(sim);
     else if (tab == 1)
         changed = RenderPower(sim);
+    else if (tab == 3)
+        RenderElevators(sim, changed);
     else
     {
         RenderView();

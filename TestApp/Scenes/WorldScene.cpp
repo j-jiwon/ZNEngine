@@ -398,6 +398,12 @@ std::vector<std::string> WorldScene::SwitchesOn() const
     for (const ZNSim::PipePart& part : world.GetPlumbing())
         if (part.type == ZNSim::PipePart::Type::Cistern)
             std::erase(on, part.control);
+    for (const ZNSim::Elevator& elevator : world.GetElevators())   // it answers calls by itself
+    {
+        std::erase(on, elevator.pump);
+        for (size_t stop = 0; stop < elevator.stops.size(); ++stop)
+            std::erase(on, elevator.CallOf(static_cast<int>(stop)));
+    }
     return on;
 }
 
