@@ -1,10 +1,17 @@
 #pragma once
 #include "ZNFramework/Core/ZNTypes.h"
+#include <functional>
+#include <map>
 #include <memory>
+#include <set>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace ZNFramework
 {
+	class ZNCamera;
+	class ZNCubeTexture;
 	class ZNGameObject;
 	class ZNImageLight;
 	class ZNLampShadows;
@@ -16,11 +23,12 @@ namespace ZNFramework
 	class ZNRenderTexture;
 	class ZNScene;
 	class ZNSky;
+	class ZNShader;
 	class ZNTexture;
 
-	// Draws a scene with nothing but the common layer, and so on every platform: shadows, surfaces,
-	// lighting, sky, water and what is see-through. The Mac draws with it. The D3D12 renderer does the
-	// same in its render graph, with the same effects and shaders, and can also show models and other cameras.
+	// Draws a scene with nothing but the common layer, and so on every platform: shadows, other cameras,
+	// surfaces, lighting, sky, water and what is see-through. The Mac draws with it. The D3D12 renderer does
+	// the same in its render graph, with the same effects and shaders.
 	// The camera and the lights are taken from ZNGraphicsContext: ZNScene::SyncGraphicsContext before.
 	class ZNSceneDrawer
 	{
@@ -40,11 +48,22 @@ namespace ZNFramework
 		void DrawShadows(ZNRenderCommands& commands, const ZNScene& scene);
 		void DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp);
 		void DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene);
+		// The surroundings of a scene that wants them, only the first time.
+		void DrawSurroundings(ZNRenderCommands& commands, const ZNScene& scene);
+		void DrawOtherCameras(ZNRenderCommands& commands, const ZNScene& scene);
+		// The solid objects as another camera sees them, between Begin and End.
+		void DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut);
 		void DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
 
 		std::vector<std::unique_ptr<ZNRenderTexture>> surfaces;   // see SurfaceTextures
 		std::unique_ptr<ZNRenderTexture> depth, shadowMap, sceneCopy;
-		std::unique_ptr<ZNPipeline>      casters, solid, solidFront, water, seeThrough;
+		const ZNPipeline& PipelineOf(const ZNShader& shader);
+		using Look = std::tuple<std::wstring, int, int, bool>;   // shader, blend, depth, back faces hidden
+
+		std::unique_ptr<ZNPipeline>      casters, solid, solidFront, seen;
+		std::map<Look, std::unique_ptr<ZNPipeline>> forward;      // made when a material needs it
+		std::set<const ZNCubeTexture*>   drawnSurroundings;
+		std::unique_ptr<ZNRenderTexture> surroundingsDepth;
 		std::unique_ptr<ZNTexture>       black, white;            // for materials without a texture
 
 		std::unique_ptr<ZNLampShadows> lampShadows;

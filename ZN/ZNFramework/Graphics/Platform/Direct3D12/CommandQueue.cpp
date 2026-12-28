@@ -66,29 +66,6 @@ void CommandQueue::Init(ZNSwapChain* inSwapChain)
 
     queue->GetTimestampFrequency(&timestampFrequency);
 
-    // Dedicated forward-pass point light buffer — 512B, permanently mapped
-    {
-        D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-        D3D12_RESOURCE_DESC   bufDesc   = CD3DX12_RESOURCE_DESC::Buffer(kFwdPLBufSize);
-        device->Device()->CreateCommittedResource(
-            &heapProps, D3D12_HEAP_FLAG_NONE, &bufDesc,
-            D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-            IID_PPV_ARGS(&fwdPointLightBuffer));
-        fwdPointLightBuffer->Map(0, nullptr, &fwdPointLightMapped);
-
-        D3D12_DESCRIPTOR_HEAP_DESC heapDesc = {};
-        heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        heapDesc.NumDescriptors = 1;
-        heapDesc.Flags          = D3D12_DESCRIPTOR_HEAP_FLAG_NONE; // CPU-only, gets copied to table heap
-        device->Device()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&fwdPointLightCBVHeap));
-
-        D3D12_CONSTANT_BUFFER_VIEW_DESC cbvDesc = {};
-        cbvDesc.BufferLocation = fwdPointLightBuffer->GetGPUVirtualAddress();
-        cbvDesc.SizeInBytes    = kFwdPLBufSize; // 512 is a multiple of 256 ✓
-        fwdPointLightCBVHandle = fwdPointLightCBVHeap->GetCPUDescriptorHandleForHeapStart();
-        device->Device()->CreateConstantBufferView(&cbvDesc, fwdPointLightCBVHandle);
-    }
-
     // GBuffer instanced-draw world matrix ring buffer (see PushInstanceWorlds)
     {
         D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
@@ -141,6 +118,11 @@ void CommandQueue::SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer)
 {
     imguiLayer   = layer;
     imguiSrvHeap = layer->GetSrvHeap();
+}
+
+uint64 ZNFramework::Platform::Direct3D::GetUIImage(const ZNRenderTexture& texture, int slot)
+{
+    return ZNGraphicsContext::GetInstance().GetAs<CommandQueue>()->GetUIImage(texture, slot);
 }
 
 uint64 CommandQueue::GetUIImage(const ZNRenderTexture& texture, int slot)
@@ -285,13 +267,6 @@ void CommandQueue::BuildRenderGraph()
     renderGraph.AddPass(std::make_unique<ImGuiRenderPass>(
         &imguiSrvHeap,
         [this]() { if (imguiRenderCallback) imguiRenderCallback(); }));
-}
-
-D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::UpdateFwdPointLightBuffer(const void* data, uint32 size)
-{
-    if (fwdPointLightMapped && size <= kFwdPLBufSize)
-        memcpy(fwdPointLightMapped, data, size);
-    return fwdPointLightCBVHandle;
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE CommandQueue::PushInstanceWorlds(const ZNMatrix4* worlds, uint32 count)

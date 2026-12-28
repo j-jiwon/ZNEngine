@@ -637,13 +637,12 @@ void VehicleScene::RenderCameras()
     swatch("Pedestrian", ZNVector4(0.95f, 0.45f, 0.35f, 1.0f)); ImGui::SameLine(0.0f, 16.0f);
     swatch("Cyclist",    ZNVector4(0.95f, 0.62f, 0.15f, 1.0f));
 
-    ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue();
     const float cell = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     int slot = 8;
     for (size_t i = 0; i < surroundViews.size(); ++i)
     {
         const SurroundView& sv = surroundViews[i];
-        ImTextureID tex = queue->GetUIImage(*sv.rt, slot++);
+        ImTextureID tex = Platform::GetUIImage(*sv.rt, slot++);
         if (i % 2 == 1)
             ImGui::SameLine();
         ImGui::BeginGroup();

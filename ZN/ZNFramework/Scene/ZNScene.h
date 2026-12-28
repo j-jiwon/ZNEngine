@@ -112,6 +112,26 @@ namespace ZNFramework
 		// scenes that never set it, so nothing leaks between scenes.
 		void SetDiscoSources(const std::vector<DiscoSource>& sources) { sceneDiscoSources = sources; }
 
+		// What AddOffscreenCamera and AddCubemapCapture below were given, for ZNSceneDrawer. The other members
+		// are for the D3D12 renderer.
+		struct OffscreenCamEntry {
+			ZNCamera*    cam;
+			ZNRenderTexture* rt;
+			std::string  resourceName;
+			ZNShader*    forwardShader;
+			ZNShader*    forwardInstancedShader;   // null -> this pass stays fully per-object
+			std::unordered_map<ZNMaterial*, ZNMaterial*> matCache;
+		};
+		struct CubemapCaptureEntry {
+			std::vector<ZNCamera*> cams;           // one per side
+			uint32       resolution;
+			ZNShader*    forwardShader;
+			std::vector<ZNGameObject*> excludeObjects;
+			std::unordered_map<ZNMaterial*, ZNMaterial*> matCache;
+		};
+		const std::vector<OffscreenCamEntry>&   GetOffscreenCameras() const { return offscreenCamEntries; }
+		const std::vector<CubemapCaptureEntry>& GetCubemapCaptures() const { return cubemapCaptureEntries; }
+
 		ZNGameObject* FindGameObjectWithTag(const std::string& tag);
 		ZNGameObject* FindGameObjectWithName(const std::string& name);
 
@@ -147,7 +167,7 @@ namespace ZNFramework
 		// (see App.cpp) and would otherwise clobber each other's slot. Call this whenever
 		// the active scene changes (ApplicationContext::SetScene() does this automatically).
 		void ApplyEnvCubemap();
-		const ZNCubeTexture* GetEnvironment() const { return environment.get(); }
+		ZNCubeTexture* GetEnvironment() const { return environment.get(); }
 
 		// Loads a static equirectangular panorama image as the visible background — drawn
 		// wherever the depth buffer has no scene geometry (see deferred_lighting.hlsli).
@@ -237,21 +257,7 @@ namespace ZNFramework
 
 		std::vector<DebugCameraEntry> debugCameras;
 
-		struct OffscreenCamEntry {
-			ZNCamera*    cam;
-			ZNRenderTexture* rt;
-			std::string  resourceName;
-			ZNShader*    forwardShader;
-			ZNShader*    forwardInstancedShader;   // null -> this pass stays fully per-object
-			std::unordered_map<ZNMaterial*, ZNMaterial*> matCache;
-		};
 		std::vector<OffscreenCamEntry> offscreenCamEntries;
-
-		struct CubemapCaptureEntry {
-			ZNShader*    forwardShader;
-			std::vector<ZNGameObject*> excludeObjects;
-			std::unordered_map<ZNMaterial*, ZNMaterial*> matCache;
-		};
 		std::vector<CubemapCaptureEntry> cubemapCaptureEntries;
 
 		// Set by AddCubemapCapture/SetEnvCubemapTexture (whichever was called last, if both

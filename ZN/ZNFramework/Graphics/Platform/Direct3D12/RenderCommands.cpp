@@ -76,6 +76,19 @@ void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, uint32 mip)
 	Prepare(cube->GetSize() >> mip, cube->GetSize() >> mip);
 }
 
+void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth)
+{
+	cube = static_cast<CubeRenderTexture*>(&target);
+	Transition(cube->GetResource(), cube->State(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+	RenderTexture& depthTexture = static_cast<RenderTexture&>(depth);
+	if (depthTexture.IsDepth())
+		Transition(depthTexture, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+	const D3D12_CPU_DESCRIPTOR_HANDLE rtv = cube->GetRTV(side), dsv = depthTexture.GetDSV();
+	cmd->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+	cmd->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+	Prepare(cube->GetSize(), cube->GetSize());
+}
+
 void RenderCommands::End()
 {
 	// Cubes are also read by code that does not know their state.

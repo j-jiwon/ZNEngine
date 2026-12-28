@@ -212,6 +212,8 @@ void SceneDebugUI::UpdateDebugEntries()
 
 void SceneDebugUI::RenderDebugEntries()
 {
+    if (!ZNGraphicsContext::GetInstance().GetCommandQueue())   // only the D3D12 renderer draws these
+        return;
     if (showSpotIndicators)
     {
         for (auto& e : spotEntries)

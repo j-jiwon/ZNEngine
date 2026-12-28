@@ -7,9 +7,7 @@
 #include "CommandQueue.h"
 #include "GBufferManager.h"
 #include "ZNFramework.h"
-#include "ZNFramework/Graphics/ZNLight.h"
-#include <algorithm>
-#include <cstring>
+#include "ZNFramework/Graphics/Lights/ForwardLight.h"
 
 using namespace ZNFramework;
 
@@ -86,52 +84,10 @@ void Material::Bind()
 	D3D12_CPU_DESCRIPTOR_HANDLE paramsHandle = constantBuffer->PushData(1, &paramsToUse, sizeof(paramsToUse));
 	tableDescHeap->SetCBV(paramsHandle, CBV_REGISTER::b1);
 
-	// Bind point lights at b3 during forward pass using a dedicated upload buffer.
-	// forward_lit.hlsli uses register(b3) for cbPointLights; forward_pbr.hlsli and
-	// screen_unlit.hlsli don't access b3, so setting it here is harmless to those shaders.
-	if (isForwardPass)
+	if (isForwardPass)   // read by forward_lit.hlsli
 	{
-		struct FwdPointLightEntry {
-			float position[3];
-			float intensity;
-			float color[3];
-			float radius;
-			float attenuationConstant;
-			float attenuationLinear;
-			float attenuationQuadratic;
-			float padding;
-		}; // 48 bytes
-
-		static_assert(sizeof(FwdPointLightEntry) == 48, "FwdPointLightEntry size mismatch");
-
-		struct FwdPointLightCB {
-			int numPointLights;
-			int pad[3];
-			FwdPointLightEntry lights[8]; // 8 × 48 + 16 = 400 bytes → fits in 512-byte dedicated buffer
-		};
-
-		FwdPointLightCB plCB = {};
-		const auto& pls = ZNGraphicsContext::GetInstance().GetPointLights();
-		int n = (int)(std::min)((int)pls.size(), 8);
-		plCB.numPointLights = n;
-		for (int i = 0; i < n; ++i)
-		{
-			ZNPointLight* pl = pls[i];
-			ZNVector3 pos   = pl->GetPosition();
-			ZNVector3 col   = pl->GetColor();
-			auto& e = plCB.lights[i];
-			e.position[0] = pos.x; e.position[1] = pos.y; e.position[2] = pos.z;
-			e.intensity   = pl->GetIntensity();
-			e.color[0]    = col.x; e.color[1] = col.y; e.color[2] = col.z;
-			e.radius      = pl->GetRadius();
-			e.attenuationConstant  = pl->GetConstantAttenuation();
-			e.attenuationLinear    = pl->GetLinearAttenuation();
-			e.attenuationQuadratic = pl->GetQuadraticAttenuation();
-		}
-
-		D3D12_CPU_DESCRIPTOR_HANDLE plHandle =
-			queue->UpdateFwdPointLightBuffer(&plCB, sizeof(plCB));
-		tableDescHeap->SetCBV(plHandle, CBV_REGISTER::b3);
+		const ForwardLamps lamps = ForwardLamps::Current();
+		tableDescHeap->SetCBV(constantBuffer->PushData(0, &lamps, sizeof(lamps)), CBV_REGISTER::b3);
 	}
 
 	// Material texture slot -> shader register. Not positional: t3 belongs to the instanced
@@ -155,7 +111,7 @@ void Material::Bind()
 
 		SRV_REGISTER srvRegister = kTextureRegister[i];
 		if (i == 0 && albedoRendered)
-			tableDescHeap->SetSRV(static_cast<const RenderTexture*>(albedoRendered)->GetSRVCpuHandle(), SRV_REGISTER::t0);
+			tableDescHeap->SetSRV(static_cast<RenderTexture*>(albedoRendered)->GetSRVCpuHandle(), SRV_REGISTER::t0);
 		else if (textures[i])
 			tableDescHeap->SetSRV(static_cast<const Texture*>(textures[i])->GetCpuHandle(), srvRegister);
 		else

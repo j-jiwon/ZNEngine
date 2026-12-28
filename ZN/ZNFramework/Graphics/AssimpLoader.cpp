@@ -11,7 +11,7 @@
 
 using namespace ZNFramework;
 
-namespace ZNFramework::Platform::Direct3D
+namespace ZNFramework::Platform
 {
 	ZNModelLoader* CreateModelLoader()
 	{

@@ -13,6 +13,7 @@ namespace ZNFramework
 		void Begin(ZNRenderTexture& target, bool clear = false) override;
 		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear = false) override;
 		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip = 0) override;
+		void Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth) override;
 		void End() override;
 		void Copy(ZNRenderTexture& from, ZNRenderTexture& to) override;
 		void SetPipeline(const ZNPipeline& pipeline) override;

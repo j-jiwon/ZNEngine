@@ -57,9 +57,6 @@ namespace ZNFramework
 		virtual void SetEnvironment(const ZNCubeTexture* cube) = 0;
 		virtual void SetSkybox(const ZNCubeTexture* cube) = 0;
 
-		// For ImGui::Image, in this frame. A slot is a place for one picture; 8 to 47 are for the app.
-		virtual uint64 GetUIImage(const ZNRenderTexture& texture, int slot) = 0;
-
 		ViewMode GetViewMode() const { return viewMode; }
 		void SetViewMode(ViewMode mode) { viewMode = mode; }
 

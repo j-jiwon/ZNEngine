@@ -31,6 +31,8 @@ namespace ZNFramework
 		// Into one side of a cube from Platform::CreateCubeTexture, which starts empty. In an array of cubes
 		// the sides are counted on: 6 is the first of the second cube.
 		virtual void Begin(ZNCubeTexture& target, uint32 side, uint32 mip = 0) = 0;
+		// Over what is there already, with the depth of another texture as large as the side. That starts empty.
+		virtual void Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth) = 0;
 		virtual void End() = 0;
 
 		// Between Begin and End of nothing. Both of the same size and format.

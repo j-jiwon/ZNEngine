@@ -27,4 +27,22 @@ namespace ZNFramework
 		static ForwardLight Current(float shadowMapSize);
 	};
 	static_assert(sizeof(ForwardLight) == 256);
+
+	// The first lamps, for glass. Must match cbPointLights (b3) in forward_lit.hlsli.
+	struct ForwardLamps
+	{
+		struct Lamp
+		{
+			float position[3], intensity;
+			float color[3],    radius;
+			float constant, linear, quadratic, padding;
+		};
+
+		int  count;
+		int  padding[3];
+		Lamp lamps[5];
+
+		static ForwardLamps Current();   // those of ZNGraphicsContext
+	};
+	static_assert(sizeof(ForwardLamps) == 256);
 }

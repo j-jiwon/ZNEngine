@@ -2,7 +2,6 @@
 #include "TestApp/UI/SceneDebugUI.h"
 #include "TestApp/UI/UILayout.h"
 #include "SceneModels.h"
-#include <Windows.h>
 #include <iostream>
 #include <string>
 #include <imgui.h>
@@ -140,6 +139,7 @@ void TestGameScene::Initialize()
     debug.gridPlane = new ZNGameObject();
     debug.gridPlane->SetMesh(ZNMeshFactory::CreatePlane(50.0f));
     debug.gridPlane->GetMesh()->SetMaterial(debug.gridMaterial);
+    debug.gridPlane->SetMaterial(debug.gridMaterial);
     debug.gridPlane->SetName("GridPlane");
     debug.gridPlane->SetTag("Debug");
     debug.gridPlane->SetVisible(false);
@@ -171,6 +171,9 @@ void TestGameScene::OnKeyboardEvent(const KeyboardEvent& event)
         ZNLOG_INFO(LogChannel::Scene, "Turntable: %s (%s)",
                    turntableEnabled ? "ON" : "OFF",
                    turntableObj ? turntableObj->GetName().c_str() : "-");
+        break;
+
+    default:
         break;
     }
 }

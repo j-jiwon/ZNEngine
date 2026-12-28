@@ -48,7 +48,7 @@ namespace ZNFramework::Platform
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
 		ZNDepthStencilBuffer* CreateDepthStencilBuffer();
 		ZNMaterial* CreateMaterial();
-		ZNModelLoader* CreateModelLoader();
+		uint64 GetUIImage(const ZNRenderTexture& texture, int slot);
 	}
 	namespace Native = Direct3D;
 #elif defined(__APPLE__)
@@ -64,6 +64,7 @@ namespace ZNFramework::Platform
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
+		uint64 GetUIImage(const ZNRenderTexture& texture, int slot);
 	}
 	namespace Native = Metal;
 #endif
@@ -109,7 +110,14 @@ namespace ZNFramework::Platform
 		return Native::CreateGraphicsDevice();
 	}
 
+	// For ImGui::Image, in this frame. A slot is a place for one picture; 8 to 47 are for the app.
+	inline uint64 GetUIImage(const ZNRenderTexture& texture, int slot)
+	{
+		return Native::GetUIImage(texture, slot);
+	}
+
 	// The same on every platform.
+	ZNModelLoader* CreateModelLoader();
 	ZNDirectionalLight* CreateDirectionalLight();
 	ZNSpotLight* CreateSpotLight();
 	ZNPointLight* CreatePointLight();
@@ -139,10 +147,6 @@ namespace ZNFramework::Platform
 	inline ZNDepthStencilBuffer* CreateDepthStencilBuffer()
 	{
 		return Native::CreateDepthStencilBuffer();
-	}
-	inline ZNModelLoader* CreateModelLoader()
-	{
-		return Native::CreateModelLoader();
 	}
 #endif
 }

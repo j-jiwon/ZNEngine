@@ -135,7 +135,7 @@ void CCTVScene::RenderUI()
     };
 
     // Inspector for CCTV overhead camera
-    SceneDebugUI::Get().onInspectorExtras = [this](void* ptr) {
+    SceneDebugUI::Get().onInspectorExtras = [](void* ptr) {
         ZNCamera* cam = static_cast<ZNCamera*>(ptr);
         ImGui::Text("Camera: CCTV Overhead");
         ZNVector3 camPos = cam->GetPosition();

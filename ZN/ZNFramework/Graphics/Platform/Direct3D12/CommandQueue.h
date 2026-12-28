@@ -107,10 +107,6 @@ public:
 
     bool IsForwardPass() const { return isForwardPass; }
 
-    // Dedicated per-frame upload buffer for forward-pass point lights.
-    // Called from Material::Bind() during forward pass rendering.
-    D3D12_CPU_DESCRIPTOR_HANDLE UpdateFwdPointLightBuffer(const void* data, uint32 size);
-
     // Per-frame ring buffer for GBuffer instanced-draw world matrices (see Mesh::RenderInstanced).
     // Writes `count` row-major float4x4s at the next free offset and returns an SRV over just that
     // range; offsets never overlap within a frame since the whole command list is recorded before
@@ -135,7 +131,7 @@ public:
 
     RenderGraph& GetRenderGraph() { return renderGraph; }
 
-    static constexpr uint32 kFwdPLBufSize = 512; // 256-aligned; fits 8 × 48B lights + 16B header
+
 
     // The passes for these are made by BuildRenderGraph, at the first frame.
     void AddOffscreenCamera(ZNCamera* camera, ZNRenderTexture* target, const std::string& name,
@@ -145,7 +141,7 @@ public:
                                                      std::function<void(uint32 side)> draw) override;
 
     void   SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer);
-    uint64 GetUIImage(const ZNRenderTexture& texture, int slot) override;
+    uint64 GetUIImage(const ZNRenderTexture& texture, int slot);   // see Platform::GetUIImage
 
     // Lights the scene and is reflected in it (ZNImageLight). Without one there is no light from around.
     void SetEnvironment(const ZNCubeTexture* cube) override { environment = static_cast<const CubeTexture*>(cube); }
@@ -207,12 +203,6 @@ private:
 
     const CubeTexture* environment = nullptr;
     const CubeTexture* skybox      = nullptr;
-
-    // Dedicated forward-pass point light upload buffer (not shared with transform/material CB)
-    ComPtr<ID3D12Resource>       fwdPointLightBuffer;
-    void*                        fwdPointLightMapped    = nullptr;
-    ComPtr<ID3D12DescriptorHeap> fwdPointLightCBVHeap;
-    D3D12_CPU_DESCRIPTOR_HANDLE  fwdPointLightCBVHandle = {};
 
     bool isForwardPass    = false;
     bool renderGraphBuilt = false;

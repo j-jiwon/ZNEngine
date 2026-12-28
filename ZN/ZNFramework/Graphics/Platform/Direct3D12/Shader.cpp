@@ -80,6 +80,7 @@ namespace ZNFramework::Platform::Direct3D
 
 void Shader::Load(const std::filesystem::path& path)
 {
+	ZNShader::Load(path);
 	ComPtr<ID3DBlob> newVS = CompileShader(path, "VS_Main", "vs_5_0");
 	ComPtr<ID3DBlob> newPS = CompileShader(path, "PS_Main", "ps_5_0");
 
@@ -248,12 +249,14 @@ void Shader::SetRenderTargetFormats(uint32 numRenderTargets, const DXGI_FORMAT* 
 
 void Shader::TargetSceneColor()
 {
+	ZNShader::TargetSceneColor();
 	const DXGI_FORMAT hdrFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	SetRenderTargetFormats(1, &hdrFormat);
 }
 
 void Shader::HideBackFaces()
 {
+	ZNShader::HideBackFaces();
 	pipelineDesc.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
 	pipelineDesc.RasterizerState.FrontCounterClockwise = TRUE;   // as ZNMeshFactory makes them
 
@@ -262,6 +265,7 @@ void Shader::HideBackFaces()
 
 void Shader::DisableDepthTest()
 {
+	ZNShader::DisableDepthTest();
 	pipelineDesc.DepthStencilState.DepthEnable = FALSE;
 	pipelineDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
 	pipelineDesc.DSVFormat = DXGI_FORMAT_UNKNOWN;
@@ -271,6 +275,7 @@ void Shader::DisableDepthTest()
 
 void Shader::DisableDepthWrite()
 {
+	ZNShader::DisableDepthWrite();
 	pipelineDesc.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
 
 	RebuildPSO();
@@ -278,6 +283,7 @@ void Shader::DisableDepthWrite()
 
 void Shader::EnableAlphaBlend()
 {
+	ZNShader::EnableAlphaBlend();
 	D3D12_RENDER_TARGET_BLEND_DESC& rtBlend = pipelineDesc.BlendState.RenderTarget[0];
 	rtBlend.BlendEnable = TRUE;
 	rtBlend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
@@ -293,6 +299,7 @@ void Shader::EnableAlphaBlend()
 
 void Shader::EnableAdditiveBlend()
 {
+	ZNShader::EnableAdditiveBlend();
 	D3D12_RENDER_TARGET_BLEND_DESC& rtBlend = pipelineDesc.BlendState.RenderTarget[0];
 	rtBlend.BlendEnable = TRUE;
 	rtBlend.SrcBlend = D3D12_BLEND_ONE;

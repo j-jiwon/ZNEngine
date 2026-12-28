@@ -11,6 +11,11 @@ namespace ZNFramework::Platform::Metal
 		texture->Init(width, height, ToMetal(format), depth);
 		return texture;
 	}
+
+	uint64 GetUIImage(const ZNRenderTexture& texture, int)
+	{
+		return reinterpret_cast<uint64>((__bridge void*)static_cast<const RenderTexture&>(texture).GetTexture());
+	}
 }
 
 void RenderTexture::Init(uint32 width, uint32 height, MTLPixelFormat format, bool withDepth)

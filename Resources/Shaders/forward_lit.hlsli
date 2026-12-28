@@ -1,5 +1,5 @@
 
-#define MAX_POINT_LIGHTS 8
+#define MAX_POINT_LIGHTS 5
 
 struct PointLightData
 {

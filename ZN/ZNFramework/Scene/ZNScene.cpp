@@ -511,6 +511,8 @@ void ZNScene::AddOffscreenCamera(ZNCamera* cam, ZNRenderTexture* rt,
 	const size_t idx = offscreenCamEntries.size() - 1;
 
 	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
+	if (!cmdQ)
+		return;   // ZNSceneDrawer draws it
 	cmdQ->AddOffscreenCamera(cam, rt, resourceName, [this, idx]()
 	{
 		// Every scene's offscreen passes stay registered (eager init); skip the geometry work
@@ -613,9 +615,6 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
                                  ZNShader* forwardShader,
                                  const std::vector<ZNGameObject*>& excludeObjects)
 {
-	cubemapCaptureEntries.push_back({ forwardShader, excludeObjects, {} });
-	const size_t idx = cubemapCaptureEntries.size() - 1;
-
 	// Standard cubemap face basis (Y-up, left-handed): direction to look + up vector per face.
 	static const struct { ZNVector3 dir; ZNVector3 up; } kFaces[6] = {
 		{ ZNVector3( 1.f,  0.f,  0.f), ZNVector3(0.f, 1.f,  0.f) }, // +X
@@ -635,11 +634,18 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 		cam->SetPerspective(3.14159265f / 2.0f, 1.0f, nearZ, farZ); // 90 deg FOV, square aspect
 		cams.push_back(cam);
 	}
+	cubemapCaptureEntries.push_back({ cams, resolution, forwardShader, excludeObjects, {} });
+	const size_t idx = cubemapCaptureEntries.size() - 1;
 
 	// Directions with no scene geometry show this scene's own skybox. Not the globally active one: this
 	// one-shot capture runs on the first frame regardless of which scene is active (that leak is what made
 	// MirrorBall's reflection pick up another scene's background).
 	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
+	if (!cmdQ)
+	{
+		environment.reset(Platform::CreateCubeTexture(resolution));   // ZNSceneDrawer draws it
+		return;
+	}
 	environment = cmdQ->AddCubemapCapture(cams, resolution, resourceName, [this]() { return skybox.get(); }, [this, idx](uint32)
 	{
 		CubemapCaptureEntry& entry = cubemapCaptureEntries[idx];

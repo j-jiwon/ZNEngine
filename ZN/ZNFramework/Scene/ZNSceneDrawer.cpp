@@ -41,8 +41,8 @@ namespace
 	}
 
 	// These must match the shaders.
-	struct ViewConstants      { ZNMatrix4 view, projection; };          // gbuffer_instanced.hlsli
-	struct TransformConstants { ZNMatrix4 world, view, projection; };   // water.hlsli, volume.hlsli
+	struct ViewConstants      { ZNMatrix4 view, projection; };          // gbuffer_instanced.hlsli, forward_pbr_instanced.hlsli
+	struct TransformConstants { ZNMatrix4 world, view, projection; };   // what is drawn after the lighting
 	static_assert(sizeof(MaterialParams) == 64);
 
 	bool IsShown(const ZNGameObject& object)
@@ -50,9 +50,20 @@ namespace
 		return object.IsVisible() && object.GetMesh() && object.GetMesh()->GetIndexCount() > 0 && object.GetMaterial();
 	}
 
-	void Draw(ZNRenderCommands& commands, const ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds)
+	void SetAlbedo(ZNRenderCommands& commands, const ZNMaterial& material, const ZNTexture& otherwise)
 	{
-		commands.SetBuffer(3, worlds.data(), sizeof(ZNMatrix4), static_cast<uint32>(worlds.size()));
+		if (ZNRenderTexture* rendered = material.GetRenderedAlbedo())
+			commands.SetTexture(0, *rendered);
+		else if (const ZNTexture* texture = material.GetTexture(TextureType::Albedo))
+			commands.SetTexture(0, *texture);
+		else
+			commands.SetTexture(0, otherwise);
+	}
+
+	// `slot`: where the shader reads the world matrices.
+	void Draw(ZNRenderCommands& commands, const ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds, uint32 slot = 3)
+	{
+		commands.SetBuffer(slot, worlds.data(), sizeof(ZNMatrix4), static_cast<uint32>(worlds.size()));
 		commands.Draw(mesh, static_cast<uint32>(worlds.size()));
 		ZNGameObject::RecordDrawCall(static_cast<int>(mesh.GetIndexCount() / 3 * worlds.size()), static_cast<int>(mesh.GetVertexCount() * worlds.size()));
 	}
@@ -65,8 +76,7 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	, casters(Platform::CreatePipeline({ L"shadow_depth_instanced.hlsli", TextureFormat::Depth, BlendMode::None, DepthMode::Write }))
 	, solid(Platform::CreatePipeline(SurfacePipeline(false)))
 	, solidFront(Platform::CreatePipeline(SurfacePipeline(true)))
-	, water(Platform::CreatePipeline({ L"water.hlsli", TextureFormat::RGBA16F, BlendMode::None, DepthMode::Write }))
-	, seeThrough(Platform::CreatePipeline({ L"volume.hlsli", TextureFormat::RGBA16F, BlendMode::Alpha, DepthMode::Read }))
+	, seen(Platform::CreatePipeline({ L"forward_pbr_instanced.hlsli", TextureFormat::RGBA8, BlendMode::None, DepthMode::Write }))
 	, black(Platform::CreateTexture())
 	, white(Platform::CreateTexture())
 	, lampShadows(std::make_unique<ZNLampShadows>())
@@ -75,7 +85,7 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	, lighting(std::make_unique<ZNLighting>())
 	, sky(std::make_unique<ZNSky>())
 {
-	black->InitSolidColor(0, 0, 0, 255);
+	black->InitSolidColor(0, 0, 0, 0);
 	white->InitSolidColor(255, 255, 255, 255);
 	for (const SurfaceInfo& info : kSurfaces)
 	{
@@ -110,8 +120,10 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	}
 
 	lampShadows->Prepare(commands);
-	imageLight->Update(commands, scene.GetEnvironment());
 	DrawShadows(commands, scene);
+	DrawSurroundings(commands, scene);
+	imageLight->Update(commands, scene.GetEnvironment());
+	DrawOtherCameras(commands, scene);
 	DrawSurfaces(commands, scene);
 	occlusion->Draw(commands, GetPositions(), *surfaces[Normal], *shadowMap);
 	const SurfaceTextures textures = { *surfaces[BaseColor], *surfaces[Normal], *surfaces[DepthCopy],
@@ -184,7 +196,7 @@ void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scen
 		};
 		commands.SetConstants(0, &view, sizeof(view));
 		commands.SetConstants(1, &material.GetParams(), sizeof(MaterialParams));
-		setTexture(0, TextureType::Albedo, *black);
+		SetAlbedo(commands, material, *black);
 		setTexture(1, TextureType::Normal, *black);
 		setTexture(2, TextureType::ARM, *black);
 		setTexture(4, TextureType::Emissive, *white);   // so that a color alone is enough
@@ -193,12 +205,82 @@ void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scen
 	commands.End();
 }
 
+const ZNPipeline& ZNSceneDrawer::PipelineOf(const ZNShader& shader)
+{
+	PipelineDesc desc = shader.GetDesc();
+	desc.target = TextureFormat::RGBA16F;
+	std::unique_ptr<ZNPipeline>& known = forward[{ desc.shader, static_cast<int>(desc.blend), static_cast<int>(desc.depth), desc.hideBackFaces }];
+	if (!known)
+		known.reset(Platform::CreatePipeline(desc));
+	return *known;
+}
+
+void ZNSceneDrawer::DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut)
+{
+	std::map<std::pair<const ZNMesh*, const ZNMaterial*>, std::vector<ZNMatrix4>> groups;
+	for (ZNGameObject* object : scene.GetGameObjects())
+		if (IsShown(*object) && !(isLeftOut && isLeftOut(*object)))
+			groups[{ object->GetMesh(), object->GetMaterial() }].push_back(object->GetWorldMatrix());
+
+	// The eye is that of this camera.
+	ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
+	ZNCamera* const before = context.GetCamera();
+	context.SetCamera(&camera);
+	const ForwardLight light = ForwardLight::Current(static_cast<float>(kShadowMapSize));
+	context.SetCamera(before);
+
+	const ViewConstants view = { camera.ViewMatrix(), camera.ProjectionMatrix() };
+	commands.SetPipeline(*seen);
+	for (const auto& [look, worlds] : groups)
+	{
+		commands.SetConstants(0, &view, sizeof(view));
+		commands.SetConstants(1, &look.second->GetParams(), sizeof(MaterialParams));
+		commands.SetConstants(2, &light, sizeof(light));
+		SetAlbedo(commands, *look.second, *black);
+		commands.SetTexture(3, *shadowMap);
+		commands.SetTexture(4, imageLight->GetIrradiance());
+		::Draw(commands, *look.first, worlds, 5);
+	}
+}
+
+void ZNSceneDrawer::DrawSurroundings(ZNRenderCommands& commands, const ZNScene& scene)
+{
+	ZNCubeTexture* const target = scene.GetEnvironment();
+	if (scene.GetCubemapCaptures().empty() || !drawnSurroundings.insert(target).second)
+		return;
+
+	imageLight->Update(commands, nullptr);   // not the light of the scene before
+	const ZNScene::CubemapCaptureEntry& capture = scene.GetCubemapCaptures().back();
+	if (!surroundingsDepth)
+		surroundingsDepth.reset(Platform::CreateRenderTexture(capture.resolution, capture.resolution, TextureFormat::Depth));
+	else if (surroundingsDepth->GetWidth() != capture.resolution)
+		surroundingsDepth->Resize(capture.resolution, capture.resolution);
+	for (uint32 side = 0; side < 6; ++side)
+	{
+		sky->DrawSide(commands, scene.GetSkybox(), *target, side);
+		commands.Begin(*target, side, *surroundingsDepth);
+		DrawSeen(commands, scene, *capture.cams[side], [&](ZNGameObject& object) {
+			return std::find(capture.excludeObjects.begin(), capture.excludeObjects.end(), &object) != capture.excludeObjects.end(); });
+		commands.End();
+	}
+}
+
+void ZNSceneDrawer::DrawOtherCameras(ZNRenderCommands& commands, const ZNScene& scene)
+{
+	for (const ZNScene::OffscreenCamEntry& other : scene.GetOffscreenCameras())
+	{
+		commands.Begin(*other.rt, true);
+		DrawSeen(commands, scene, *other.cam, {});
+		commands.End();
+	}
+}
+
 void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target)
 {
 	// Water first: it reads what is behind it, and what is see-through can then be drawn over it.
 	std::vector<const ZNGameObject*> waters, others;
 	for (const ZNGameObject* object : scene.GetForwardGameObjects())
-		if (IsShown(*object))
+		if (IsShown(*object) && object->GetMaterial()->GetShader())
 			(object->GetMaterial()->ReadsScene() ? waters : others).push_back(object);
 	if (waters.empty() && others.empty())
 		return;
@@ -216,10 +298,16 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 	if (!waters.empty())
 		commands.Copy(target, *sceneCopy);
 	commands.Begin({ &target }, depth.get());
-	if (!waters.empty())
-		commands.SetPipeline(*water);
+	const ZNPipeline* current = nullptr;
+	const auto use = [&](const ZNGameObject& object) {
+		const ZNPipeline& needed = PipelineOf(*object.GetMaterial()->GetShader());
+		if (current != &needed)
+			commands.SetPipeline(needed);
+		current = &needed;
+	};
 	for (const ZNGameObject* object : waters)
 	{
+		use(*object);
 		commands.SetTexture(0, *sceneCopy);
 		commands.SetTexture(1, GetPositions());
 		commands.SetTexture(2, scene.GetSkybox() ? *scene.GetSkybox() : imageLight->GetPrefiltered());
@@ -227,9 +315,14 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 		commands.SetConstants(2, &light, sizeof(light));
 		draw(*object);
 	}
-	if (!others.empty())
-		commands.SetPipeline(*seeThrough);
+	const ForwardLamps lamps = ForwardLamps::Current();
 	for (const ZNGameObject* object : others)
+	{
+		use(*object);
+		SetAlbedo(commands, *object->GetMaterial(), *black);
+		commands.SetConstants(2, &light, sizeof(light));
+		commands.SetConstants(3, &lamps, sizeof(lamps));
 		draw(*object);
+	}
 	commands.End();
 }
