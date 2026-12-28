@@ -655,11 +655,12 @@ namespace
 			part.degrees = degrees("main", part.degrees);
 			break;
 		case Type::Heater:
-			CheckKeys(j["heater"], where + ".heater", { "control", "watts", "degrees", "liters", "radius", "bends", "runs" });
+			CheckKeys(j["heater"], where + ".heater", { "control", "watts", "degrees", "liters", "radius", "bends", "runs", "keeps" });
 			part.control = control("heater");
 			part.watts = positive("heater", "watts");
 			part.degrees = degrees("heater", 50.0f);
 			part.liters = positive("heater", "liters");
+			part.keeps = j["heater"].value("keeps", false);
 			readPath("heater");
 			if (j["heater"].contains("runs"))
 				part.runs = j["heater"]["runs"].get<std::vector<std::string>>();

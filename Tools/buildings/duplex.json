@@ -1,0 +1,26 @@
+{
+  "about": "Duplex Apartment: two storeys for two families",
+  "source": "https://github.com/buildingsmart-community/Community-Sample-Test-Files, IFC 2.3.0.1 (IFC 2x3)/Duplex Apartment. CC BY 4.0, see Docs/THIRD_PARTY_LICENSES.md",
+  "files": ["Duplex_A_20110907.ifc", "Duplex_Plumbing_20121113.ifc", "Duplex_Electrical_20121207.ifc"],
+  "middle": [4.4, 0.0, 8.9],
+  "room_names": { "Room": "Stairs", "Stair": "Stairs" },
+  "ceilings": { "level_1": 2.61, "level_2": 5.74 },
+  "person": [0.2, 0.9, 7.2],
+  "leave_out": [],
+  "water": {
+    "street": { "bar": 3.0, "degrees": 12, "beyond_x": -4.4 },
+    "heater": { "watts": 28000, "degrees": 50, "liters": 2.0, "radius": 0.0127, "bends": 10 },
+    "heaters": {
+      "boiler_1": { "cold": "heating_pipe_2", "hot": "heating_pipe_3", "runs": ["boiler_1", "pump_1"] },
+      "boiler_2": { "cold": "valve_5", "hot": "heating_pipe_1", "runs": ["boiler_2", "pump_2"] }
+    }
+  },
+  "electricity": {
+    "panels": { "Unit B": "1", "Unit A": "2" },
+    "supply": "split",
+    "main_amps": 100,
+    "plugged_in": 1500,
+    "machines": { "boiler": [100, 30], "pump": [540, 30], "roof_fan": [480, 30], "stove": [5000, 40] },
+    "plugged": { "fridge": 150, "microwave": 1200 }
+  }
+}

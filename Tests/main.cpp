@@ -1566,13 +1566,13 @@ namespace
 	// As much current leaves every point as flows into it.
 	bool Balanced(const World& world)
 	{
-		std::map<std::string, float> sum;
+		std::map<std::string, double> sum;   // of hundreds at some points
 		for (size_t i = 0; i < world.GetCircuit().size(); ++i)
 		{
 			sum[world.GetCircuit()[i].from] -= world.GetFlows()[i].amps;
 			sum[world.GetCircuit()[i].to] += world.GetFlows()[i].amps;
 		}
-		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return Near(point.second, 0.0f, 1e-3f); });
+		return std::all_of(sum.begin(), sum.end(), [](const auto& point) { return std::fabs(point.second) < 1e-3; });
 	}
 
 	// Shapes from a second file, next to the world file.
@@ -2562,6 +2562,101 @@ namespace
 		return person;
 	}
 
+	// A second building, made by the same script with settings only.
+	void TestClinic(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		const bool ok = LoadWorld(resources / "Worlds" / "clinic.json", desc, error);
+		CHECK(ok);
+		if (!ok)
+		{
+			std::printf("%s\n", error.c_str());
+			return;
+		}
+		const auto amps = [](const World& world, const std::string& name) {
+			for (size_t i = 0; i < world.GetCircuit().size(); ++i)
+				if (world.GetCircuit()[i].name == name)
+					return std::fabs(world.GetFlows()[i].amps);
+			return 0.0f;
+		};
+		const auto count = [](const auto& parts, auto type) {
+			return std::count_if(parts.begin(), parts.end(), [&](const auto& part) { return part.type == type; });
+		};
+		CHECK(count(desc.circuit, CircuitPart::Type::Breaker) > 300);
+		CHECK(count(desc.circuit, CircuitPart::Type::Load) > 1500);
+		CHECK(count(desc.plumbing, PipePart::Type::Tap) > 100);
+		{
+			Simulation sim(desc);
+			sim.AddRule(std::make_unique<CircuitRule>());
+			sim.Step();
+			World& world = sim.GetWorld();
+			for (const char* line : { "main_breaker_ms2_a", "main_breaker_ms2_b", "main_breaker_ms2_c" })
+				CHECK(amps(world, line) < 10.0f);   // a few lights have no switch
+			for (const CircuitPart& part : desc.circuit)
+				if (part.type == CircuitPart::Type::Switch)
+					world.SetControl(part.control, true);
+			sim.Step();
+			// 673 A is written next to this panel in the drawings.
+			for (const char* line : { "main_breaker_ms2_a", "main_breaker_ms2_b", "main_breaker_ms2_c" })
+			{
+				CHECK(amps(world, line) > 0.7f * 673.0f);
+				CHECK(amps(world, line) < 1.05f * 673.0f);
+			}
+			CHECK(Balanced(world));
+			int dark = 0;
+			for (const CircuitPart& part : desc.circuit)
+				if (part.type == CircuitPart::Type::Load && world.Find(part.name) && world.Find(part.name)->power < 0.5f)
+					++dark;
+			CHECK(dark == 0);
+			// Two minutes: a circuit with too much on it lets go, and no main breaker does.
+			sim.Step(120 * 240);
+			for (const CircuitPart& part : desc.circuit)
+				if (part.type == CircuitPart::Type::Breaker && part.name.starts_with("main_breaker"))
+					CHECK(!world.IsControlOn(part.control));
+			CHECK(world.IsControlOn("breaker_l41b_1_off"));
+			CHECK(Balanced(world));
+		}
+		{
+			Simulation sim(desc);
+			sim.AddRule(std::make_unique<PlumbingRule>());
+			sim.AddRule(std::make_unique<CircuitRule>());
+			sim.AddRule(std::make_unique<HeatRule>());
+			sim.Step(240);
+			World& world = sim.GetWorld();
+			CHECK(FlowOf(world, "main_1").liters == 0.0f);
+			CHECK(std::fabs(FlowOf(world, "boiler_1").degrees - 50.0f) < 1.0f);   // the tank is warm before anybody needs it
+			for (const PipePart& part : desc.plumbing)
+				if (part.type == PipePart::Type::Tap)
+					world.SetControl(part.control, true);
+			sim.Step(240);
+			int dry = 0;
+			for (size_t i = 0; i < desc.plumbing.size(); ++i)
+				if (desc.plumbing[i].type == PipePart::Type::Tap && world.GetPipeFlows()[i].liters < 0.01f)
+					++dry;
+			CHECK(dry == 0);
+			for (const PipePart& part : desc.plumbing)
+				if (part.type == PipePart::Type::Cistern)
+					world.SetControl(part.control, true);
+			sim.Step(5 * 240);
+			CHECK(WaterBalanced(world, false));
+		}
+		// The drawings have no floors. Whoever walks around stands on those the script made up, on both storeys.
+		for (const float height : { 0.0f, 4.572f })
+		{
+			for (ObjectDesc& object : desc.objects)
+				if (object.walk)
+					object.pose.position.y = height + 0.9f;
+			Simulation sim(desc);
+			sim.AddRule(std::make_unique<WalkRule>());
+			sim.AddRule(std::make_unique<PhysicsRule>());
+			sim.Step(240);
+			const Object* person = sim.GetWorld().Find("person");
+			CHECK(person && person->walk->onGround);
+			CHECK(person && std::fabs(person->pose.position.y - height - 0.85f) < 0.05f);
+		}
+	}
+
 	void AddWalking(Simulation& sim)
 	{
 		sim.AddRule(std::make_unique<WaveRule>());
@@ -2933,6 +3028,8 @@ int main(int argc, char** argv)
 		TestWalkingInHouse(resources);
 		TestHits();
 	}
+	if (part.empty() || part == "clinic")
+		TestClinic(resources);
 	if (part.empty() || part == "waves")
 		TestWaves();
 	if (part.empty() || part == "volumes")

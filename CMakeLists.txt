@@ -57,7 +57,7 @@ optimize_always(${SIM_FILES} ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework
 add_executable(Tests Tests/main.cpp)
 target_link_libraries(Tests PRIVATE ZNSim)
 enable_testing()
-foreach(group basics house walk waves volumes pinball)
+foreach(group basics house clinic walk waves volumes pinball)
 	add_test(NAME ${group} COMMAND Tests "${CMAKE_SOURCE_DIR}/Resources" ${group})
 endforeach()
 

@@ -31,10 +31,10 @@
     <ClInclude Include="Scenes\FallingBallScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
-    <ClCompile Include="Scenes\HouseScene.cpp">
+    <ClCompile Include="Scenes\BuildingScene.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
-    <ClInclude Include="Scenes\HouseScene.h">
+    <ClInclude Include="Scenes\BuildingScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClCompile Include="Scenes\MirrorBallScene.cpp">

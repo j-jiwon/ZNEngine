@@ -135,17 +135,22 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 
 void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp)
 {
+	commands.SetPipeline(*casters);
+	const auto draw = [&](const ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds) {
+		commands.SetConstants(0, &viewProjection, sizeof(viewProjection));
+		::Draw(commands, mesh, worlds);
+	};
+	if (ofLamp)
+	{
+		scene.ForEachLampCaster(viewProjection, draw);
+		return;
+	}
 	std::map<const ZNMesh*, std::vector<ZNMatrix4>> groups;
 	for (const ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object) && object->GetCastShadow() && (!ofLamp || object->GetBlocksLamps()))
+		if (IsShown(*object) && object->GetCastShadow())
 			groups[object->GetMesh()].push_back(object->GetWorldMatrix());
-
-	commands.SetPipeline(*casters);
 	for (const auto& [mesh, worlds] : groups)
-	{
-		commands.SetConstants(0, &viewProjection, sizeof(viewProjection));
-		::Draw(commands, *mesh, worlds);
-	}
+		draw(*mesh, worlds);
 }
 
 void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene)

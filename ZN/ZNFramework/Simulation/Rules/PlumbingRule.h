@@ -1,4 +1,5 @@
 #pragma once
+#include "NetworkSolver.h"
 #include "ZNFramework/Simulation/Rule.h"
 #include <vector>
 
@@ -46,6 +47,7 @@ namespace ZNSim
 		std::vector<double> flows;       // m3/s, one per part
 		std::vector<double> pressures;   // at the points, as if they were at height 0, Pa
 		std::vector<double> open;        // what the last solution was for, one per part and gravity
-		std::vector<double> matrix, sums;
+		std::vector<double> sums;
+		NetworkSolver       solver;
 	};
 }

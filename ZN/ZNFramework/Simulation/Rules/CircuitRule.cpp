@@ -1,10 +1,10 @@
 #include "CircuitRule.h"
 #include "ZNFramework/Simulation/World.h"
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <map>
 #include <string>
+#include <unordered_map>
 
 using namespace ZNSim;
 
@@ -29,14 +29,12 @@ namespace
 		}
 	}
 
-	// A load is one object. A wire may be made of pieces: "cable", or "cable_1", "cable_2"...
-	bool Shows(const Object& object, const CircuitPart& part)
+	// A load is one object. A wire may be made of pieces: "cable", or "cable_1", "cable_2"... This gives
+	// "cable" for them, and nothing for names without a number.
+	std::string WithoutNumber(const std::string& name)
 	{
-		if (object.name == part.name)
-			return true;
-		const size_t length = part.name.size() + 1;
-		return part.type == CircuitPart::Type::Wire && object.name.size() > length && object.name.compare(0, length, part.name + "_") == 0
-			&& std::all_of(object.name.begin() + length, object.name.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+		const size_t end = name.find_last_not_of("0123456789");
+		return end == std::string::npos || end == 0 || end + 1 == name.size() || name[end] != '_' ? std::string() : name.substr(0, end);
 	}
 
 	double OhmsOf(const CircuitPart& part)
@@ -55,18 +53,31 @@ void CircuitRule::Begin(World& world)
 {
 	std::map<std::string, int> points;
 	const auto number = [&](const std::string& point) { return points.emplace(point, static_cast<int>(points.size())).first->second; };
+	std::unordered_map<std::string, std::vector<int>> named, pieces;
+	for (size_t i = 0; i < world.GetObjects().size(); ++i)
+	{
+		const std::string& name = world.GetObjects()[i].name;
+		named[name].push_back(static_cast<int>(i));
+		if (const std::string whole = WithoutNumber(name); !whole.empty())
+			pieces[whole].push_back(static_cast<int>(i));
+	}
 	ends.clear();
+	std::vector<std::pair<int, int>> pairs;
 	for (const CircuitPart& part : world.GetCircuit())
 	{
 		Ends e;
 		e.from = number(part.from);
 		e.to = number(part.to);
-		for (size_t i = 0; i < world.GetObjects().size(); ++i)
-			if (Shows(world.GetObjects()[i], part))
-				e.objects.push_back(static_cast<int>(i));
+		if (const auto own = named.find(part.name); own != named.end())
+			e.objects = own->second;
+		if (part.type == CircuitPart::Type::Wire)
+			if (const auto own = pieces.find(part.name); own != pieces.end())
+				e.objects.insert(e.objects.end(), own->second.begin(), own->second.end());
+		pairs.emplace_back(e.from, e.to);
 		ends.push_back(std::move(e));
 	}
 	pointCount = static_cast<int>(points.size());
+	solver.Begin(points.size(), pairs);
 	values.clear();
 	Changed(world);
 	Solve(world);
@@ -115,7 +126,7 @@ void CircuitRule::WatchBreakers(World& world, float dt)
 }
 
 // The current flowing into every point also has to leave it. With one unknown voltage per point that is
-// a set of linear equations, solved here by elimination.
+// a set of linear equations.
 void CircuitRule::Solve(World& world)
 {
 	const std::vector<CircuitPart>& parts = world.GetCircuit();
@@ -135,7 +146,7 @@ void CircuitRule::Solve(World& world)
 			island[root(ends[i].from)] = root(ends[i].to);
 
 	const size_t n = pointCount;
-	matrix.assign(n * n, 0.0);
+	solver.Clear();
 	volts.assign(n, 0.0);
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
@@ -143,10 +154,13 @@ void CircuitRule::Solve(World& world)
 			continue;
 		const size_t a = ends[i].from, b = ends[i].to;
 		const double conductance = 1.0 / OhmsOf(parts[i]);
-		matrix[a * n + a] += conductance;
-		matrix[b * n + b] += conductance;
-		matrix[a * n + b] -= conductance;
-		matrix[b * n + a] -= conductance;
+		// The point of an island that counts as 0 V gives nothing to the others.
+		if (island[a] != ends[i].from)
+			solver.AddAt(ends[i].from, conductance);
+		if (island[b] != ends[i].to)
+			solver.AddAt(ends[i].to, conductance);
+		if (island[a] != ends[i].from && island[b] != ends[i].to)
+			solver.AddBetween(i, -conductance);
 		if (parts[i].type == CircuitPart::Type::Source)   // pushes current from `from` to `to`
 		{
 			volts[a] -= conductance * parts[i].volts;
@@ -156,29 +170,10 @@ void CircuitRule::Solve(World& world)
 	for (size_t i = 0; i < n; ++i)
 		if (island[i] == static_cast<int>(i))
 		{
-			for (size_t k = 0; k < n; ++k)
-				matrix[i * n + k] = matrix[k * n + i] = 0.0;
-			matrix[i * n + i] = 1.0;
+			solver.AddAt(static_cast<int>(i), 1.0);
 			volts[i] = 0.0;
 		}
-
-	// Symmetric and positive, so no rows have to be swapped.
-	for (size_t i = 0; i < n; ++i)
-		for (size_t row = i + 1; row < n; ++row)
-		{
-			const double factor = matrix[row * n + i] / matrix[i * n + i];
-			if (factor == 0.0)
-				continue;
-			for (size_t k = i; k < n; ++k)
-				matrix[row * n + k] -= factor * matrix[i * n + k];
-			volts[row] -= factor * volts[i];
-		}
-	for (size_t i = n; i-- > 0;)
-	{
-		for (size_t k = i + 1; k < n; ++k)
-			volts[i] -= matrix[i * n + k] * volts[k];
-		volts[i] /= matrix[i * n + i];
-	}
+	solver.Solve(volts);
 
 	for (size_t i = 0; i < parts.size(); ++i)
 	{

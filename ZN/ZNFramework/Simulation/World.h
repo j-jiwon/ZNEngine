@@ -200,6 +200,7 @@ namespace ZNSim
 		bool        drain = false;
 		float       flow = 0.0f;      // Tap, Cistern: l/s when fully open, with 3 bar in front of it
 		float       liters = 0.0f;    // Cistern, Heater: how much it holds
+		bool        keeps = false;    // Heater: a tank, kept warm even when nobody draws water
 		ZNVector3   position;         // Tap, Cistern: where the water comes out. Basin: its deepest point
 		std::string control;          // Basin: takes the plug out. It is in at first. Heater: turns it off
 		bool        sprays = false;   // Tap: a shower, the middle of which lands on `landing`

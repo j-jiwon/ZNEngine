@@ -4,6 +4,7 @@
 #include "ZNFramework/Graphics/ZNGraphicsContext.h" // for DiscoSource
 #include "ZNObjectHandle.h"
 #include <filesystem>
+#include <functional>
 #include <vector>
 #include <string>
 #include <memory>
@@ -38,6 +39,8 @@ namespace ZNFramework
 		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp = false);  // Shadow passes
 		void SyncGraphicsContext();    // hands camera and lights to ZNGraphicsContext; Render() does it too
 		uint64 GetLampShadowVersion() const;   // another number when the shadows of lamps may look different
+		// What that found to be in the way of lamps, as far as it can be in this view: by mesh, with all places it is at.
+		void ForEachLampCaster(const ZNMatrix4& viewProjection, const std::function<void(ZNMesh&, const std::vector<ZNMatrix4>&)>& draw) const;
 		virtual void RenderForward();  // Forward pass for non-deferred objects (e.g., grid)
 		virtual void RenderUI() {}     // the scene's own panel, and its part of the shared ones
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
@@ -223,6 +226,10 @@ namespace ZNFramework
 		// False when the instanced shader is missing, the master toggle is off, or the view mode
 		// can't express a shared draw (wireframe's per-object selection highlight).
 		static bool InstancingUsable(const ZNShader* instancedShader);
+
+		struct LampCaster { ZNMesh* mesh; ZNMatrix4 world; ZNVector3 middle; float radius; };
+		mutable std::vector<LampCaster> lampCasters;
+		mutable bool lampCastersSorted = false;
 
 		std::vector<DebugCameraEntry> debugCameras;
 

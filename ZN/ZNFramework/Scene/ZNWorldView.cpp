@@ -384,6 +384,7 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		else
 			handles.push_back(looks[object.look].seeThrough ? scene.AddForwardGameObject(shown) : scene.AddGameObject(shown));
 	}
+	settled.assign(handles.size(), false);
 	for (Merged& merged : mergedLooks)
 		ShowPiece(merged, 0, world.GetObjects());
 	if (!glows.empty())
@@ -443,6 +444,9 @@ void ZNWorldView::Sync(const ZNSim::Simulation& simulation)
 		if (!shown)
 			continue;
 		shown->SetVisible(!objects[i].hidden);
+		if (settled[i] && !objects[i].moves && !objects[i].drive)
+			continue;
+		settled[i] = true;
 		const ZNSim::Pose pose = simulation.GetBlendedPose(objects[i]);
 		shown->GetTransform().position = pose.position + offset;
 		shown->GetTransform().rotation = pose.rotation.ToEulerDegrees();
@@ -721,7 +725,7 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 		}
 	}
 
-	struct Spill { ZNVector3 position; const TouchGlow* glow; float strength; };
+	struct Spill { ZNVector3 position; const TouchGlow* glow; float strength, order; size_t object; };
 	std::vector<Spill> spills;
 	for (const Glowing& own : glowing)
 	{
@@ -736,21 +740,39 @@ void ZNWorldView::SyncLeds(const ZNSim::Simulation& simulation)
 			scene.Resolve(handles[own.object])->GetTransform().scale = ZNVector3(scale.x * grown, scale.y, scale.z * grown);
 		}
 		if (glow.spill > 0.0f && brightness > 0.001f)   // not 0: a little current is left in switched off circuits
-			spills.push_back({ glow.reach > 0.0f ? object.touchPoint : object.pose.position + object.pose.rotation.Rotate(own.middle), &glow, glow.spill * brightness });
+			spills.push_back({ glow.reach > 0.0f ? object.touchPoint : object.pose.position + object.pose.rotation.Rotate(own.middle), &glow, glow.spill * brightness, glow.spill * brightness, own.object });
 	}
 	const size_t shown = (std::min)(spills.size(), lights.size());
-	std::partial_sort(spills.begin(), spills.begin() + shown, spills.end(), [](const Spill& a, const Spill& b) { return a.strength > b.strength; });
+	// More than there are lights: those near the camera. They keep their light, or their shadows would be drawn again.
+	if (const ZNCamera* camera = scene.GetCamera(); camera && spills.size() > lights.size())
+		for (Spill& spill : spills)
+		{
+			const float apart = (spill.position + offset - camera->GetPosition()).Length() / (std::max)(spill.glow->spillReach, 0.1f);
+			spill.order /= 1.0f + apart * apart;
+		}
+	std::partial_sort(spills.begin(), spills.begin() + shown, spills.end(), [](const Spill& a, const Spill& b) { return a.order > b.order; });
+	spills.resize(shown);
+	lightOf.resize(lights.size(), SIZE_MAX);
+	std::vector<const Spill*> given(lights.size());
+	for (size_t i = 0; i < lights.size(); ++i)
+		for (Spill& spill : spills)
+			if (spill.object == lightOf[i])
+				given[i] = &spill;
+	for (const Spill& spill : spills)
+		if (std::find(given.begin(), given.end(), &spill) == given.end())
+			*std::find(given.begin(), given.end(), nullptr) = &spill;
 	for (size_t i = 0; i < lights.size(); ++i)
 	{
-		lights[i]->SetIntensity(i < shown ? spills[i].strength : 0.0f);
-		if (i >= shown)
+		lights[i]->SetIntensity(given[i] ? given[i]->strength : 0.0f);
+		lightOf[i] = given[i] ? given[i]->object : SIZE_MAX;
+		if (!given[i])
 			continue;
-		const TouchGlow& glow = *spills[i].glow;
+		const TouchGlow& glow = *given[i]->glow;
 		lights[i]->SetColor(glow.color);
 		lights[i]->SetCastShadow(glow.lampShadows);
 		lights[i]->SetRadius(glow.spillReach);
 		lights[i]->SetAttenuation(1.0f, 0.0f, 48.0f / (glow.spillReach * glow.spillReach));
 		// LEDs are set into something: their light starts above it.
-		lights[i]->SetPosition(spills[i].position + offset + ZNVector3(0.0f, glow.byPower ? 0.0f : 0.3f, 0.0f));
+		lights[i]->SetPosition(given[i]->position + offset + ZNVector3(0.0f, glow.byPower ? 0.0f : 0.3f, 0.0f));
 	}
 }

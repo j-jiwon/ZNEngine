@@ -167,14 +167,61 @@ uint64 ZNScene::GetLampShadowVersion() const
 		for (size_t i = 0; i < bytes; ++i)
 			version = (version ^ static_cast<const uint8_t*>(data)[i]) * 1099511628211ull;
 	};
+	lampCasters.clear();
+	lampCastersSorted = false;
 	ForEachLiveObject(false, [&](ZNGameObject* obj) {
-		if (!obj->IsVisible() || !obj->GetMesh() || !Casts(*obj, Casters::Lamps)) return;
+		if (!obj->IsVisible() || !obj->GetMesh() || !obj->GetMesh()->GetIndexCount() || !Casts(*obj, Casters::Lamps)) return;
 		const uint64    mesh = obj->GetMesh()->GetVersion();
 		const ZNMatrix4 world = obj->GetWorldMatrix();
 		add(&mesh, sizeof(mesh));
 		add(&world, sizeof(world));
+
+		const ZNVector3 at = obj->GetMesh()->GetMiddle();
+		const auto stretch = [&](int row) { return ZNVector3(world.m[row][0], world.m[row][1], world.m[row][2]).Length(); };
+		const ZNVector3 middle(at.x * world._11 + at.y * world._21 + at.z * world._31 + world._41,
+		                       at.x * world._12 + at.y * world._22 + at.z * world._32 + world._42,
+		                       at.x * world._13 + at.y * world._23 + at.z * world._33 + world._43);
+		lampCasters.push_back({ obj->GetMesh(), world, middle, obj->GetMesh()->GetRadius() * (std::max)({ stretch(0), stretch(1), stretch(2) }) });
 	});
 	return version;
+}
+
+void ZNScene::ForEachLampCaster(const ZNMatrix4& viewProjection, const std::function<void(ZNMesh&, const std::vector<ZNMatrix4>&)>& draw) const
+{
+	if (!lampCastersSorted)
+		std::stable_sort(lampCasters.begin(), lampCasters.end(), [](const LampCaster& a, const LampCaster& b) { return a.mesh->GetVersion() < b.mesh->GetVersion(); });
+	lampCastersSorted = true;
+
+	// The six sides of the view, facing in: a point is outside when it is behind one of them.
+	struct Side { ZNVector3 way; float away; } sides[6];
+	const auto column = [&](int c, float sign, int with) {
+		const auto at = [&](int row) { return sign * viewProjection.m[row][c] + (with < 0 ? 0.0f : viewProjection.m[row][with]); };
+		const ZNVector3 way(at(0), at(1), at(2));
+		const float length = way.Length();
+		return Side{ way * (1.0f / length), at(3) / length };
+	};
+	sides[0] = column(0, 1.0f, 3);
+	sides[1] = column(0, -1.0f, 3);
+	sides[2] = column(1, 1.0f, 3);
+	sides[3] = column(1, -1.0f, 3);
+	sides[4] = column(2, 1.0f, -1);
+	sides[5] = column(2, -1.0f, 3);
+
+	std::vector<ZNMatrix4> worlds;
+	for (size_t i = 0; i < lampCasters.size();)
+	{
+		ZNMesh* mesh = lampCasters[i].mesh;
+		worlds.clear();
+		for (; i < lampCasters.size() && lampCasters[i].mesh == mesh; ++i)
+		{
+			const LampCaster& caster = lampCasters[i];
+			if (std::none_of(std::begin(sides), std::end(sides), [&](const Side& side) {
+				return caster.middle.x * side.way.x + caster.middle.y * side.way.y + caster.middle.z * side.way.z + side.away < -caster.radius - 0.01f; }))
+				worlds.push_back(caster.world);
+		}
+		if (!worlds.empty())
+			draw(*mesh, worlds);
+	}
 }
 
 void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp)
@@ -187,6 +234,15 @@ void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShade
 	if (!InstancingUsable(instancedShader))
 	{
 		ForEachLiveObject(false, [&](ZNGameObject* obj) { if (Casts(*obj, casters)) obj->RenderShadow(lightViewProj, shadowShader); });
+		return;
+	}
+
+	if (ofLamp)
+	{
+		ForEachLampCaster(lightViewProj, [&](ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds) {
+			mesh.RenderShadowInstanced(lightViewProj, instancedShader, worlds);
+			RecordBatchStats(&mesh, worlds.size());
+		});
 		return;
 	}
 

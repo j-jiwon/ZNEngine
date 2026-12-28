@@ -34,7 +34,14 @@ void ZNGameObject::DetachFromParent()
 
 ZNMatrix4 ZNGameObject::GetLocalMatrix() const
 {
-	return transform.GetWorldMatrix();
+	const auto same = [](const ZNVector3& a, const ZNVector3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+	if (!hasLocal || !same(localOf.position, transform.position) || !same(localOf.rotation, transform.rotation) || !same(localOf.scale, transform.scale))
+	{
+		localOf = transform;
+		local = transform.GetWorldMatrix();
+		hasLocal = true;
+	}
+	return local;
 }
 
 ZNMatrix4 ZNGameObject::GetWorldMatrix() const

@@ -112,6 +112,10 @@ void PlumbingRule::Begin(World& world)
 	}
 
 	const size_t count = points.size();
+	std::vector<std::pair<int, int>> pairs;   // only pipes under pressure: others are alone
+	for (size_t i = 0; i < parts.size(); ++i)
+		pairs.emplace_back(CarriesPressure(parts[i]) ? ends[i].from : 0, CarriesPressure(parts[i]) ? ends[i].to : 0);
+	solver.Begin(count, pairs);
 	bowls.assign(parts.size(), {});
 	basinAt.assign(count, -1);
 	caught.assign(parts.size(), 0.0f);
@@ -325,7 +329,7 @@ void PlumbingRule::Solve(World& world)
 	};
 	for (int round = 0; round < 100; ++round)
 	{
-		matrix.assign(n * n, 0.0);
+		solver.Clear();
 		sums.assign(n, 0.0);
 		for (size_t i = 0; i < parts.size(); ++i)
 		{
@@ -335,15 +339,19 @@ void PlumbingRule::Solve(World& world)
 			const Loss loss = lossOf(i);
 			const size_t a = ends[i].from;
 			const double through = flows[i] - loss.pressure / loss.slope, ease = 1.0 / loss.slope;
-			matrix[a * n + a] += ease;
+			solver.AddAt(ends[i].from, fixed[a] ? 0.0 : ease);
 			sums[a] -= through;
 			if (pipe)
 			{
 				const size_t b = ends[i].to;
-				matrix[b * n + b] += ease;
-				matrix[a * n + b] -= ease;
-				matrix[b * n + a] -= ease;
+				solver.AddAt(ends[i].to, fixed[b] ? 0.0 : ease);
 				sums[b] += through;
+				if (!fixed[a] && !fixed[b])
+					solver.AddBetween(i, -ease);
+				else if (!fixed[a])   // what is known goes to the right side
+					sums[a] += ease * pressures[b];
+				else if (!fixed[b])
+					sums[b] += ease * pressures[a];
 			}
 			else
 				sums[a] += ease * weight * parts[i].position.y;
@@ -351,33 +359,10 @@ void PlumbingRule::Solve(World& world)
 		for (size_t i = 0; i < n; ++i)
 			if (fixed[i])
 			{
-				for (size_t k = 0; k < n; ++k)
-				{
-					if (!fixed[k])
-						sums[k] -= matrix[k * n + i] * pressures[i];
-					matrix[i * n + k] = matrix[k * n + i] = 0.0;
-				}
-				matrix[i * n + i] = 1.0;
+				solver.AddAt(static_cast<int>(i), 1.0);
 				sums[i] = pressures[i];
 			}
-
-		// Symmetric and positive, so no rows have to be swapped.
-		for (size_t i = 0; i < n; ++i)
-			for (size_t row = i + 1; row < n; ++row)
-			{
-				const double factor = matrix[row * n + i] / matrix[i * n + i];
-				if (factor == 0.0)
-					continue;
-				for (size_t k = i; k < n; ++k)
-					matrix[row * n + k] -= factor * matrix[i * n + k];
-				sums[row] -= factor * sums[i];
-			}
-		for (size_t i = n; i-- > 0;)
-		{
-			for (size_t k = i + 1; k < n; ++k)
-				sums[i] -= matrix[i * n + k] * sums[k];
-			sums[i] /= matrix[i * n + i];
-		}
+		solver.Solve(sums);
 		pressures = sums;
 
 		double change = 0.0;

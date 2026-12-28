@@ -28,7 +28,7 @@ namespace ZNFramework::Platform::Direct3D
 
 void Mesh::Init(const vector<Vertex>& vertrexBuffer, const vector<uint32>& indexBuffer)
 {
-	MarkChanged();
+	MarkChanged(vertrexBuffer);
 	CreateVertexBuffer(vertrexBuffer);
 	CreateIndexBuffer(indexBuffer);
 }
@@ -45,7 +45,7 @@ void Mesh::UpdateVertices(const vector<Vertex>& vertices)
 		return;
 	::memcpy(data, vertices.data(), vertices.size() * sizeof(Vertex));
 	vertexBuffer->Unmap(0, nullptr);
-	MarkChanged();
+	MarkChanged(vertices);
 }
 
 // Shared by Render() (per-object forward draws) and RenderForwardInstanced() (batched ones):

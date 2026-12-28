@@ -10,7 +10,7 @@
 #include "TestApp/Scenes/FallingBallScene.h"
 #include "TestApp/Scenes/VolumeScene.h"
 #include "TestApp/Scenes/ElectricRoomScene.h"
-#include "TestApp/Scenes/HouseScene.h"
+#include "TestApp/Scenes/BuildingScene.h"
 #include "TestApp/Scenes/PinballScene.h"
 #include "TestApp/Scenes/PoolScene.h"
 #include "TestApp/Scenes/SceneManager.h"
@@ -73,8 +73,9 @@ void TestApp::OnInitialize()
     initializeScene("Pinball", new PinballScene());
     initializeScene("Volumes", new VolumeScene());
     initializeScene("Electric Room", new ElectricRoomScene());
-    initializeScene("House", new HouseScene());
+    initializeScene("House", new BuildingScene("duplex.json"));
     initializeScene("Pool", new PoolScene());
+    initializeScene("Clinic", new BuildingScene("clinic.json"));
 
     // Wire up SceneManager so ImGui buttons can trigger switches
     std::vector<std::string> names;
