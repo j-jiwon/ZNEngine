@@ -165,6 +165,12 @@
     <ClCompile Include="ZNFramework\Math\ZNMatrix2.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNMatrix3.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp" />
+    <ClCompile Include="ZNFramework\Math\ZNMeshCut.cpp">
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Math\ZNQuaternion.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -183,6 +189,7 @@
     <ClCompile Include="ZNFramework\Math\ZNVector4.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ZNFramework\Math\ZNMeshCut.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\WalkRule.h" />

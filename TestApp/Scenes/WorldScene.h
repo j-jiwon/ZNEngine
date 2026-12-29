@@ -5,7 +5,9 @@
 #include "ZNFramework/Simulation/Rules/HitRule.h"
 #include "ZNFramework/Simulation/Rules/RecordRule.h"
 #include "ZNFramework/Simulation/Simulation.h"
+#include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -118,6 +120,9 @@ protected:
     void SetGroupShown(const std::string& group, bool shown);
     // For worlds with many fixed meshes: see ZNWorldView::SetMerging. Counts from the next load on.
     void MergeFixedMeshes(bool on) { view.SetMerging(on); }
+    // Like a floor plan, and colors for its rooms: see ZNWorldView::SetCut and SetRoomLooks. From the next frame on.
+    void SetCut(std::optional<ZNFramework::ZNWorldView::Cut> cut) { view.SetCut(std::move(cut)); wantsRebuild = true; }
+    void SetRoomLooks(std::function<std::string(const ZNSim::Room&)> lookOf) { view.SetRoomLooks(std::move(lookOf)); wantsRebuild = true; }
     // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.
     void SetSeeThroughOpacity(float opacity);
     float GetSeeThroughOpacity() const { return seeThroughOpacity; }

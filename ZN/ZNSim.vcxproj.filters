@@ -33,6 +33,9 @@
     <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp">
       <Filter>Math</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNMeshCut.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Math\ZNQuaternion.cpp">
       <Filter>Math</Filter>
     </ClCompile>

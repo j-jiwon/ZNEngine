@@ -31,7 +31,7 @@ void ZNApplicationContext::FitCamera(uint32 width, uint32 height)
 {
 	ZNCamera* camera = currentScene ? currentScene->GetCamera() : nullptr;
 	if (camera && width > 0 && height > 0)
-		camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+		camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / static_cast<float>(height), camera->GetNearest(), camera->GetFarthest());
 }
 
 void ZNApplicationContext::OnMouseEvent(MouseEvent event)

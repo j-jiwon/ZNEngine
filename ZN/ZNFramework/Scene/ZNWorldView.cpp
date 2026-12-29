@@ -2,8 +2,10 @@
 #include "BasinMesh.h"
 #include "WaterMesh.h"
 #include "ZNFramework.h"
+#include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Simulation/Simulation.h"
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <set>
 
@@ -25,6 +27,8 @@ namespace
 
 	constexpr size_t kMostCopied = 300;    // triangles. More copies cost the GPU more than the draws they save
 	constexpr float kAreaSize = 12.0f;   // m. Meshes are merged by area, so that a lamp does not have to draw all of a large building
+
+	constexpr float kAboveFloor = 0.02f;   // m, the color of a room
 
 	constexpr int   kLedLevels = 12;
 	constexpr int   kShadeLevels = 40;
@@ -104,6 +108,8 @@ void ZNWorldView::CopyLooks(const ZNWorldView& other)
 	glows = other.glows;
 	filter = other.filter;
 	merging = other.merging;
+	cut = other.cut;
+	roomLook = other.roomLook;
 	beadLooks = other.beadLooks;
 	fixtureWater = other.fixtureWater;
 	showerDrops = other.showerDrops;
@@ -270,6 +276,34 @@ bool ZNWorldView::CanMerge(const ZNSim::Object& object) const
 	return glow == glows.end() || (!glow->second.led && glow->second.glow.reach == 0.0f && glow->second.glow.swell == 0.0f);
 }
 
+// Whether a cut counts for it at all, and from where to where it goes.
+bool ZNWorldView::IsCut(const ZNSim::Object& object, float& lowest, float& highest) const
+{
+	if (!cut || !cut->looks.count(object.look) || !CanMerge(object) || object.shape.triangles->empty())
+		return false;
+	// The height of a turned corner is its shadow on the vertical, seen from the object.
+	const ZNVector3 up(object.pose.rotation.Rotate(ZNVector3(1, 0, 0)).y, object.pose.rotation.Rotate(ZNVector3(0, 1, 0)).y, object.pose.rotation.Rotate(ZNVector3(0, 0, 1)).y);
+	lowest = FLT_MAX;
+	highest = -FLT_MAX;
+	for (const ZNVector3& corner : *object.shape.triangles)
+	{
+		const float y = object.pose.position.y + corner.x * up.x + corner.y * up.y + corner.z * up.z;
+		lowest = (std::min)(lowest, y);
+		highest = (std::max)(highest, y);
+	}
+	return true;
+}
+
+ZNWorldView::Merged& ZNWorldView::MergedFor(const std::string& look, std::pair<int, int> area)
+{
+	const auto found = std::find_if(mergedLooks.begin(), mergedLooks.end(), [&](const Merged& one) { return one.look == look && one.area == area; });
+	if (found != mergedLooks.end())
+		return *found;
+	const auto glow = glows.find(look);
+	mergedLooks.push_back(Merged{ look, glow == glows.end() ? nullptr : &glow->second, area });
+	return mergedLooks.back();
+}
+
 // Its scene object stays when the piece is empty, because the Outliner may point to it.
 void ZNWorldView::ShowPiece(Merged& merged, int level, const std::vector<ZNSim::Object>& objects)
 {
@@ -290,8 +324,20 @@ void ZNWorldView::ShowPiece(Merged& merged, int level, const std::vector<ZNSim::
 		if (merged.levels[i] == level)
 		{
 			const ZNSim::Object& object = objects[merged.objects[i]];
-			ZNMeshFactory::AddCorners(*object.shape.triangles, object.pose.position, object.pose.rotation, corners);
+			float lowest, highest;
+			if (!IsCut(object, lowest, highest) || highest <= cut->height)
+			{
+				ZNMeshFactory::AddCorners(*object.shape.triangles, object.pose.position, object.pose.rotation, corners);
+				continue;
+			}
+			std::vector<ZNVector3> whole;
+			Outline edge;
+			ZNMeshFactory::AddCorners(*object.shape.triangles, object.pose.position, object.pose.rotation, whole);
+			const std::vector<ZNVector3> below = CutAbove(whole, cut->height, edge);
+			corners.insert(corners.end(), below.begin(), below.end());
 		}
+	if (level == 0)
+		corners.insert(corners.end(), merged.more.begin(), merged.more.end());
 	ZNGameObject* shown = scene.Resolve(piece.handle);
 	shown->SetVisible(!corners.empty());
 	shown->SetMesh(nullptr);
@@ -363,7 +409,15 @@ void ZNWorldView::Build(const ZNSim::World& world)
 	for (const ZNSim::Object& object : world.GetObjects())
 	{
 		const bool passes = !filter || filter(object);
-		if (passes && CanMerge(object) && (uses[{ object.look, object.shape.triangles.get() }] - 1) * object.shape.triangles->size() / 3 <= kMostCopied)
+		float lowest = 0.0f, highest = 0.0f;
+		const bool canBeCut = passes && IsCut(object, lowest, highest);
+		if (canBeCut && lowest >= cut->height)
+		{
+			handles.push_back({});
+			continue;
+		}
+		const bool cutHere = canBeCut && highest > cut->height;
+		if (passes && CanMerge(object) && (cutHere || (uses[{ object.look, object.shape.triangles.get() }] - 1) * object.shape.triangles->size() / 3 <= kMostCopied))
 		{
 			// See-through ones stay in one piece: they would be drawn over each other in another order.
 			std::pair<int, int> area;
@@ -372,12 +426,14 @@ void ZNWorldView::Build(const ZNSim::World& world)
 				const ZNVector3 middle = object.pose.position + object.pose.rotation.Rotate(MiddleOf(object.shape));
 				area = { static_cast<int>(std::floor(middle.x / kAreaSize)), static_cast<int>(std::floor(middle.z / kAreaSize)) };
 			}
-			auto merged = std::find_if(mergedLooks.begin(), mergedLooks.end(), [&](const Merged& one) { return one.look == object.look && one.area == area; });
-			if (merged == mergedLooks.end())
+			Merged* merged = &MergedFor(object.look, area);
+			if (cutHere && !looks[object.look].seeThrough && looks.count(cut->cap))
 			{
-				const auto glow = glows.find(object.look);
-				mergedLooks.push_back(Merged{ object.look, glow == glows.end() ? nullptr : &glow->second, area });
-				merged = std::prev(mergedLooks.end());
+				std::vector<ZNVector3> whole;
+				Outline edge;
+				ZNMeshFactory::AddCorners(*object.shape.triangles, object.pose.position, object.pose.rotation, whole);
+				CutAbove(whole, cut->height, edge);
+				FillOutline(edge, cut->height, MergedFor(cut->cap, {}).more);   // a deque: the other one stays where it is
 			}
 			if (merged->glow)
 				glowing.push_back({ handles.size(), merged->glow, object.look, MiddleOf(object.shape) });   // for the light around it
@@ -392,6 +448,15 @@ void ZNWorldView::Build(const ZNSim::World& world)
 		else
 			handles.push_back(looks[object.look].seeThrough ? scene.AddForwardGameObject(shown) : scene.AddGameObject(shown));
 	}
+	if (roomLook)
+		for (const ZNSim::Room& room : world.GetRooms())
+			if (const std::string look = roomLook(room); looks.count(look))
+			{
+				Outline around;
+				for (size_t i = 0; i < room.outline.size(); ++i)
+					around.push_back({ room.outline[i], room.outline[(i + 1) % room.outline.size()] });
+				FillOutline(around, room.floor + kAboveFloor, MergedFor(look, {}).more);
+			}
 	settled.assign(handles.size(), false);
 	for (Merged& merged : mergedLooks)
 		ShowPiece(merged, 0, world.GetObjects());

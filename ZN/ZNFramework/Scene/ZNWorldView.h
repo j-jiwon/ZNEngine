@@ -4,7 +4,9 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <optional>
 #include <memory>
+#include <set>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -85,6 +87,19 @@ namespace ZNFramework
 		// object per look (and per brightness, for glows) instead of one each. Large meshes that are there
 		// several times stay as they are: those are drawn instanced already. Set it before Build().
 		void SetMerging(bool on) { merging = on; }
+
+		// Like a floor plan: of fixed meshes with these looks only what is below `height` is shown, and where they
+		// are cut they get the look `cap`. Needs SetMerging(). Set it before Build(); without a value nothing is cut.
+		struct Cut
+		{
+			float                 height = 0.0f;   // in the world, m
+			std::set<std::string> looks;
+			std::string           cap;
+		};
+		void SetCut(std::optional<Cut> value) { cut = std::move(value); }
+
+		// Lays a color on the floor of each room (ZNSim::Room) that gets a look; none for an empty name. Set it before Build().
+		void SetRoomLooks(std::function<std::string(const ZNSim::Room&)> lookOf) { roomLook = std::move(lookOf); }
 
 		// The looks, glows and filter of another view, to show a second world the same way.
 		void CopyLooks(const ZNWorldView& other);
@@ -178,7 +193,10 @@ namespace ZNFramework
 			std::vector<size_t>  objects;   // indices into World::GetObjects()
 			std::vector<int>     levels;    // of brightness, as shown now. One per object; 0 without a glow
 			std::map<int, Piece> pieces;    // by level
+			std::vector<ZNVector3> more;    // triangles that belong to no object: where others are cut, floors of rooms
 		};
+		Merged& MergedFor(const std::string& look, std::pair<int, int> area);
+		bool IsCut(const ZNSim::Object& object, float& lowest, float& highest) const;
 		bool CanMerge(const ZNSim::Object& object) const;
 		void ShowPiece(Merged& merged, int level, const std::vector<ZNSim::Object>& objects);
 		void SyncMerged(const std::vector<ZNSim::Object>& objects);
@@ -202,6 +220,8 @@ namespace ZNFramework
 		};
 		std::unordered_map<std::string, Look> looks;
 		std::function<bool(const ZNSim::Object&)> filter;
+		std::optional<Cut> cut;
+		std::function<std::string(const ZNSim::Room&)> roomLook;
 		// Shared per (shape, look), so equal-looking objects are drawn instanced. Most shapes are
 		// unit-sized and scaled; stretching would spoil a capsule's ends, so those are made to measure.
 		// By look, measurements, triangles and material: a look can get another one.

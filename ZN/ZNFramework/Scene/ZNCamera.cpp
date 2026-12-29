@@ -179,6 +179,8 @@ void ZNCamera::ProcessMovement(const ZNVector3& localIntent, float deltaTime)
 	// Compose a world-space direction from the camera's own axes, normalize so a diagonal
 	// (e.g. W+D) isn't faster than a single axis, then step by moveSpeed * deltaTime.
 	ZNVector3 dir = right * localIntent.x + up * localIntent.y + forward * localIntent.z;
+	if (level)
+		dir = right * localIntent.x + ZNVector3(0.0f, localIntent.y, 0.0f) + ZNVector3::Cross(right, ZNVector3(0.0f, 1.0f, 0.0f)) * localIntent.z;
 	float len = dir.Length();
 	if (len < 0.0001f)
 		return; // no movement keys held this frame

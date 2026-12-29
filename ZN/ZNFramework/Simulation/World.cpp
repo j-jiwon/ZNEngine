@@ -16,7 +16,7 @@ World::World(const WorldDesc& desc)
 	: environment(desc.environment), volumes(desc.volumes), surfaces(desc.volumes.size()),
 	  circuit(desc.circuit), flows(desc.circuit.size()),
 	  plumbing(desc.plumbing), pipeFlows(desc.plumbing.size()),
-	  elevators(desc.elevators), cabs(desc.elevators.size())
+	  elevators(desc.elevators), cabs(desc.elevators.size()), rooms(desc.rooms)
 {
 	objects.reserve(desc.objects.size());
 	for (const ObjectDesc& d : desc.objects)

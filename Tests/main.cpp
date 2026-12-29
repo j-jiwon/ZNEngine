@@ -19,8 +19,10 @@
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
+#include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Math/ZNTransform.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -2564,6 +2566,95 @@ namespace
 		return person;
 	}
 
+	// Seen from above. Negative where they look down.
+	float AreaOf(const std::vector<ZNVector3>& corners)
+	{
+		float area = 0.0f;
+		for (size_t i = 0; i + 2 < corners.size(); i += 3)
+			area += 0.5f * ZNVector3::Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).y;
+		return area;
+	}
+
+	// How a floor plan is made: walls cut through at some height, closed where they are cut.
+	void TestMeshCut()
+	{
+		const auto box = [](ZNVector3 low, ZNVector3 high, std::vector<ZNVector3>& out) {
+			const auto at = [&](int i) { return ZNVector3(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z); };
+			for (const auto& [a, b, c, d] : { std::array{ 0, 4, 6, 2 }, { 1, 3, 7, 5 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 2, 3, 1 }, { 4, 5, 7, 6 } })
+				out.insert(out.end(), { at(a), at(b), at(c), at(a), at(c), at(d) });
+		};
+		const auto areaAt = [](const std::vector<ZNVector3>& corners, float height, float* highest = nullptr) {
+			ZNFramework::Outline edge;
+			std::vector<ZNVector3> top;
+			const std::vector<ZNVector3> below = ZNFramework::CutAbove(corners, height, edge);
+			if (highest)
+			{
+				*highest = -100.0f;
+				for (const ZNVector3& corner : below)
+					*highest = std::max(*highest, corner.y);
+			}
+			ZNFramework::FillOutline(edge, height, top);
+			return AreaOf(top);
+		};
+		std::vector<ZNVector3> wall;
+		box({ 1.0f, 0.0f, 2.0f }, { 4.0f, 3.0f, 2.5f }, wall);
+		float highest = 0.0f;
+		CHECK(std::fabs(areaAt(wall, 1.2f, &highest) - 1.5f) < 1e-4f && highest == 1.2f);
+		CHECK(areaAt(wall, 3.5f, &highest) == 0.0f && highest == 3.0f);   // all of it is below
+		ZNFramework::Outline none;
+		CHECK(ZNFramework::CutAbove(wall, -1.0f, none).empty() && none.empty());
+
+		// Turned, and two that go into each other: no hole where they overlap.
+		std::vector<ZNVector3> turned;
+		for (const ZNVector3& corner : wall)
+			turned.push_back(ZNQuaternion::FromAxisAngle(ZNVector3(0, 1, 0), 0.5f).Rotate(corner));
+		CHECK(std::fabs(areaAt(turned, 1.2f) - 1.5f) < 1e-3f);
+		box({ 2.0f, 0.0f, 1.0f }, { 2.5f, 3.0f, 4.0f }, wall);
+		CHECK(std::fabs(areaAt(wall, 1.2f) - (1.5f + 1.5f - 0.25f)) < 1e-4f);
+
+		// A pipe is hollow: its inner side goes around the other way.
+		std::vector<ZNVector3> pipe, inner;
+		box({ 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, pipe);
+		box({ 0.5f, 0.0f, 0.5f }, { 1.5f, 2.0f, 1.5f }, inner);
+		for (size_t i = 0; i < inner.size(); i += 3)
+			pipe.insert(pipe.end(), { inner[i], inner[i + 2], inner[i + 1] });
+		CHECK(std::fabs(areaAt(pipe, 1.0f) - 3.0f) < 1e-4f);
+	}
+
+	// The rooms of both buildings: each on a storey, and filled exactly.
+	void TestRooms(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		for (const auto& [file, count] : { std::pair("duplex.json", 21), std::pair("clinic.json", 269) })
+		{
+			CHECK(LoadWorld(resources / "Worlds" / file, desc, error) && desc.rooms.size() == static_cast<size_t>(count));
+			int wrong = 0;
+			for (const Room& room : desc.rooms)
+			{
+				ZNFramework::Outline around;
+				float area = 0.0f;
+				for (size_t i = 0; i < room.outline.size(); ++i)
+				{
+					const ZNVector3 a = room.outline[i], b = room.outline[(i + 1) % room.outline.size()];
+					around.push_back({ a, b });
+					area += 0.5f * (a.x * b.z - b.x * a.z);
+				}
+				std::vector<ZNVector3> corners;
+				ZNFramework::FillOutline(around, room.floor, corners);
+				if (std::fabs(AreaOf(corners) - std::fabs(area)) > 0.002f * std::fabs(area) + 0.01f || room.group.empty())
+				{
+					std::printf("%s: %.2f m2 instead of %.2f\n", room.name.c_str(), AreaOf(corners), std::fabs(area));
+					++wrong;
+				}
+			}
+			CHECK(wrong == 0);
+		}
+		CHECK(ParseWorld(R"({"rooms":[{"name":"a","group":"g","floor":2,"outline":[[0,0],[1,0],[1,1]]}]})", desc, error) && desc.rooms[0].outline[2].y == 2.0f);
+		CHECK(!ParseWorld(R"({"rooms":[{"name":"a","outline":[[0,0],[1,0]]}]})", desc, error));
+		CHECK(!ParseWorld(R"({"rooms":[{"name":"a","outline":[[0,0],[1,0,2],[1,1]]}]})", desc, error));
+	}
+
 	// A second building, made by the same script with settings only.
 	void TestClinic(const std::filesystem::path& resources)
 	{
@@ -3315,6 +3406,7 @@ int main(int argc, char** argv)
 		TestWorldFile(resources);
 		TestMeshFile(resources);
 		TestQuaternion();
+		TestMeshCut();
 	}
 	if (part.empty() || part == "house")
 	{
@@ -3332,6 +3424,7 @@ int main(int argc, char** argv)
 	}
 	if (part.empty() || part == "clinic")
 	{
+		TestRooms(resources);
 		TestClinic(resources);
 		TestClinicElevator(resources);
 	}
