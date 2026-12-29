@@ -1,0 +1,38 @@
+# Builds everything on a Mac, runs the tests, and lets Apple's compiler read the shaders.
+name: Mac
+on:
+  push:
+    branches-ignore: [main]
+    paths-ignore: ['Docs/**', '**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:   # only the newest push of a branch
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install glslang spirv-cross assimp
+      - name: Build
+        run: |
+          cmake -S . -B Build/CMake -DCMAKE_BUILD_TYPE=Release
+          cmake --build Build/CMake -j "$(sysctl -n hw.ncpu)"
+      - name: TestApp was built
+        run: test -x Build/CMake/Release/TestApp
+      - name: Shaders
+        run: |
+          failed=0
+          for file in Build/CMake/Metal/*.metal; do
+            xcrun -sdk macosx metal -std=macos-metal2.3 -c "$file" -o /tmp/shader.air || failed=1
+          done
+          exit $failed
+      - name: Tests
+        run: ctest --test-dir Build/CMake -j 3 --output-on-failure
