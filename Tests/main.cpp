@@ -19,6 +19,7 @@
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
 #include "ZNFramework/Globe/GlobePatches.h"
+#include "ZNFramework/Globe/SpaceView.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
 #include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Math/ZNTransform.h"
@@ -3384,6 +3385,131 @@ namespace
 		CHECK(PlaceIn({ 5, 7, 9 }, 1.0, 1.0).latitude == PlaceIn({ 5, 8, 10 }, 0.0, 0.0).latitude);
 	}
 
+	void TestSolarSystem()
+	{
+		using namespace ZNFramework;
+		constexpr double kDegrees = 57.29577951308232;
+		const Double3 north = EclipticNorth();
+		const auto longitude = [&](const Double3& at) {
+			return std::atan2(Double3::Dot(at, Double3::Cross(Double3{ 1.0, 0.0, 0.0 }, north)), at.x) * kDegrees; };
+		const auto seen = [](Body body, double days) { return PositionOf(body, days) - PositionOf(Body::Earth, days); };
+		const auto apart = [&](Body a, Body b, double days) {
+			return std::acos(std::clamp(Double3::Dot(seen(a, days).Normalized(), seen(b, days).Normalized()), -1.0, 1.0)) * kDegrees; };
+
+		// The example of Meeus, 12 April 1992.
+		const Double3 moon = seen(Body::Moon, DaysFromUnix(703036800.0 - 69.0));
+		CHECK(std::fabs(longitude(moon) - 133.1627) < 0.003);
+		CHECK(std::fabs(std::asin(Double3::Dot(moon.Normalized(), north)) * kDegrees + 3.2291) < 0.005);
+		CHECK(std::fabs(moon.Length() - 3.684097e8) < 3e4);
+		std::printf("solar system: the Moon at %.4f %.4f, %.0f km\n", longitude(moon), std::asin(Double3::Dot(moon.Normalized(), north)) * kDegrees, moon.Length() / 1000.0);
+
+		// Total eclipses of the sun: 21 August 2017, 8 April 2024, 2 August 2027, where they were longest.
+		struct Eclipse { double unix; LongitudeLatitude place; };
+		for (const Eclipse& each : { Eclipse{ 1503339932.0, { -87.7, 37.0 } }, { 1712600240.0, { -104.1, 25.3 } }, { 1817201210.0, { 33.2, 25.5 } } })
+		{
+			const double days = DaysFromUnix(each.unix);
+			const auto left = [&](const LongitudeLatitude& place) {
+				return SunLeft(TurnFromEarth(ToPosition(place), days), seen(Body::Sun, days), seen(Body::Moon, days), InfoOf(Body::Moon).radius); };
+			std::printf("solar system: %.4f of the sun left in the eclipse, %.2f a little north\n", left(each.place), left({ each.place.longitude, each.place.latitude + 12.0 }));
+			CHECK(left(each.place) < 0.001);
+			CHECK(left({ each.place.longitude, each.place.latitude + 12.0 }) > 0.1);
+		}
+		// The Moon in the shadow of the Earth, 14 March 2025 at 06:59, and two weeks later not.
+		const auto moonLit = [&](double days) { return SunLeft(seen(Body::Moon, days), seen(Body::Sun, days), Double3{}, kEarthRadius); };
+		CHECK(moonLit(DaysFromUnix(1741935540.0)) < 0.001);
+		CHECK(moonLit(DaysFromUnix(1741935540.0) + 14.0) == 1.0);
+
+		// Jupiter close to Saturn on 21 December 2020: 0.1 degrees. Mars at its nearest on 27 August 2003.
+		CHECK(apart(Body::Jupiter, Body::Saturn, DaysFromUnix(1608574800.0)) < 0.35);
+		CHECK(std::fabs(seen(Body::Mars, DaysFromUnix(1061977860.0)).Length() / kAstronomicalUnit - 0.37272) < 0.0003);
+		// Venus and Mercury in front of the sun: 6 June 2012 at 01:30, 0.154 degrees from its middle, and 11 November 2019.
+		std::printf("solar system: Venus %.3f and Mercury %.3f degrees from the middle of the sun, Jupiter %.3f from Saturn\n",
+		            apart(Body::Venus, Body::Sun, DaysFromUnix(1338946200.0)), apart(Body::Mercury, Body::Sun, DaysFromUnix(1573485600.0)),
+		            apart(Body::Jupiter, Body::Saturn, DaysFromUnix(1608574800.0)));
+		CHECK(std::fabs(apart(Body::Venus, Body::Sun, DaysFromUnix(1338946200.0)) - 0.154) < 0.02);
+		CHECK(apart(Body::Mercury, Body::Sun, DaysFromUnix(1573485600.0)) < 0.04);
+		// Saturn and Neptune met on 20 February 2026, 0.75 degrees after the equinox.
+		const double met = DaysFromUnix(1771606200.0);
+		CHECK(std::fabs(longitude(seen(Body::Saturn, met)) - 0.75) < 0.3 && std::fabs(longitude(seen(Body::Neptune, met)) - 0.75) < 0.1);
+		// Jupiter and Uranus on 21 April 2024 at 51.8.
+		CHECK(std::fabs(longitude(seen(Body::Jupiter, 8876.6)) - 51.8) < 0.3 && std::fabs(longitude(seen(Body::Uranus, 8876.6)) - 51.8) < 0.15);
+		CHECK(std::fabs(PositionOf(Body::Pluto, 5673.0).Length() / kAstronomicalUnit - 32.9) < 0.2);   // when New Horizons was there
+
+		// Axes stand straight on each other. A day on Mars; the Moon shows us the same side.
+		for (uint32 i = 0; i < kBodyCount; ++i)
+		{
+			const BodyAxes axes = AxesOf(static_cast<Body>(i), 9000.3);
+			CHECK(std::fabs(Double3::Dot(axes.x, axes.y)) < 1e-9 && Near(Double3::Cross(axes.x, axes.y), axes.z, 1e-9) && std::fabs(axes.x.Length() - 1.0) < 1e-9);
+		}
+		CHECK(Near(AxesOf(Body::Mars, 9000.0).x, AxesOf(Body::Mars, 9000.0 + 1.02595676).x, 1e-3));
+		CHECK(Double3::Dot(AxesOf(Body::Moon, 9000.0).x, seen(Body::Moon, 9000.0).Normalized()) < -0.99);
+
+		// Around once, and through where it is.
+		const std::vector<Double3> path = OrbitOf(Body::Mars, 9000.0, 181), around = OrbitOf(Body::Moon, 9000.0, 91);
+		CHECK(Near(path[90], PositionOf(Body::Mars, 9000.0), 1e3) && Near(path.front(), path.back(), 1e3));
+		CHECK(Near(around[45], seen(Body::Moon, 9000.0), 1.0));
+		CHECK(Near(TurnToEarth(TurnFromEarth({ 1.0, 2.0, 3.0 }, 77.7), 77.7), { 1.0, 2.0, 3.0 }, 1e-9));
+	}
+
+	void TestSpaceView()
+	{
+		using namespace ZNFramework;
+		constexpr double kDays = 9850.0, dt = 1.0 / 60.0;
+		GlobeView globe;
+		globe.LookAt({ 127.0, 20.0 }, 6.0e7);
+		globe.Turn(30.0, 0.0);
+		SpaceView view;
+		const auto fixed = [&](const Double3& of) { return TurnFromEarth(of, kDays); };
+		view.Start(fixed(globe.GetEye()), fixed(globe.GetUp()), kDays);
+		// The same picture as before.
+		const Double3 earth = PositionOf(Body::Earth, kDays);
+		CHECK(Near(view.GetEye() - earth, fixed(globe.GetEye()), 1.0));
+		CHECK(Near(view.GetForward(), fixed(globe.GetForward()), 1e-9) && Near(view.GetUp(), fixed(globe.GetUp()), 1e-6));
+
+		// Out to see everything, without a jump. Then the Sun is in the middle.
+		double worstTurn = 0.0, worstStep = 0.0;
+		const auto step = [&](double notches) {
+			const Double3 up = view.GetUp(), eye = view.GetEye();
+			const double from = view.GetDistance();
+			if (notches != 0.0)
+				view.Zoom(notches);
+			view.Update(dt, kDays);
+			worstTurn = std::max(worstTurn, (view.GetUp() - up).Length());
+			worstStep = std::max(worstStep, (view.GetEye() - eye).Length() / std::max(from, view.GetDistance()));
+		};
+		for (int i = 0; i < 900; ++i)
+			step(-0.3);
+		CHECK(view.GetDistance() == SpaceView::kFarthest);
+		CHECK(Near(view.GetMiddle(), {}, 1.0));
+		for (int i = 0; i < 1200; ++i)
+			step(0.3);
+		std::printf("space view: at most %.3f turned in a frame, %.3f of the distance\n", worstTurn, worstStep);
+		CHECK(worstTurn < 0.05 && worstStep < 0.25);
+		CHECK(view.IsBackAtEarth() && view.GetDistance() < 7.0e7);
+
+		// To Saturn and back. It comes into the middle and stays there.
+		view.GoTo(Body::Saturn, 4.0e8, kDays);
+		worstTurn = 0.0;
+		bool wasFar = false;
+		for (int i = 0; i < 900; ++i)
+		{
+			step(0.0);
+			wasFar = wasFar || view.GetDistance() > 1.0e11;
+			CHECK(!view.IsBackAtEarth());
+		}
+		std::printf("space view: at most %.3f turned in a frame of a flight\n", worstTurn);
+		CHECK(wasFar && worstTurn < 0.05);
+		CHECK(!view.IsFlying() && Near(view.GetMiddle(), PositionOf(Body::Saturn, kDays), 1.0) && std::fabs(view.GetDistance() / 4.0e8 - 1.0) < 1e-9);
+		view.Zoom(100.0);
+		for (int i = 0; i < 600; ++i)
+			step(0.0);
+		CHECK(view.GetDistance() > InfoOf(Body::Saturn).radius);
+		view.GoTo(Body::Earth, SpaceView::kBackAt * 0.9, kDays);
+		for (int i = 0; i < 900; ++i)
+			step(0.0);
+		CHECK(view.IsBackAtEarth());
+	}
+
 	void TestSun()
 	{
 		using namespace ZNFramework;
@@ -3781,6 +3907,8 @@ int main(int argc, char** argv)
 	{
 		TestEarth();
 		TestSun();
+		TestSolarSystem();
+		TestSpaceView();
 		TestGlobeView();
 		TestGlobeIsSteady();
 		TestGlobePatches();

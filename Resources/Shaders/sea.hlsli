@@ -2,18 +2,6 @@
 // draw the same picture together: the one the bottom and the land, the other where there is none.
 #include "atmosphere.hlsli"
 
-cbuffer cbGlobe : register(b0)
-{
-    row_major float4x4 viewProjection;   // of an eye at (0, 0, 0)
-    float3 eye;    float nightLights;    // in radii of the Earth
-    float3 sun;    float showPatches;
-    float closeness;                     // 1 near the ground
-    float seconds, cloudiness;
-    float diving;                        // 1: close to the sea or in it, the ground is that below it
-    float3 above; float altitude;        // from the middle of the Earth to the eye; metres above the sea
-    float3 waveEye; float sinceUnder;    // the eye, for the waves; seconds since it went under
-};
-
 float Random(int3 cell)
 {
     const uint3 c = uint3(cell & 63);
@@ -73,7 +61,7 @@ Day DayAt(float3 up)
     Day day;
     day.height = dot(up, sun);
     day.beam = 3.0f * SunlightAt(up * 1.00002f, sun);
-    day.sky = 0.12f * smoothstep(-0.12f, 0.25f, day.height) * float3(0.7f, 0.85f, 1.1f);
+    day.sky = 0.12f * smoothstep(-0.12f, 0.25f, day.height) * (0.03f + 0.97f * SunLeft(up, sun)) * float3(0.7f, 0.85f, 1.1f);
     day.night = float3(0.010f, 0.015f, 0.024f) * (1.f + 9.f * closeness);   // so that the ground is not lost entirely
     return day;
 }

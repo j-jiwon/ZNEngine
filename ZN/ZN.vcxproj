@@ -139,6 +139,8 @@
     <ClInclude Include="ZNFramework\Graphics\TileStore.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNPicture.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNPlanets.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\GlobeConstants.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNDrawing.h" />
     <ClInclude Include="ZNFramework\Graphics\StyleDoors.h" />
     <ClInclude Include="ZNFramework\Graphics\DrawingMarks.h" />
@@ -268,6 +270,7 @@
     <ClCompile Include="ZNFramework\Graphics\EarthTiles.cpp" />
     <ClCompile Include="ZNFramework\Graphics\TileLoader.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNGlobe.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNPlanets.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNDrawing.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />

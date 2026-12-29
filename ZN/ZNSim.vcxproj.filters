@@ -27,6 +27,18 @@
     <ClCompile Include="ZNFramework\Globe\Heights.cpp">
       <Filter>Globe</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\SolarSystem.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\SpaceView.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\SolarSystem.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\SpaceView.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Globe\Heights.h">
       <Filter>Globe</Filter>
     </ClInclude>

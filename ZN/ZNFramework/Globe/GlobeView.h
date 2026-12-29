@@ -18,6 +18,8 @@ namespace ZNFramework
 		void     SetHeights(Heights* found) { heights = found; }
 		Heights* GetHeights() const { return heights; }
 		void LookAt(const LongitudeLatitude& place, double distance);
+		// An eye from elsewhere, far away. Until the next LookAt it is only good to be drawn.
+		void SetEye(const Double3& eye, const Double3& right, const Double3& up, const Double3& forward);
 		// Goes there over a few seconds, higher in between when it is far.
 		void FlyTo(const LongitudeLatitude& place, double distance);
 
@@ -40,6 +42,7 @@ namespace ZNFramework
 		double GetClearance() const       { return clearance; }                    // above the ground below it
 		double GetGroundHeight() const    { return level; }                        // where it looks
 		double GetDistance() const        { return distance; }
+		bool   IsFlying() const           { return flight.done < 1.0; }
 		bool   IsDiving() const           { return diving; }
 		// Of the ground at this place: that of the sea is its bottom while it dives.
 		double GetGround(const LongitudeLatitude& place, uint32 zoom) const;

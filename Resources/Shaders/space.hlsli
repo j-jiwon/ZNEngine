@@ -37,8 +37,12 @@ float3 Sky(float3 way, float3 from, float3 light)
         color = stars.Sample(sampler0, star).rgb * starlight;
         // As large as it looks, a quarter of a degree from the middle to the edge.
         const float off = length(cross(way, light));
-        if (dot(way, light) > 0.f)
-            color += 60.f * (1.f - smoothstep(0.0044f, 0.0050f, off)) * float3(1.f, 0.95f, 0.88f);
+        if (dot(way, light) > 0.f && sunDisc > 0.f)
+        {
+            color += 60.f * (1.f - smoothstep(0.97f * sunRadius, 1.06f * sunRadius, off)) * float3(1.f, 0.95f, 0.88f);
+            // Only to be seen when the Moon is in front.
+            color += 0.5f * exp(-(off / sunRadius - 1.f) * 2.2f) * float3(0.9f, 0.95f, 1.f);
+        }
     }
 
     float3 left;

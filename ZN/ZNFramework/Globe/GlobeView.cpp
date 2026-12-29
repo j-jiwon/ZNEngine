@@ -45,6 +45,16 @@ void GlobeView::LookAt(const LongitudeLatitude& place, double from)
 	Place();
 }
 
+void GlobeView::SetEye(const Double3& at, const Double3& toRight, const Double3& toUp, const Double3& ahead)
+{
+	eye = at;
+	right = toRight;
+	up = toUp;
+	forward = ahead;
+	diving = false;
+	clearance = altitude = eye.Length() - kEarthRadius;
+}
+
 void GlobeView::FlyTo(const LongitudeLatitude& place, double from)
 {
 	if (diving)   // up first

@@ -1,6 +1,21 @@
 // The air around the Earth, seen from inside or outside. Everything in radii of the Earth, around its middle.
 // The light is scattered once: blue by the air itself, white by dust near the ground.
 
+cbuffer cbGlobe : register(b0)
+{
+    row_major float4x4 viewProjection;   // of an eye at (0, 0, 0)
+    float3 eye;    float nightLights;    // in radii of the Earth
+    float3 sun;    float showPatches;
+    float closeness;                     // 1 near the ground
+    float seconds, cloudiness;
+    float diving;                        // 1: close to the sea or in it, the ground is that below it
+    float3 above; float altitude;        // from the middle of the Earth to the eye; metres above the sea
+    float3 waveEye; float sinceUnder;    // the eye, for the waves; seconds since it went under
+    float3 moon; float moonRadius;       // from the middle of the Earth, both in radii of the Earth
+    float sunRadius, sunDisc;            // as an angle; 1: the sky draws it
+    float2 noMore;
+};
+
 static const float kEarth   = 6371.f;            // km
 static const float kAirTop  = 80.f / kEarth;
 static const float kAirFall = 8.f / kEarth;      // where there is a third left
@@ -32,13 +47,24 @@ float3 LossIn(float2 air)
     return exp(-(kAirScatter * air.x + 1.1f * kDustScatter * air.y));
 }
 
+// How much of the sun can be seen from there past the Moon. Must match SunLeft in SolarSystem.cpp.
+float SunLeft(float3 at, float3 sun)
+{
+    const float3 toMoon = moon - at;
+    const float away = length(toMoon);
+    const float apart = length(cross(toMoon, sun)) / away, size = moonRadius / away;
+    const float least = abs(size - sunRadius);
+    const float share = saturate((size + sunRadius - apart) / (size + sunRadius - least));
+    return dot(toMoon, sun) < 0.f ? 1.f : 1.f - min(size * size / (sunRadius * sunRadius), 1.f) * share * share * (3.f - 2.f * share);
+}
+
 // What is left of the sunlight there. Nothing in the shadow of the Earth.
 float3 SunlightAt(float3 at, float3 sun)
 {
     const float along = dot(at, sun);
     const float beside = length(at - sun * along) - 1.f;
     const float shadow = along > 0.f ? 1.f : smoothstep(-0.002f, 0.002f, beside);
-    return shadow > 0.f ? shadow * LossIn(AirTowardsSun(at, sun)) : 0.f;
+    return shadow > 0.f ? shadow * SunLeft(at, sun) * LossIn(AirTowardsSun(at, sun)) : 0.f;
 }
 
 // The light of the air between the eye and what is `distance` away. `left`: how much of what is behind

@@ -200,7 +200,16 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNPlanets.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\GlobeConstants.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNGlobe.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNPlanets.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp">

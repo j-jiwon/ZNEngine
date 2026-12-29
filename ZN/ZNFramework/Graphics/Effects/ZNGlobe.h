@@ -1,5 +1,6 @@
 #pragma once
 #include "ZNFramework/Globe/GlobeView.h"
+#include "ZNPlanets.h"
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -7,7 +8,6 @@
 
 namespace ZNFramework
 {
-	struct GlobeConstants;
 	class GroundHeights;
 	class GroundPictures;
 	class ZNCubeTexture;
@@ -37,6 +37,16 @@ namespace ZNFramework
 			float   closeness = 0.0f;    // 1 near the ground: then the night is bright enough to see it
 			float   clouds = 1.0f;       // 0 without
 			double  seconds = 0.0;       // for the waves
+
+			// What else is there. The Earth is among the balls only when it is a dot, and then the ground
+			// is not drawn. From closer by the sky has the Sun, in the given direction.
+			std::vector<ZNPlanets::Ball>  balls;
+			std::vector<ZNPlanets::Orbit> orbits;
+			bool    sunDisc = true;      // drawn by the sky
+			double  sunRadius = 0.00465; // as an angle, seen from the Earth
+			Double3 moon;                // from the middle of the Earth, for its shadow
+			double  moonRadius = 0.0;    // 0: without
+			double  earthSize = 1.0;     // how much larger the Earth is shown. The view is then as much closer to it
 		};
 		void Draw(ZNRenderCommands& commands, const GlobeView& view, const Look& look, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target);
 
@@ -47,13 +57,15 @@ namespace ZNFramework
 		struct Patch { std::unique_ptr<ZNMesh> mesh; Double3 middle; uint64 used = 0; int heights = -1; bool bottomOfSea = false; float highest = 0.0f; };
 
 		// Behind everything. While it dives, with the sea.
-		void DrawSky(ZNRenderCommands& commands, const GlobeView& view, const Look& look, const GlobeConstants& globe, ZNRenderTexture& target);
+		void DrawSky(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, const SkyConstants& constants, ZNRenderTexture& target);
+		void DrawGround(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target);
 		// Into this mesh, if there is one: patches all have the same number of points.
 		static Patch Make(const PatchShape& shape, std::unique_ptr<ZNMesh> mesh = nullptr);
 		const Patch& Find(const TileKey& tile, GroundHeights& heights, bool bottomOfSea);
 		void Forget();   // patches that were not needed for long. Their meshes are used again.
 
 		std::unique_ptr<ZNPipeline>      surface, sky, sea;
+		ZNPlanets                        planets;
 		std::shared_ptr<ZNCubeTexture>   night, clouds, stars;
 		std::unique_ptr<ZNRenderTexture> depth;
 		std::unique_ptr<ZNTexture>       nothing;   // until the first picture is there

@@ -179,6 +179,8 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Globe\GlobeView.cpp" />
+    <ClCompile Include="ZNFramework\Globe\SolarSystem.cpp" />
+    <ClCompile Include="ZNFramework\Globe\SpaceView.cpp" />
     <ClCompile Include="ZNFramework\Simulation\WorldFile.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp" />
@@ -217,6 +219,8 @@
     <ClInclude Include="ZNFramework\Globe\GlobePatches.h" />
     <ClInclude Include="ZNFramework\Globe\GlobeView.h" />
     <ClInclude Include="ZNFramework\Globe\Heights.h" />
+    <ClInclude Include="ZNFramework\Globe\SolarSystem.h" />
+    <ClInclude Include="ZNFramework\Globe\SpaceView.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\WalkRule.h" />

@@ -1,5 +1,6 @@
 #include "ZNGlobe.h"
 #include "ZNFramework.h"
+#include "GlobeConstants.h"
 #include "ZNFramework/Globe/GlobePatches.h"
 #include "ZNFramework/Graphics/EarthTiles.h"
 #include "ZNFramework/Graphics/ZNPipeline.h"
@@ -12,18 +13,6 @@
 
 using namespace ZNFramework;
 
-// Must match sea.hlsli.
-struct ZNFramework::GlobeConstants
-{
-	ZNMatrix4 viewProjection;
-	ZNVector3 eye; float nightLights;
-	ZNVector3 sun; float showPatches;
-	float closeness, seconds, clouds, diving;
-	ZNVector3 above; float altitude;
-	ZNVector3 waveEye; float sinceUnder;
-};
-static_assert(sizeof(ZNFramework::GlobeConstants) == 144);
-
 namespace
 {
 	constexpr size_t kMostPatches = 800;
@@ -34,20 +23,12 @@ namespace
 
 	// The waves in globe.hlsli are the same again after so many metres and seconds.
 	constexpr double kWavePeriod = 4096.0, kWaveSeconds = 600.0;
+	constexpr double kNoAir = 2000.0;       // radii of the Earth
 	constexpr double kFadeSeconds = 0.35;   // from a coarse picture to a finer one
 
-	// These must match globe.hlsli and space.hlsli.
+	// Must match globe.hlsli.
 	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float padding; };
-	struct SkyConstants
-	{
-		ZNVector3 forward; float halfWidth;
-		ZNVector3 right;   float halfHeight;
-		ZNVector3 up;      float starlight;
-		ZNVector3 eye;     float padding0;
-		ZNVector3 sun;     float padding1;
-		float toStars[3][4];
-	};
-	static_assert(sizeof(PatchConstants) == 64 && sizeof(SkyConstants) == 128);
+	static_assert(sizeof(PatchConstants) == 64);
 
 	// For the waves: a place in metres that a float can hold.
 	ZNVector3 InWaves(const Double3& place)
@@ -66,6 +47,37 @@ namespace
 		const auto row = [&](double right, double up, double forward, double depth, double w) {
 			return ZNVector4(static_cast<float>(right * x), static_cast<float>(up * y), static_cast<float>(forward * z + depth), static_cast<float>(w)); };
 		return ZNMatrix4(row(r.x, u.x, f.x, 0.0, f.x), row(r.y, u.y, f.y, 0.0, f.y), row(r.z, u.z, f.z, 0.0, f.z), row(0.0, 0.0, 0.0, -z * nearest, 0.0));
+	}
+
+	SkyConstants SkyFor(const GlobeView& view, const ZNGlobe::Look& look)
+	{
+		// From very far away the air is nothing, and floats are not good enough for it: as if the Earth was behind.
+		const Double3 eye = view.GetEye().Length() < kNoAir * kEarthRadius ? view.GetEye() * (1.0 / kEarthRadius) : view.GetForward() * kNoAir;
+		SkyConstants constants = {
+			view.GetForward().ToFloat(), static_cast<float>(view.GetHalfWidth()),
+			view.GetRight().ToFloat(), static_cast<float>(view.GetHalfHeight()),
+			view.GetUp().ToFloat(), look.starlight,
+			eye.ToFloat(), 0.0f, look.sun.ToFloat(), 0.0f, {} };
+
+		// From the Earth to the sky, which does not turn with it, and on to the Milky Way (J2000).
+		const double c = std::cos(look.siderealAngle), s = std::sin(look.siderealAngle);
+		const Double3 equator[3] = { { c, 0.0, -s }, { s, 0.0, c }, { 0.0, 1.0, 0.0 } };
+		constexpr double kGalaxy[3][3] = {
+			{ -0.0548755604, -0.8734370902, -0.4838350155 },
+			{  0.4941094279, -0.4448296300,  0.7469822445 },
+			{ -0.8676661490, -0.1980763734,  0.4559837762 } };
+		Double3 galaxy[3];
+		for (int i = 0; i < 3; ++i)
+			galaxy[i] = equator[0] * kGalaxy[i][0] + equator[1] * kGalaxy[i][1] + equator[2] * kGalaxy[i][2];
+		const Double3 rows[3] = { galaxy[0], galaxy[2] * -1.0, galaxy[1] * -1.0 };
+		for (int i = 0; i < 3; ++i)
+		{
+			const ZNVector3 row = rows[i].ToFloat();
+			constants.toStars[i][0] = row.x;
+			constants.toStars[i][1] = row.y;
+			constants.toStars[i][2] = row.z;
+		}
+		return constants;
 	}
 }
 
@@ -100,9 +112,43 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	                               look.sun.ToFloat(), look.showPatches ? 1.0f : 0.0f, look.closeness,
 	                               static_cast<float>(std::fmod(look.seconds, kWaveSeconds)), look.clouds, view.IsDiving() ? 1.0f : 0.0f,
 	                               view.GetEye().Normalized().ToFloat(), static_cast<float>(view.GetAltitude()),
-	                               InWaves(view.GetEye()), static_cast<float>(look.seconds - wentUnder) };
-	DrawSky(commands, view, look, globe, target);
+	                               InWaves(view.GetEye()), static_cast<float>(look.seconds - wentUnder),
+	                               (look.moon * (1.0 / kEarthRadius)).ToFloat(), static_cast<float>(look.moonRadius / kEarthRadius),
+	                               static_cast<float>(look.sunRadius), look.sunDisc ? 1.0f : 0.0f };
+	const SkyConstants constants = SkyFor(view, look);
+	DrawSky(commands, view, globe, constants, target);
 
+	// The far ones first, and the Earth at its turn.
+	std::vector<const ZNPlanets::Ball*> balls;
+	for (const ZNPlanets::Ball& ball : look.balls)
+		balls.push_back(&ball);
+	std::sort(balls.begin(), balls.end(), [](const auto* a, const auto* b) { return a->middle.Length() > b->middle.Length(); });
+	const double toEarth = view.GetEye().Length() * look.earthSize;
+	const bool hasGround = std::none_of(balls.begin(), balls.end(), [](const auto* ball) { return ball->body == Body::Earth; });
+	const auto draw = [&](bool behind) {
+		commands.Begin({ &target }, nullptr);
+		for (const ZNPlanets::Ball* ball : balls)
+			if ((ball->middle.Length() > toEarth) == behind)
+				planets.DrawBall(commands, *ball, globe, constants, look.earthSize, look.seconds, target);
+		commands.End();
+	};
+	draw(true);
+	if (hasGround)
+		DrawGround(commands, view, globe, pictures, heights, target);
+	draw(false);
+	if (!look.orbits.empty())
+	{
+		std::vector<ZNPlanets::Ball> all = look.balls;
+		if (hasGround)   // also hides what is behind it
+			all.push_back({ Body::Earth, view.GetEye() * -look.earthSize, kEarthRadius * look.earthSize });
+		commands.Begin({ &target }, nullptr);
+		planets.DrawOrbits(commands, look.orbits, all, constants, target);
+		commands.End();
+	}
+}
+
+void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target)
+{
 	commands.Begin({}, depth.get(), true);
 	commands.End();
 	commands.Begin({ &target }, depth.get());
@@ -186,33 +232,8 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	Forget();
 }
 
-void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const Look& look, const GlobeConstants& globe, ZNRenderTexture& target)
+void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, const SkyConstants& constants, ZNRenderTexture& target)
 {
-	SkyConstants constants = {
-		view.GetForward().ToFloat(), static_cast<float>(view.GetHalfWidth()),
-		view.GetRight().ToFloat(), static_cast<float>(view.GetHalfHeight()),
-		view.GetUp().ToFloat(), look.starlight,
-		(view.GetEye() * (1.0 / kEarthRadius)).ToFloat(), 0.0f, look.sun.ToFloat(), 0.0f, {} };
-
-	// From the Earth to the sky, which does not turn with it, and on to the Milky Way (J2000).
-	const double c = std::cos(look.siderealAngle), s = std::sin(look.siderealAngle);
-	const Double3 equator[3] = { { c, 0.0, -s }, { s, 0.0, c }, { 0.0, 1.0, 0.0 } };
-	constexpr double kGalaxy[3][3] = {
-		{ -0.0548755604, -0.8734370902, -0.4838350155 },
-		{  0.4941094279, -0.4448296300,  0.7469822445 },
-		{ -0.8676661490, -0.1980763734,  0.4559837762 } };
-	Double3 galaxy[3];
-	for (int i = 0; i < 3; ++i)
-		galaxy[i] = equator[0] * kGalaxy[i][0] + equator[1] * kGalaxy[i][1] + equator[2] * kGalaxy[i][2];
-	const Double3 rows[3] = { galaxy[0], galaxy[2] * -1.0, galaxy[1] * -1.0 };
-	for (int i = 0; i < 3; ++i)
-	{
-		const ZNVector3 row = rows[i].ToFloat();
-		constants.toStars[i][0] = row.x;
-		constants.toStars[i][1] = row.y;
-		constants.toStars[i][2] = row.z;
-	}
-
 	commands.Begin({ &target }, nullptr);
 	commands.SetPipeline(view.IsDiving() ? *sea : *sky);
 	commands.SetConstants(0, &globe, sizeof(globe));
