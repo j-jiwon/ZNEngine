@@ -5,6 +5,7 @@
 #include "ZNFramework/Simulation/Rules/HitRule.h"
 #include "ZNFramework/Simulation/Rules/RecordRule.h"
 #include "ZNFramework/Simulation/Simulation.h"
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -111,6 +112,8 @@ protected:
     static void RenderDegrees(float degrees);   // in that color, in the panel
     // The water at taps, basins, showers and toilets: see ZNWorldView::SetFixtureWater.
     void AddFixtureWater(ZNFramework::ZNVector4 color);
+    // A picture on every side of a box. With `glow` it shines by itself, like a screen.
+    void AddPictureLook(const char* look, const std::filesystem::path& picture, float roughness, float glow = 0.0f);
     void AddBallLook(const char* look);   // striped, so that rolling shows
 
     enum class Showing { Solid, SeeThrough, Hidden };

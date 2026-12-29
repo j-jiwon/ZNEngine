@@ -273,15 +273,25 @@ void WorldScene::AddFixtureWater(ZNVector4 color)
     view.SetFixtureWater(water, drops);
 }
 
+void WorldScene::AddPictureLook(const char* look, const std::filesystem::path& picture, float roughness, float glow)
+{
+    MaterialData data;
+    data.params.roughness = roughness;
+    data.params.albedoColor = ZNVector4(1.0f, 1.0f, 1.0f, 1.0f);
+    data.texturePaths[static_cast<size_t>(TextureType::Albedo)] = picture.wstring();
+    if (glow > 0.0f)
+    {
+        data.params.emissiveColor = ZNVector4(glow, glow, glow, 1.0f);
+        data.texturePaths[static_cast<size_t>(TextureType::Emissive)] = picture.wstring();
+    }
+    materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), data));
+    view.SetLook(look, materials.back().get());
+    lookMaterials[look].solid = materials.back().get();
+}
+
 void WorldScene::AddBallLook(const char* look)
 {
-    MaterialData ball;
-    ball.params.roughness = 0.35f;
-    ball.params.albedoColor = ZNVector4(1.0f, 1.0f, 1.0f, 1.0f);
-    ball.texturePaths[static_cast<size_t>(TextureType::Albedo)] =
-        (GetResourcePath() / L"Textures" / L"ball_stripes.png").wstring();
-    materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), ball));
-    view.SetLook(look, materials.back().get());
+    AddPictureLook(look, GetResourcePath() / L"Textures" / L"ball_stripes.png", 0.35f);
 }
 
 void WorldScene::LoadWorldFile()

@@ -19,6 +19,7 @@ void ZNApplicationContext::SetScene(ZNScene* scene)
 	scene->ApplyEnvCubemap();
 	scene->ApplySkybox();
 	scene->ApplyBloom();
+	ZNGraphicsContext::GetInstance().SetSoftCorners(scene->GetSoftCorners());
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
 	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 	ZNGraphicsContext::GetInstance().SetDrawingMarks({});

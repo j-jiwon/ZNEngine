@@ -167,6 +167,10 @@ namespace ZNFramework
         void SetDrawingMarks(const DrawingMarks& marks) { drawingMarks = marks; }
         const DrawingMarks& GetDrawingMarks() const { return drawingMarks; }
 
+        // How far from corners of rooms and below furniture it still gets darker, m. Set per scene by ZNScene::SetSoftCorners.
+        void  SetSoftCorners(float metres) { softCorners = metres; }
+        float GetSoftCorners() const { return softCorners; }
+
         void  SetWaterTime(float seconds) { waterTime = seconds; }
         float GetWaterTime() const { return waterTime; }
 
@@ -191,6 +195,7 @@ namespace ZNFramework
         StyleDoors styleDoors;
         DrawingMarks drawingMarks;
         float waterTime = 0.f;
+        float softCorners = 0.0f;
         bool instancingEnabled = true;
         bool tearingAllowed = false;
         ZNCamera* camera = nullptr;

@@ -20,8 +20,10 @@ namespace
 {
     constexpr const char* kLightsOff = "lights_off";   // the control of the breaker of all lights
     constexpr const char* kCeiling = "ceiling";        // the group
+    constexpr const char* kCutWalls = "cut";           // the tops of the walls, seen instead of the ceiling
     constexpr float kDoorOpens = 1.3f, kDoorCloses = 1.7f;   // from its middle, m
 
+    constexpr float kOpenRoof = 0.25f;
     constexpr float kDark = 0.12f;   // of the light from all around, that is left without lamps
 
     // Names of SurfacePattern, in its order.
@@ -98,9 +100,11 @@ void IndoorScene::ReadLooks()
             ZNDirectionalLight* light = GetDirectionalLight();
             light->SetDirection(VectorOf(sun->at("direction")));
             light->SetColor(VectorOf(sun->at("color")));
-            light->SetIntensity(sun->at("strength").get<float>());
+            sunlight = sun->at("strength").get<float>();
+            light->SetIntensity(sunlight);
             ambient = sun->at("ambient").get<float>();
         }
+        SetSoftCorners(root.value("soft_corners", 0.0f));
         if (const auto area = root.find("shadows"); area != root.end())
             SetShadowArea(VectorOf(area->at("middle")), area->at("size").get<float>(), 80.0f);
         if (const auto view = root.find("view"); view != root.end())
@@ -112,6 +116,12 @@ void IndoorScene::ReadLooks()
         }
         for (const auto& [name, look] : root.at("looks").items())
         {
+            if (const auto picture = look.find("picture"); picture != look.end())
+            {
+                AddPictureLook(name.c_str(), path.parent_path() / std::filesystem::path(picture->get<std::string>()).filename(),
+                               look.value("roughness", 0.6f), look.value("glow", 0.0f));
+                continue;
+            }
             const ZNVector3 c = VectorOf(look.at("color"));
             if (look.contains("alpha"))
                 AddVolumeLook(name.c_str(), ZNVector4(c.x, c.y, c.z, look["alpha"].get<float>()));
@@ -174,6 +184,9 @@ void IndoorScene::ShowCeiling(bool shown)
 {
     ceiling = shown;
     SetGroupShown(kCeiling, shown);
+    SetGroupShown(kCutWalls, !shown);
+    // Made for what comes in through windows, too much for rooms without a ceiling.
+    GetDirectionalLight()->SetIntensity(shown ? sunlight : kOpenRoof * sunlight);
 }
 
 // From above there is nothing to see with it.

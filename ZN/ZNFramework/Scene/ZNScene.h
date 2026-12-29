@@ -187,6 +187,11 @@ namespace ZNFramework
 		float GetBloomThreshold() const { return bloomThreshold; }
 		float GetBloomIntensity() const { return bloomIntensity; }
 
+		// Rooms lit from all around: the light falls off towards their corners and below furniture over this many
+		// metres, on top of the narrow shade in every corner. Counts from the next time the scene is shown.
+		void  SetSoftCorners(float metres) { softCorners = metres; }
+		float GetSoftCorners() const { return softCorners; }
+
 		// Draw only the outsides of opaque objects. Where two solids touch, their faces are in the same
 		// place and flicker when seen from inside one of them; of the two, only one faces the camera.
 		// Needs meshes with consistent triangles, which ZNMeshFactory::CreateCube does not make.
@@ -273,5 +278,6 @@ namespace ZNFramework
 		float bloomIntensity = 0.35f;
 
 		bool hideBackFaces = false;
+		float softCorners = 0.0f;
 	};
 }

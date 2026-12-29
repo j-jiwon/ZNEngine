@@ -30,4 +30,5 @@ private:
     std::string looksError;
     bool        ceiling = true;
     float       ambient = 1.0f;   // with the lights on
+    float       sunlight = 1.0f;
 };
