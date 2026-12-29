@@ -16,7 +16,7 @@ namespace ZNFramework
 		ZNVector3 above; float altitude;
 		ZNVector3 waveEye; float sinceUnder;
 		ZNVector3 moon; float moonRadius;
-		float sunRadius, sunDisc, padding[2];
+		float sunRadius, sunDisc, seasons, showWarmth;
 	};
 	static_assert(sizeof(GlobeConstants) == 176);
 

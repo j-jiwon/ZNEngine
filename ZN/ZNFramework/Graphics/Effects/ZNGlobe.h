@@ -1,4 +1,5 @@
 #pragma once
+#include "ZNFramework/Globe/Climate.h"
 #include "ZNFramework/Globe/GlobeView.h"
 #include "ZNPlanets.h"
 #include <filesystem>
@@ -46,6 +47,11 @@ namespace ZNFramework
 			double  sunRadius = 0.00465; // as an angle, seen from the Earth
 			Double3 moon;                // from the middle of the Earth, for its shadow
 			double  moonRadius = 0.0;    // 0: without
+			// Of this day, and its number: the picture of it is only made again when that changes. Null: without.
+			const std::vector<ClimateCell>* climate = nullptr;
+			uint32  climateAcross = 0;
+			double  climateDays = 0.0;
+			bool    showWarmth = false;  // colors for the temperature, in place of the snow
 			double  earthSize = 1.0;     // how much larger the Earth is shown. The view is then as much closer to it
 		};
 		void Draw(ZNRenderCommands& commands, const GlobeView& view, const Look& look, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target);
@@ -58,16 +64,18 @@ namespace ZNFramework
 
 		// Behind everything. While it dives, with the sea.
 		void DrawSky(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, const SkyConstants& constants, ZNRenderTexture& target);
+		void DrawSeason(ZNRenderCommands& commands, const Look& look);
 		void DrawGround(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target);
 		// Into this mesh, if there is one: patches all have the same number of points.
 		static Patch Make(const PatchShape& shape, std::unique_ptr<ZNMesh> mesh = nullptr);
 		const Patch& Find(const TileKey& tile, GroundHeights& heights, bool bottomOfSea);
 		void Forget();   // patches that were not needed for long. Their meshes are used again.
 
-		std::unique_ptr<ZNPipeline>      surface, sky, sea;
+		std::unique_ptr<ZNPipeline>      surface, sky, sea, season;
 		ZNPlanets                        planets;
 		std::shared_ptr<ZNCubeTexture>   night, clouds, stars;
-		std::unique_ptr<ZNRenderTexture> depth;
+		std::unique_ptr<ZNRenderTexture> depth, climate;
+		double                           climateDays = -1e9;   // of what is in it
 		std::unique_ptr<ZNTexture>       nothing;   // until the first picture is there
 		std::map<TileKey, Patch>         patches;
 		std::vector<std::unique_ptr<ZNMesh>> spare;

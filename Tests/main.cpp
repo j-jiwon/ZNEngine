@@ -18,6 +18,7 @@
 #include "ZNFramework/Simulation/Rules/WalkRule.h"
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
+#include "ZNFramework/Globe/Climate.h"
 #include "ZNFramework/Globe/GlobePatches.h"
 #include "ZNFramework/Globe/SpaceView.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
@@ -29,6 +30,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <future>
 #include <fstream>
 #include <map>
 #include <string>
@@ -3451,6 +3453,81 @@ namespace
 		CHECK(Near(TurnToEarth(TurnFromEarth({ 1.0, 2.0, 3.0 }, 77.7), 77.7), { 1.0, 2.0, 3.0 }, 1e-9));
 	}
 
+	// The mean of January and July in some places, 1991 to 2020 and rounded, against what is calculated from the
+	// sunlight. The numbers of the climate were chosen with the first ones; the others only check them.
+	void TestClimate(const std::filesystem::path& resources)
+	{
+		using namespace ZNFramework;
+		const auto began = std::chrono::steady_clock::now();
+		const GroundMap ground = GroundMap::Read(resources / "Globe" / "ground.json");
+		const auto upright = std::async(std::launch::async, [&] { return ClimateYear(ground, { 0.0, 1.0 }); }).share();
+		const auto dim = std::async(std::launch::async, [&] { return ClimateYear(ground, { 23.44, 0.80 }); }).share();
+		const ClimateYear year(ground);
+		std::printf("climate: %.2f s, %.3f degrees changed in the last year\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), year.GetLastChange());
+		CHECK(year.GetLastChange() < 0.05);
+
+		constexpr double kJanuary = 9511.0, kMarch = 9570.0, kJuly = 9692.0, kSeptember = 9755.0;   // the middle of these in 2026
+		struct Station { const char* name; LongitudeLatitude place; float height, january, july; };
+		const std::vector<Station> chosen = { { "Seoul", { 127.0, 37.6 }, 86, -2, 25 }, { "Tokyo", { 139.7, 35.7 }, 25, 5, 26 }, { "Beijing", { 116.4, 39.9 }, 50, -3, 27 },
+			{ "Yakutsk", { 129.7, 62.0 }, 100, -37, 20 }, { "Moscow", { 37.6, 55.8 }, 150, -6, 20 }, { "London", { -0.1, 51.5 }, 20, 6, 19 }, { "Cairo", { 31.2, 30.0 }, 70, 14, 28 },
+			{ "Delhi", { 77.2, 28.6 }, 216, 14, 31 }, { "Singapore", { 103.8, 1.3 }, 15, 27, 28 }, { "Nairobi", { 36.8, -1.3 }, 1700, 19, 17 }, { "Winnipeg", { -97.1, 49.9 }, 240, -16, 20 },
+			{ "Chicago", { -87.6, 41.9 }, 180, -4, 24 }, { "Manaus", { -60.0, -3.1 }, 70, 27, 27 }, { "Buenos Aires", { -58.4, -34.6 }, 25, 25, 11 }, { "Cape Town", { 18.4, -33.9 }, 40, 21, 13 },
+			{ "Alice Springs", { 133.9, -23.7 }, 545, 29, 12 }, { "Sydney", { 151.2, -33.9 }, 40, 23, 13 }, { "McMurdo", { 166.7, -77.8 }, 10, -3, -26 }, { "Reykjavik", { -21.9, 64.1 }, 50, 1, 12 } };
+		const std::vector<Station> others = { { "Paris", { 2.3, 48.9 }, 75, 5, 21 }, { "Madrid", { -3.7, 40.4 }, 650, 6, 26 }, { "Istanbul", { 29.0, 41.0 }, 40, 6, 24 },
+			{ "Novosibirsk", { 82.9, 55.0 }, 150, -17, 19 }, { "Mumbai", { 72.9, 19.1 }, 15, 25, 28 }, { "Jakarta", { 106.8, -6.2 }, 10, 27, 28 }, { "Lima", { -77.0, -12.0 }, 30, 23, 17 },
+			{ "New York", { -74.0, 40.7 }, 10, 1, 25 }, { "Vancouver", { -123.1, 49.2 }, 5, 4, 18 }, { "Anchorage", { -149.9, 61.2 }, 40, -8, 15 }, { "Dakar", { -17.4, 14.7 }, 25, 21, 27 },
+			{ "Johannesburg", { 28.0, -26.1 }, 1700, 20, 10 }, { "Perth", { 115.9, -31.9 }, 20, 25, 13 }, { "Santiago", { -70.7, -33.4 }, 520, 21, 9 }, { "Oslo", { 10.7, 59.9 }, 95, -4, 18 },
+			{ "Churchill", { -94.0, 58.7 }, 30, -25, 13 } };
+		const auto off = [&](const std::vector<Station>& stations) {
+			double squares = 0.0;
+			for (const Station& station : stations)
+				squares += std::pow(year.At(station.place, kJanuary).LandAt(station.height) - station.january, 2.0)
+				         + std::pow(year.At(station.place, kJuly).LandAt(station.height) - station.july, 2.0);
+			return std::sqrt(squares / (2.0 * stations.size()));
+		};
+		std::printf("climate: off by %.1f degrees, %.1f in the other cities\n", off(chosen), off(others));
+		CHECK(off(chosen) < 6.2);
+		CHECK(off(others) < 5.6);
+
+		// Real: 14 degrees in all, 46 and 4 million km2 of snow, 15 and 5 of ice in the north, 3 and 18 in the south.
+		const ClimateYear::Whole january = year.Sum(kJanuary), march = year.Sum(kMarch), july = year.Sum(kJuly), september = year.Sum(kSeptember);
+		for (const ClimateYear::Whole& whole : { january, march, july, september })
+			std::printf("climate: %.1f degrees, north %.1f, south %.1f; million km2: snow %.1f, ice north %.1f, south %.1f\n", whole.temperature, whole.north, whole.south,
+			            whole.snowNorth * 1e-6, whole.iceNorth * 1e-6, whole.iceSouth * 1e-6);
+		CHECK(std::fabs(0.5 * (january.temperature + july.temperature) - 14.0) < 2.0);
+		CHECK(std::fabs(january.snowNorth * 1e-6 - 46.0) < 8.0);
+		CHECK(july.snowNorth < 0.2 * january.snowNorth);
+		CHECK(std::fabs(march.iceNorth * 1e-6 - 15.0) < 4.0);
+		CHECK(std::fabs(september.iceNorth * 1e-6 - 5.0) < 3.0);
+		CHECK(std::fabs(march.iceSouth * 1e-6 - 3.0) < 3.0);
+		CHECK(std::fabs(september.iceSouth * 1e-6 - 18.0) < 4.0);
+
+		// The hottest day comes weeks after the longest one (21 June), and later over the sea.
+		const auto hottest = [&](const LongitudeLatitude& place, bool sea) {
+			double best = 0.0;
+			float most = -100.0f;
+			for (double day = 0.0; day < 365.0; day += 1.0)
+				if (const ClimateCell cell = year.At(place, 9496.5 + day); (sea ? cell.sea : cell.land) > most)
+				{
+					most = sea ? cell.sea : cell.land;
+					best = day;
+				}
+			return best;
+		};
+		const double onLand = hottest({ 100.0, 50.0 }, false), atSea = hottest({ 180.0, 40.0 }, true);
+		std::printf("climate: hottest %.0f days after the solstice on land, %.0f at sea\n", onLand - 171.0, atSea - 171.0);
+		CHECK(onLand > 171.0 + 14.0 && onLand < 171.0 + 50.0);
+		CHECK(atSea > onLand + 14.0 && atSea < 171.0 + 100.0);
+
+		// Without a tilt there are no seasons but the little that the way around the sun makes.
+		const LongitudeLatitude seoul = { 127.0, 37.6 };
+		CHECK(std::fabs(upright.get().At(seoul, kJuly).land - upright.get().At(seoul, kJanuary).land) < 4.0f);
+		CHECK(year.At(seoul, kJuly).land - year.At(seoul, kJanuary).land > 20.0f);
+		// With much less sunlight ice comes from the poles.
+		CHECK(dim.get().Sum(kJuly).temperature < 0.0);
+		CHECK(dim.get().Sum(kMarch).iceNorth > 1.5 * march.iceNorth);
+	}
+
 	void TestSpaceView()
 	{
 		using namespace ZNFramework;
@@ -3909,6 +3986,7 @@ int main(int argc, char** argv)
 		TestSun();
 		TestSolarSystem();
 		TestSpaceView();
+		TestClimate(resources);
 		TestGlobeView();
 		TestGlobeIsSteady();
 		TestGlobePatches();

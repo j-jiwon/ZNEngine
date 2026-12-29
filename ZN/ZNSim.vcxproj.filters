@@ -30,6 +30,12 @@
     <ClCompile Include="ZNFramework\Globe\SolarSystem.cpp">
       <Filter>Globe</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\Climate.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\Climate.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
     <ClCompile Include="ZNFramework\Globe\SpaceView.cpp">
       <Filter>Globe</Filter>
     </ClCompile>

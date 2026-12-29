@@ -47,6 +47,11 @@ namespace
     constexpr float kColors[kBodyCount][3] = { { 1.0f, 0.8f, 0.4f }, { 0.55f, 0.5f, 0.45f }, { 0.8f, 0.65f, 0.35f }, { 0.25f, 0.5f, 0.9f }, { 0.5f, 0.5f, 0.5f },
         { 0.8f, 0.35f, 0.2f }, { 0.75f, 0.55f, 0.4f }, { 0.8f, 0.7f, 0.45f }, { 0.4f, 0.75f, 0.8f }, { 0.25f, 0.4f, 0.9f }, { 0.55f, 0.42f, 0.35f } };
 
+    // Must match WarmthColor in globe.hlsli.
+    struct Warmth { float degrees; float color[3]; };
+    constexpr Warmth kWarmth[] = { { -40.0f, { 0.36f, 0.20f, 0.55f } }, { -20.0f, { 0.20f, 0.36f, 0.78f } }, { -5.0f, { 0.60f, 0.80f, 0.93f } }, { 5.0f, { 0.55f, 0.77f, 0.55f } },
+        { 15.0f, { 0.96f, 0.86f, 0.42f } }, { 25.0f, { 0.92f, 0.52f, 0.22f } }, { 35.0f, { 0.70f, 0.12f, 0.12f } } };
+
     double Now()
     {
         return DaysFromUnix(std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count());
@@ -89,6 +94,7 @@ void EarthScene::Open()
     pictures = std::make_unique<GroundPictures>(GroundPictures::Options{ kPictures, downloads / L"s2cloudless-2025", kFinestPicture, 1200 });
     heights = std::make_unique<GroundHeights>(GroundHeights::Options{ kHeights, downloads / L"terrarium", kFinestHeights, 300 });
     view.SetHeights(heights.get());
+    calculating = std::async(std::launch::async, [file = GetResourcePath() / L"Globe" / L"ground.json"] { return std::make_unique<ClimateYear>(GroundMap::Read(file)); });
 }
 
 void EarthScene::Update(float deltaTime)
@@ -98,7 +104,13 @@ void EarthScene::Update(float deltaTime)
     pictures->Update(deltaTime);
     heights->Update(deltaTime);
     wavesFor += deltaTime;
-    days = std::clamp(days + kPaces[pace].seconds * deltaTime / 86400.0, kFirstDay, kLastDay);
+    // When days go by faster than they can be seen, always the same hour: day and night would only flicker.
+    const bool wholeDays = !inSpace && kPaces[pace].seconds > 86400.0;
+    waiting = (wholeDays ? waiting : 0.0) + kPaces[pace].seconds * deltaTime / 86400.0;
+    const double step = wholeDays ? std::floor(waiting) : waiting;
+    waiting -= step;
+    days = std::clamp(days + step, kFirstDay, kLastDay);
+    UpdateClimate();
 
     if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow(); window && window->Height() > 0)
     {
@@ -141,6 +153,26 @@ void EarthScene::Update(float deltaTime)
             LeaveEarth();
     }
     FindBalls();
+}
+
+void EarthScene::UpdateClimate()
+{
+    if (calculating.valid() && calculating.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        try
+        {
+            climate = calculating.get();
+        }
+        catch (const std::exception& error)
+        {
+            ZNLOG_ERROR(LogChannel::Scene, "No climate: %s", error.what());
+        }
+    }
+    if (climate && std::fabs(days - todayDays) > 0.1)
+    {
+        today = climate->All(days);
+        todayDays = days;
+    }
 }
 
 // From here on around the whole solar system.
@@ -270,6 +302,13 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
         look.moon = TurnToEarth(PositionOf(Body::Moon, days) - earth, days);
         look.moonRadius = InfoOf(Body::Moon).radius;
     }
+    if (climate && (showSeasons || (showWarmth && !inSpace)))
+    {
+        look.climate = &today;
+        look.climateAcross = climate->GetGround().across;
+        look.climateDays = todayDays;
+        look.showWarmth = showWarmth && !inSpace;
+    }
     look.sunRadius = InfoOf(Body::Sun).radius / earth.Length();
     look.sunDisc = !inSpace;
     look.earthSize = earthSize;
@@ -278,7 +317,7 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     look.showPatches = showPatches;
     look.seconds = wavesFor;
     // One picture of them is too coarse from close by.
-    look.clouds = showClouds ? static_cast<float>(std::clamp((eye.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
+    look.clouds = showClouds && !(showWarmth && !inSpace) ? static_cast<float>(std::clamp((eye.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
     const double height = std::max(eye.GetAltitude(), 1.0);
     // From close by a town is many pixels and needs less.
     look.closeness = static_cast<float>(1.0 - std::clamp(std::log(height / 3e4) / std::log(30.0), 0.0, 1.0));
@@ -390,9 +429,21 @@ void EarthScene::RenderUI()
 
     UILayout::BeginScenePanel("Earth");
     RenderPlace();
-    RenderGoals();
-    RenderTime();
+    ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    UILayout::Choose("tab", { "Go to", "Time", "View" }, tab);
+    if (tab == 0)
+        RenderGoals();
+    else if (tab == 1)
+    {
+        RenderTime();
+        if (!inSpace && climate)
+            RenderClimate();
+    }
+    else
+        RenderView();
     ImGui::End();
+    if (!inSpace && climate && showWarmth)
+        RenderWarmth();
     if (inSpace && showNames)
         RenderNames();
     RenderSources();
@@ -468,8 +519,10 @@ void EarthScene::RenderGoals()
         if (button(kGoals[i].name, i, 3))
             GoTo(kGoals[i].place, kGoals[i].distance);
     }
+}
 
-    UILayout::Section("View");
+void EarthScene::RenderView()
+{
     if (inSpace)
     {
         UILayout::Checkbox("Nice sizes", &niceSizes);
@@ -481,6 +534,8 @@ void EarthScene::RenderGoals()
     }
     UILayout::Checkbox("Day and night (L)", &dayAndNight);
     UILayout::Checkbox("Clouds (from far away)", &showClouds);
+    UILayout::Checkbox("Snow, ice and leaves", &showSeasons);
+    UILayout::Checkbox("Temperature", &showWarmth);
     UILayout::Checkbox("Edges of the pieces", &showPatches);
     if (globe)
         UILayout::Value("Pieces", "%zu", globe->CountPatches());
@@ -520,6 +575,72 @@ void EarthScene::RenderTime()
     UILayout::Choose("pace", names, pace);
     if (ImGui::Button("Now"))
         days = Now();
+}
+
+// The mean of the day, as it is every year.
+void EarthScene::RenderClimate()
+{
+    const LongitudeLatitude place = view.GetPlace();
+    // The fine heights end before the poles.
+    const GroundMap& ground = climate->GetGround();
+    const bool isPole = std::fabs(place.latitude) > 85.0;
+    const float height = isPole ? ground.height[ground.Find(place)] : static_cast<float>(view.GetGroundHeight());
+    const bool isSea = isPole ? ground.land[ground.Find(place)] < 0.5f : height <= 0.0f;
+    const auto degrees = [&](const ClimateCell& cell) { return isSea ? cell.sea : cell.LandAt(height); };
+    const ClimateCell now = climate->At(place, days);
+
+    UILayout::Section("Mean of the day here");
+    UILayout::Value(isSea ? "Sea" : "Temperature", "%.0f \xC2\xB0""C", degrees(now));
+    if (isSea)
+        UILayout::Value("Ice", "%.0f %%", 100.0f * now.Ice());
+    else
+        UILayout::Value("Snow", "%.0f mm of water", now.SnowAt(height));
+    UILayout::Value("Whole Earth", "%.1f \xC2\xB0""C", climate->Sum(days).temperature);
+
+    // From January to December, and today.
+    constexpr int kPoints = 73;
+    constexpr double kFirst = 9496.5, kYear = 365.2422;   // 1 January 2026
+    float values[kPoints], low = 0.0f, high = 0.0f;
+    for (int i = 0; i < kPoints; ++i)
+    {
+        values[i] = degrees(climate->At(place, kFirst + i * kYear / (kPoints - 1)));
+        low = (std::min)(low, values[i]);
+        high = (std::max)(high, values[i]);
+    }
+    const ImVec2 size(ImGui::GetContentRegionAvail().x, 70.0f), corner = ImGui::GetCursorScreenPos(), end(corner.x + size.x, corner.y + size.y);
+    const auto at = [&](float share, float value) { return ImVec2(corner.x + size.x * share, end.y - 4.0f - (size.y - 8.0f) * (value - low) / (std::max)(high - low, 1.0f)); };
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(corner, end, IM_COL32(255, 255, 255, 255));
+    draw->AddLine(at(0.0f, 0.0f), at(1.0f, 0.0f), IM_COL32(170, 170, 170, 255));
+    for (int i = 0; i < kPoints; ++i)
+        draw->PathLineTo(at(static_cast<float>(i) / (kPoints - 1), values[i]));
+    draw->PathStroke(IM_COL32(0, 70, 190, 255), 0, 2.0f);
+    const float today01 = static_cast<float>((days - kFirst) / kYear - std::floor((days - kFirst) / kYear));
+    draw->AddCircleFilled(at(today01, degrees(now)), 4.5f, IM_COL32(200, 70, 0, 255));
+    draw->AddRect(corner, end, IM_COL32(0, 0, 0, 255));
+    ImGui::Dummy(size);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("January to December, %.0f to %.0f \xC2\xB0""C", *std::min_element(values, values + kPoints), *std::max_element(values, values + kPoints));
+}
+
+void EarthScene::RenderWarmth()
+{
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    constexpr int kCount = IM_ARRAYSIZE(kWarmth);
+    constexpr float kWide = 56.0f, kHigh = 14.0f;
+    const ImVec2 from(std::round(viewport->Pos.x + 0.5f * (viewport->Size.x - kWide * (kCount - 1))), viewport->Pos.y + 44.0f);
+    const auto color = [](const Warmth& one) { return ImGui::ColorConvertFloat4ToU32(ImVec4(one.color[0], one.color[1], one.color[2], 1.0f)); };
+    draw->AddRectFilled(ImVec2(from.x - 24.0f, from.y - 8.0f), ImVec2(from.x + kWide * (kCount - 1) + 24.0f, from.y + kHigh + ImGui::GetTextLineHeight() + 8.0f), IM_COL32(0, 0, 0, 130));
+    for (int i = 0; i < kCount; ++i)
+    {
+        const float x = from.x + kWide * i;
+        if (i + 1 < kCount)
+            draw->AddRectFilledMultiColor(ImVec2(x, from.y), ImVec2(x + kWide, from.y + kHigh), color(kWarmth[i]), color(kWarmth[i + 1]), color(kWarmth[i + 1]), color(kWarmth[i]));
+        char text[16];
+        snprintf(text, sizeof(text), "%.0f\xC2\xB0", kWarmth[i].degrees);
+        draw->AddText(ImVec2(std::round(x - 0.5f * ImGui::CalcTextSize(text).x), from.y + kHigh + 3.0f), IM_COL32(230, 230, 230, 255), text);
+    }
 }
 
 void EarthScene::RenderNames()

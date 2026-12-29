@@ -128,6 +128,7 @@ rooms, as the files used here have none. The original files are not included.
 ## Heights of the Earth (not in this repository)
 
 - `EarthScene` fetches them while running and keeps them in `Resources/Downloads/` (gitignored, not in the package).
+- `Resources/Globe/ground.json`, a map of land and sea in squares of 2.8 degrees, is made from them and is in the repository.
 - Source: Mapzen Terrain Tiles, [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), with the
   [attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) they ask for:
   - ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736

@@ -13,7 +13,7 @@ cbuffer cbGlobe : register(b0)
     float3 waveEye; float sinceUnder;    // the eye, for the waves; seconds since it went under
     float3 moon; float moonRadius;       // from the middle of the Earth, both in radii of the Earth
     float sunRadius, sunDisc;            // as an angle; 1: the sky draws it
-    float2 noMore;
+    float seasons, showWarmth;           // 1: snow, ice and bare trees; 1: colors for the temperature instead
 };
 
 static const float kEarth   = 6371.f;            // km

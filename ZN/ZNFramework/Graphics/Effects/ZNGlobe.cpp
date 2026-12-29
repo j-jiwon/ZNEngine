@@ -30,6 +30,10 @@ namespace
 	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float padding; };
 	static_assert(sizeof(PatchConstants) == 64);
 
+	// Must match season.hlsli.
+	struct SeasonCell { float snow[4]; float rest[4]; };
+	constexpr uint32 kSeasonSize = 512;
+
 	// For the waves: a place in metres that a float can hold.
 	ZNVector3 InWaves(const Double3& place)
 	{
@@ -85,6 +89,7 @@ ZNGlobe::ZNGlobe(const std::filesystem::path& nightPicture, const std::filesyste
 	: surface(Platform::CreatePipeline({ L"globe.hlsli", TextureFormat::RGBA16F, BlendMode::None, DepthMode::Write }))
 	, sky(Platform::CreatePipeline({ L"globe_sky.hlsli", TextureFormat::RGBA16F }))
 	, sea(Platform::CreatePipeline({ L"globe_sea.hlsli", TextureFormat::RGBA16F }))
+	, season(Platform::CreatePipeline({ L"season.hlsli", TextureFormat::RGBA16F }))
 	, night(Platform::LoadCubeTexture(nightPicture, 1024, true))
 	, clouds(Platform::LoadCubeTexture(cloudPicture, 1024, true))
 	, stars(Platform::LoadCubeTexture(starPicture, 2048, true))
@@ -114,8 +119,10 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	                               view.GetEye().Normalized().ToFloat(), static_cast<float>(view.GetAltitude()),
 	                               InWaves(view.GetEye()), static_cast<float>(look.seconds - wentUnder),
 	                               (look.moon * (1.0 / kEarthRadius)).ToFloat(), static_cast<float>(look.moonRadius / kEarthRadius),
-	                               static_cast<float>(look.sunRadius), look.sunDisc ? 1.0f : 0.0f };
+	                               static_cast<float>(look.sunRadius), look.sunDisc ? 1.0f : 0.0f,
+	                               look.climate && !look.showWarmth ? 1.0f : 0.0f, look.climate && look.showWarmth ? 1.0f : 0.0f };
 	const SkyConstants constants = SkyFor(view, look);
+	DrawSeason(commands, look);
 	DrawSky(commands, view, globe, constants, target);
 
 	// The far ones first, and the Earth at its turn.
@@ -145,6 +152,26 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 		planets.DrawOrbits(commands, look.orbits, all, constants, target);
 		commands.End();
 	}
+}
+
+void ZNGlobe::DrawSeason(ZNRenderCommands& commands, const Look& look)
+{
+	if (!climate)
+		climate.reset(Platform::CreateRenderTexture(kSeasonSize, kSeasonSize, TextureFormat::RGBA16F, false));
+	if (!look.climate || look.climate->empty() || look.climateDays == climateDays)
+		return;
+	climateDays = look.climateDays;
+	std::vector<SeasonCell> cells;
+	cells.reserve(look.climate->size());
+	for (const ClimateCell& cell : *look.climate)
+		cells.push_back({ { cell.snow[0], cell.snow[1], cell.snow[2], cell.snow[3] }, { cell.land, cell.sea, cell.Ice(), 0.0f } });
+	const float constants[4] = { static_cast<float>(look.climateAcross), static_cast<float>(cells.size() / look.climateAcross), 0.0f, 0.0f };
+	commands.Begin({ climate.get() }, nullptr);
+	commands.SetPipeline(*season);
+	commands.SetConstants(0, constants, sizeof(constants));
+	commands.SetBuffer(1, cells.data(), sizeof(SeasonCell), static_cast<uint32>(cells.size()));
+	commands.Draw(3);
+	commands.End();
 }
 
 void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, const GlobeConstants& globe, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target)
@@ -191,6 +218,7 @@ void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, cons
 		commands.SetTexture(1, *night);
 		commands.SetTexture(2, coarse ? *coarse : *nothing);
 		commands.SetTexture(3, *clouds);
+		commands.SetTexture(4, *climate);
 		commands.Draw(*patch.mesh);
 		ZNGameObject::RecordDrawCall(patch.mesh->GetIndexCount() / 3, patch.mesh->GetVertexCount());
 	};

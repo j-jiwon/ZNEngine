@@ -13,6 +13,7 @@ Texture2D   picture : register(t0);
 TextureCube night   : register(t1);
 Texture2D   coarse  : register(t2);      // shown until the picture has faded in
 TextureCube clouds  : register(t3);
+Texture2D   climate : register(t4);      // see season.hlsli
 SamplerState sampler0 : register(s0);
 SamplerState clamped  : register(s2);
 
@@ -70,6 +71,55 @@ float3 Ground(Texture2D from, float4 at, float2 uv, float2 strip)
     return sum / 4.f;
 }
 
+struct Season { float snow; float land, sea; float ice; };   // mm of water; degrees; how much of the sea
+
+Season SeasonAt(float3 up, float height)
+{
+    const float2 place = float2(atan2(up.z, up.x) / 6.2831853f + 0.5f, 0.25f - asin(clamp(up.y, -1.f, 1.f)) / 6.2831853f);
+    const float down = clamp(place.y, 0.002f, 0.498f);
+    const float4 snow = climate.SampleLevel(sampler0, float2(place.x, down), 0), rest = climate.SampleLevel(sampler0, float2(place.x, down + 0.5f), 0);
+    height = max(height, 0.f);
+    Season season;
+    // At 0, 1500, 3000 and 5000 m.
+    season.snow = lerp(lerp(lerp(snow.x, snow.y, saturate(height / 1500.f)), snow.z, saturate((height - 1500.f) / 1500.f)), snow.w, saturate((height - 3000.f) / 2000.f));
+    season.land = rest.x - 0.0065f * height;
+    season.sea = rest.y;
+    season.ice = rest.z;
+    return season;
+}
+
+// Uneven, as snow and ice are at their edges. 0 to 1, and even where it is smaller than a pixel.
+float Uneven(float3 up, float pixel)
+{
+    float sum = 0.f, strength = 0.4f, size = 260000.f;
+    [unroll] for (int i = 0; i < 5; ++i)
+    {
+        sum += strength * lerp(0.5f, Hills(up * kEarth * 1000.f / size + 7.3f * i).w, saturate(1.5f - 3.f * pixel / size));
+        size *= 0.31f;
+        strength *= 0.72f;
+    }
+    return sum / 1.1522f;
+}
+
+// The light that the tone mapping turns into this color of the screen.
+float3 LightFor(float3 shown)
+{
+    const float3 y = pow(max(shown, 0.f), 2.2f), a = 2.51f - 2.43f * y, b = 0.03f - 0.59f * y;
+    return (sqrt(b * b + 0.56f * a * y) - b) / (2.f * a);
+}
+
+// Must match kWarmth in EarthScene.
+float3 WarmthColor(float degrees)
+{
+    static const float kAt[7] = { -40.f, -20.f, -5.f, 5.f, 15.f, 25.f, 35.f };
+    static const float3 kColor[7] = { float3(0.36f, 0.20f, 0.55f), float3(0.20f, 0.36f, 0.78f), float3(0.60f, 0.80f, 0.93f), float3(0.55f, 0.77f, 0.55f),
+                                      float3(0.96f, 0.86f, 0.42f), float3(0.92f, 0.52f, 0.22f), float3(0.70f, 0.12f, 0.12f) };
+    float3 color = kColor[0];
+    [unroll] for (int i = 1; i < 7; ++i)
+        color = lerp(color, kColor[i], saturate((degrees - kAt[i - 1]) / (kAt[i] - kAt[i - 1])));
+    return color;
+}
+
 float4 PS_Main(VS_OUT input) : SV_Target
 {
     float3 normal = normalize(input.normal);
@@ -110,9 +160,31 @@ float4 PS_Main(VS_OUT input) : SV_Target
     // The sea: below 0 and blue, or deep. There is land below 0 too.
     const float blue = saturate(4.f * (max(color.b, 0.9f * color.g) - 1.2f * color.r) / max(color.r + color.g + color.b, 0.01f));
     const float deep = smoothstep(-8.f, -25.f, input.height) * step(color.r, 1.4f * color.b);
-    const float sea = isBottom ? smoothstep(0.f, -0.5f, input.height) : (1.f - smoothstep(-1.f, 1.5f, input.height)) * max(blue, deep);
+    float sea = isBottom ? smoothstep(0.f, -0.5f, input.height) : (1.f - smoothstep(-1.f, 1.5f, input.height)) * max(blue, deep);
+    if (up.y > 0.9962f)   // no picture and no heights there
+        sea = 1.f;
 
     const float bright = saturate(4.f * dot(color, float3(0.3f, 0.6f, 0.1f)));
+
+    // The picture is of summer: leaves fall, then snow falls and the sea freezes.
+    float ice = 0.f, shownWarmth = 0.f;
+    [branch] if (seasons > 0.f || showWarmth > 0.f)
+    {
+        const Season season = SeasonAt(up, input.height);
+        shownWarmth = lerp(season.land, season.sea, sea);
+        const float uneven = Uneven(up, pixel);
+        const float green = saturate(8.f * (color.g - 0.9f * max(color.r, color.b)) / max(color.r + color.g + color.b, 0.01f));
+        const float bare = seasons * (1.f - sea) * green * (1.f - smoothstep(2.f, 13.f, season.land));
+        color = lerp(color, (0.35f * dot(color, float3(0.3f, 0.6f, 0.1f)) + 0.65f * sqrt(0.09f * dot(color, float3(0.3f, 0.6f, 0.1f)))) * float3(1.28f, 1.02f, 0.72f), 0.8f * bare);
+
+        // Trees stand out of it, and in dry places (brown in the picture) little falls.
+        const float light = dot(color, float3(0.3f, 0.6f, 0.1f));
+        const float dry = saturate(6.f * (color.r - color.g) / max(color.r + color.g + color.b, 0.01f)) * saturate(8.f * (light - 0.06f)) * (1.f - bare);
+        const float amount = season.snow * (1.f - 0.93f * dry);
+        const float snow = seasons * (1.f - sea) * smoothstep(0.f, 1.f, amount / 18.f + 1.3f * (uneven - 0.5f) * saturate(amount / 4.f));
+        color = lerp(color, lerp(float3(0.20f, 0.22f, 0.24f), float3(0.64f, 0.68f, 0.74f), smoothstep(0.02f, 0.20f, light)), 0.93f * snow);
+        ice = seasons * sea * smoothstep(0.35f, 0.65f, season.ice + 0.9f * (uneven - 0.5f)) * lerp(0.72f, 0.95f, season.ice) * saturate((altitude - 300.f) / 2000.f);
+    }
 
     // The sun, and the sky, which still shines a little after sunset.
     // The picture has shadows of its own: only a part of what the slopes would do.
@@ -137,12 +209,18 @@ float4 PS_Main(VS_OUT input) : SV_Target
     }
 
     [branch] if (sea > 0.f)
+    {
         color = SeaFromAbove(color, up, way, wave, pixel, day, cloudShadow, sea);
+        color = lerp(color, float3(0.42f, 0.47f, 0.52f) * (day.beam * saturate(height) * cloudShadow + day.sky + day.night), ice);
+    }
 
     // The picture of the night is dark blue where there are no lights.
     const float3 lights = max(night.Sample(sampler0, up).rgb - float3(0.012f, 0.012f, 0.026f), 0.f);
     // Near the ground one pixel of that picture is a whole town: let the bright parts of it shine.
     color += lights * nightLights * lerp(1.f, 0.35f * bright * bright * bright, closeness) * (1.f - smoothstep(-0.12f, 0.03f, height));
+
+    if (showWarmth > 0.f)
+        color = LightFor(WarmthColor(shownWarmth) * lerp(0.82f, 1.f, saturate(0.5f + 0.5f * dot(normal, sun) + 0.25f * bright)));
 
     if (showPatches > 0.f)
     {
@@ -169,6 +247,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const float3 aside = eye - way * along;
     if (dot(eye, eye) > 1.01f)
         through = min(through, -along - sqrt(max(1.f - dot(aside, aside), 0.f)));
-    color = ThroughAir(color, up, way, through);
+    if (showWarmth <= 0.f)
+        color = ThroughAir(color, up, way, through);
     return float4(diving > 0.f ? EdgeAtGlass(color, glass) : color, 1.f);
 }
