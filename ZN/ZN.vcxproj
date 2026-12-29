@@ -207,6 +207,7 @@
     <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h" />
     <ClInclude Include="ZNFramework\Scene\BasinMesh.h" />
     <ClInclude Include="ZNFramework\Scene\ZNWorldView.h" />
+    <ClInclude Include="ZNFramework\Audio\SoundMixer.h" />
     <ClInclude Include="ZNFramework\Audio\ZNAudio.h" />
     <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />

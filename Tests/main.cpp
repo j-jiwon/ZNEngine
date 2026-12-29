@@ -1,5 +1,6 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   Tests.exe [Resources folder]
+#include "ZNFramework/Audio/SoundMixer.h"   // only a header
 #include "ZNFramework/Simulation/Rules/CircuitRule.h"
 #include "ZNFramework/Simulation/Rules/HeatRule.h"
 #include "ZNFramework/Simulation/Rules/PlumbingRule.h"
@@ -2982,6 +2983,54 @@ namespace
 				CHECK(object.pose.position.y > -3.0f && object.pose.position.y < 1.5f);
 	}
 
+	void TestSoundMixer()
+	{
+		using namespace ZNFramework;
+		constexpr size_t kFrames = 4096;
+		const auto tone = [](float hertz) {
+			std::vector<float> samples(kFrames);
+			for (size_t i = 0; i < kFrames; ++i)
+				samples[i] = 0.5f * std::sin(6.2831853f * hertz * i / ZNAudio::kSampleRate);
+			return samples;
+		};
+		struct Loud { float left = 0.0f, right = 0.0f; };
+		const auto loudness = [&](SoundMixer& mixer, size_t skipped = 0) {
+			std::vector<float> out(2 * kFrames);
+			mixer.Fill(out.data(), kFrames);
+			Loud loud;
+			for (size_t i = skipped; i < kFrames; ++i)
+				loud = { std::max(loud.left, std::fabs(out[2 * i])), std::max(loud.right, std::fabs(out[2 * i + 1])) };
+			return loud;
+		};
+
+		SoundMixer mixer;
+		const int low = mixer.Add(tone(200.0f)), high = mixer.Add(tone(4000.0f));
+		CHECK(loudness(mixer).left == 0.0f);
+		// From the left, then it is over.
+		mixer.Play(low, 1.0f, -1.0f, 1.0f);
+		const Loud left = loudness(mixer);
+		CHECK(left.left > 0.45f && left.left < 0.55f && left.right < 0.01f);
+		CHECK(loudness(mixer, 200).left < 0.01f);
+		// Slower: twice as long.
+		mixer.Play(low, 1.0f, 0.0f, 0.5f);
+		const Loud middle = loudness(mixer);
+		CHECK(std::fabs(middle.left - middle.right) < 1e-4f && middle.left > 0.3f);
+		CHECK(loudness(mixer).left > 0.3f);
+		CHECK(loudness(mixer, 200).left < 0.01f);
+		// Under water the low sound is left.
+		mixer.SetMuffled(1.0f);
+		mixer.Play(low, 1.0f, -1.0f, 1.0f);
+		CHECK(loudness(mixer, 1000).left > 0.35f);
+		mixer.Play(high, 1.0f, -1.0f, 1.0f);
+		CHECK(loudness(mixer, 1000).left < 0.05f);
+		// Too many, and one that is not there.
+		mixer.SetMuffled(0.0f);
+		for (int i = 0; i < 100; ++i)
+			mixer.Play(low, 1.0f, 0.0f, 1.0f);
+		mixer.Play(99, 1.0f, 0.0f, 1.0f);
+		CHECK(loudness(mixer).left <= 1.0f);
+	}
+
 	void TestStyleDoors(const std::filesystem::path& resources)
 	{
 		using ZNFramework::StyleDoor;
@@ -4092,6 +4141,7 @@ int main(int argc, char** argv)
 		TestClock();
 		TestBlend();
 		TestReset();
+		TestSoundMixer();
 		TestBounce();
 		TestFastBallHitsThinWall();
 		TestRolling();

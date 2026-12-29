@@ -104,6 +104,9 @@
     <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h">
       <Filter>Audio\Platform\Win32</Filter>
     </ClInclude>
+    <ClInclude Include="ZNFramework\Audio\SoundMixer.h">
+      <Filter>Audio</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Audio\ZNAudio.h">
       <Filter>Audio</Filter>
     </ClInclude>

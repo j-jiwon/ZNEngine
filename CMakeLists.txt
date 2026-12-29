@@ -118,7 +118,7 @@ target_link_libraries(ZN PUBLIC ZNSim)
 if(APPLE)
 	target_compile_options(ZN PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 	target_link_libraries(ZN PUBLIC assimp::assimp "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore"
-		"-framework CoreGraphics" "-framework ImageIO")
+		"-framework CoreGraphics" "-framework ImageIO" "-framework AudioToolbox")
 else()
 	target_include_directories(ZN PUBLIC Library/Include)
 	target_compile_definitions(ZN PUBLIC UNICODE _UNICODE PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
