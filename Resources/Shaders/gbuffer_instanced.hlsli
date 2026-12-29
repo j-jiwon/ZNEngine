@@ -1,5 +1,4 @@
-// Instanced variant of gbuffer.hlsli: the world matrix comes from a per-instance buffer instead of
-// cbTransform, so many objects sharing the same mesh can be drawn with a single call.
+// All opaque objects: those that share a mesh and a material are drawn with a single call.
 
 cbuffer cbViewProj : register(b0)
 {

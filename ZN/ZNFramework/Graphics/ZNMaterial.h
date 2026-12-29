@@ -14,11 +14,9 @@ namespace ZNFramework
 	{
 	public:
 		ZNMaterial() = default;
-		virtual ~ZNMaterial();
+		~ZNMaterial();
 		ZNMaterial(const ZNMaterial&) = delete;
 		ZNMaterial& operator=(const ZNMaterial&) = delete;
-
-		virtual void Init() {}
 
 		void SetShader(ZNShader* inShader) { shader = inShader; }
 		const ZNShader* GetShader() const { return shader; }
@@ -33,11 +31,10 @@ namespace ZNFramework
 		void SetParams(const MaterialParams& inParams) { params = inParams; }
 		const MaterialParams& GetParams() const { return params; }
 
-		virtual void Bind() = 0;
 		// See ZNShader::ReadScene.
 		bool ReadsScene() const;
 
-	protected:
+	private:
 		static constexpr size_t kTextures = static_cast<size_t>(TextureType::Count);
 
 		ZNShader* shader = nullptr;

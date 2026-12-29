@@ -24,7 +24,7 @@ namespace ZNFramework
 	private:
 		std::unique_ptr<ZNPipeline> pipeline;
 
-		// How much of the bloom is added. Set per scene by ZNScene::ApplyBloom.
+		// How much of the bloom is added. See ZNScene::SetBloom.
 		float bloomIntensity = 0.35f;
 	};
 }

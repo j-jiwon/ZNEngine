@@ -1,8 +1,5 @@
 #include "ZNGameObject.h"
 #include <algorithm>
-#include "ZNFramework.h"
-#include "ZNFramework/Graphics/ZNMesh.h"
-#include "ZNFramework/Graphics/ZNMaterial.h"
 #include "ZNFramework/Math/ZNMatrix4.h"
 
 using namespace ZNFramework;
@@ -49,32 +46,4 @@ ZNMatrix4 ZNGameObject::GetWorldMatrix() const
 	// Row-vector convention (v * S*R*T), matching Transform::GetWorldMatrix():
 	// apply this node's local transform first, then the parent's world transform.
 	return parent ? (GetLocalMatrix() * parent->GetWorldMatrix()) : GetLocalMatrix();
-}
-
-void ZNGameObject::Render()
-{
-	if (!mesh || !isVisible)
-		return;
-
-	// Push composed world matrix (walks the parent chain)
-	mesh->SetWorldMatrix(GetWorldMatrix());
-
-	// Render mesh (material is already set on mesh if available)
-	RecordDrawCall(static_cast<int>(mesh->GetIndexCount() / 3), static_cast<int>(mesh->GetVertexCount()));
-	ZNCommandQueue* cq = ZNGraphicsContext::GetInstance().GetCommandQueue();
-	cq->SetWireframeCurrentObject(this);
-	mesh->Render();
-	cq->SetWireframeCurrentObject(nullptr);
-}
-
-void ZNGameObject::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader)
-{
-	if (!mesh || !castShadow || !isVisible) return;
-
-	// Push composed world matrix (walks the parent chain)
-	mesh->SetWorldMatrix(GetWorldMatrix());
-
-	// Render mesh for shadow pass
-	RecordDrawCall(static_cast<int>(mesh->GetIndexCount() / 3), static_cast<int>(mesh->GetVertexCount()));
-	mesh->RenderShadow(lightViewProj, shadowShader);
 }

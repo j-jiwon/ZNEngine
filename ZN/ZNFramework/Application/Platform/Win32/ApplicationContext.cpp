@@ -6,15 +6,14 @@
 #include "ZNFramework/Application/Platform/ApplicationPlatform.h"
 #include "ZNFramework.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
-#include "ZNFramework/UI/Platform/Win32_DX12/GBufferPreview.h"
+#include "ZNFramework/UI/GBufferPreview.h"
 #include "ZNFramework/Core/ZNLog.h"
 #include "imgui.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
-#include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/Mesh.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
-#include "ZNFramework/Graphics/Platform/Direct3D12/RendererSetup.h"
+#include "ZNFramework/Graphics/Platform/Direct3D12/SwapChain.h"
+#include "ZNFramework/Scene/ZNFrameDrawer.h"
 #include "ZNFramework/Scene/ZNScene.h"
 #include "ZNFramework/Scene/ZNGameObject.h"
 #include "ZNFramework/Scene/ZNCamera.h"
@@ -103,15 +102,10 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
     RegisterWindowEvents(inWindow);
     OnResize(inWindow->Width(), inWindow->Height());
 
-    // After OnResize, so the window-sized targets get their final dimensions
-    shadowDepthShader = RendererSetup::LoadShaders();
-    if (CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue))
-        RendererSetup::CreateResources(*cmdQueue, inWindow->Width(), inWindow->Height());
-
+    drawer = std::make_unique<ZNFrameDrawer>(inWindow->Width(), inWindow->Height());
     commandQueue->WaitSync();
 
     InitializeImGui(inWindow);
-    RegisterRenderCallbacks();
 }
 
 void ApplicationContext::CreateCoreResources(ZNGraphicsDevice* inDevice)
@@ -130,22 +124,14 @@ void ApplicationContext::CreateCoreResources(ZNGraphicsDevice* inDevice)
     tableDescriptorHeap = ZNFramework::Platform::CreateTableDescriptorHeap();
     ZNGraphicsContext::GetInstance().SetTableDescriptorHeap(tableDescriptorHeap);
 
-    depthStencilBuffer = ZNFramework::Platform::CreateDepthStencilBuffer();
-    ZNGraphicsContext::GetInstance().SetDepthStencilBuffer(depthStencilBuffer);
-
     // Initialize graphics resources
     commandQueue->Init(swapChain);
     swapChain->Init(commandQueue);
     rootSignature->Init();
-    // Sized for ~90+ objects/scene across GBuffer + shadow + multiple offscreen forward
-    // passes (each object can push several PushData()/CommitTable() calls per frame).
-    // One descriptor group + up to three constant-buffer slots (b0 transform, b2 forward light,
-    // b1 material) per draw call. Sized for the un-instanced Stress-mode worst case -- VehicleScene
-    // at x50 density with instancing toggled OFF is ~25k draws/frame across all passes -- so the
-    // "before" half of a before/after measurement renders correctly instead of clamping.
-    constantBuffer->Init(sizeof(TransformMatrices), 98304);
+    // A place for the textures of each draw, and three for its constants. Enough for VehicleScene at x50
+    // with instancing off, about 25 000 draws, so that the comparison with it is right.
+    constantBuffer->Init(256, 98304);   // the most that SetConstants takes
     tableDescriptorHeap->Init(32768);
-    depthStencilBuffer->Init();
 }
 
 void ApplicationContext::RegisterWindowEvents(ZNWindow* inWindow)
@@ -173,60 +159,6 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
     imguiLayer = guiLayer;
 
     d3dCmdQueue->SetImGuiLayer(guiLayer);
-
-    commandQueue->SetImGuiRenderCallback([guiLayer, gfxDevice, d3dCmdQueue]()
-    {
-        // Drawn here because it needs the engine's textures; the app's Tools menu says whether.
-        if (ZNGraphicsContext::GetInstance().IsGBufferShown())
-            DrawGBufferPreview(*guiLayer, gfxDevice->Device().Get(), *d3dCmdQueue);
-
-        guiLayer->EndFrame();
-    });
-}
-
-// The passes know when to draw, the scene knows what.
-void ApplicationContext::RegisterRenderCallbacks()
-{
-    // Forward pass: transparent objects, then the panels
-    commandQueue->SetForwardRenderCallback([this]() {
-        if (currentScene) currentScene->RenderForward();
-        if (drawUI) drawUI();
-    });
-
-    CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue);
-    if (!cmdQueue)
-        return;
-
-    // GBuffer pass: opaque scene geometry
-    cmdQueue->SetGBufferRenderCallback([this]() {
-        if (currentScene) currentScene->Render();
-    });
-
-    cmdQueue->SetSceneryCallback([this](ZNRenderCommands& commands, ZNRenderTexture& target) {
-        if (currentScene) currentScene->DrawScenery(commands, target);
-    });
-
-    // Shadow pass: scene depth from directional light POV
-    cmdQueue->SetShadowRenderCallback([this]() {
-        if (!currentScene || !shadowDepthShader) return;
-        ZNDirectionalLight* dirLight = currentScene->GetDirectionalLight();
-        if (!dirLight) return;
-        currentScene->RenderShadow(dirLight->GetLightViewProjectionMatrix(), shadowDepthShader);
-    });
-
-    // The same for the lamps, only where something changed
-    cmdQueue->SetLampShadowRenderCallback([this, cmdQueue]() {
-        if (!currentScene || !shadowDepthShader) return;
-        const auto& lights = currentScene->GetPointLights();
-        const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
-            return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-        if (any)
-            currentScene->FindLampCasters();
-        cmdQueue->GetEffects().lampShadows->Update(cmdQueue->GetCommands(), lights, {
-            [this](const ZNPointLight& light) { return currentScene->GetLampShadowVersion(light); },
-            [this](const ZNMatrix4& viewProj) { return currentScene->GetLampShadowVersion(viewProj); },
-            [this](const ZNMatrix4& viewProj) { currentScene->RenderShadow(viewProj, shadowDepthShader, true); } });
-    });
 }
 
 void ApplicationContext::OnResize(uint32 width, uint32 height)
@@ -235,11 +167,8 @@ void ApplicationContext::OnResize(uint32 width, uint32 height)
         return;
 
     swapChain->Resize(width, height);
-    depthStencilBuffer->Init();
-
-    if (CommandQueue* cmdQueue = dynamic_cast<CommandQueue*>(commandQueue))
-        RendererSetup::ResizeResources(*cmdQueue, width, height);
-
+    if (drawer)
+        drawer->Resize(width, height);
     FitCamera(width, height);
 }
 
@@ -250,22 +179,22 @@ void ApplicationContext::Render()
 
     ZNGameObject::FlushDrawCalls();
 
-    if (imguiLayer)
-        imguiLayer->BeginFrame();
-
-    // RenderBegin() now runs the full RenderGraph (all passes in order)
-    RenderBegin();
-    RenderEnd();
-}
-
-void ApplicationContext::RenderBegin()
-{
-    // CommandQueue handles all render target setup
+    imguiLayer->BeginFrame();
     commandQueue->RenderBegin();
-}
 
-void ApplicationContext::RenderEnd()
-{
+    ZNRenderCommands& commands = static_cast<CommandQueue*>(commandQueue)->GetCommands();
+    RenderTexture&    screen   = static_cast<SwapChain*>(swapChain)->GetBackBuffer();
+    drawer->Draw(commands, currentScene, screen);
+
+    commands.StartPart("Panels");
+    if (drawUI)
+        drawUI();
+    if (ZNGraphicsContext::GetInstance().IsGBufferShown())
+        DrawGBufferPreview(drawer->GetSceneDrawer());
+    commands.Begin(screen);
+    imguiLayer->EndFrame();
+    commands.End();
+
     commandQueue->RenderEnd();
 }
 

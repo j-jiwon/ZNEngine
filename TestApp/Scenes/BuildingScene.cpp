@@ -686,10 +686,7 @@ void BuildingScene::Update(float deltaTime)
     if (!opened)
         Open();
     if (wantsDaylight)
-    {
         ApplyDaylight();
-        ApplySkybox();
-    }
     wantsDaylight = false;
     WorldScene::Update(deltaTime);
 }

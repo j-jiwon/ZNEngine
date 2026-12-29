@@ -25,10 +25,10 @@ namespace ZNFramework
 	class ZNSky;
 	class ZNShader;
 	class ZNTexture;
+	struct SurfaceTextures;
 
 	// Draws a scene with nothing but the common layer, and so on every platform: shadows, other cameras,
-	// surfaces, lighting, sky, water and what is see-through. The Mac draws with it. The D3D12 renderer does
-	// the same in its render graph, with the same effects and shaders.
+	// surfaces, lighting, sky, water and what is see-through.
 	// The camera and the lights are taken from ZNGraphicsContext: ZNScene::SyncGraphicsContext before.
 	class ZNSceneDrawer
 	{
@@ -39,10 +39,9 @@ namespace ZNFramework
 		void Resize(uint32 width, uint32 height);
 		// The target is RGBA16F and as large as this. What was in it is gone.
 		void Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
-		// What is seen at each pixel, for the effects after this: where in the world, facing where, its own color.
-		ZNRenderTexture& GetPositions() const;
-		ZNRenderTexture& GetNormals() const;
-		ZNRenderTexture& GetBaseColors() const;
+		// What is seen at each pixel, for the effects after this.
+		SurfaceTextures GetSurfaces() const;
+		ZNRenderTexture& GetShadowMap() const { return *shadowMap; }   // of the sun
 
 	private:
 		void DrawShadows(ZNRenderCommands& commands, const ZNScene& scene);
@@ -58,9 +57,9 @@ namespace ZNFramework
 		std::vector<std::unique_ptr<ZNRenderTexture>> surfaces;   // see SurfaceTextures
 		std::unique_ptr<ZNRenderTexture> depth, shadowMap, sceneCopy;
 		const ZNPipeline& PipelineOf(const ZNShader& shader);
-		using Look = std::tuple<std::wstring, int, int, bool>;   // shader, blend, depth, back faces hidden
+		using Look = std::tuple<std::wstring, int, int, bool, bool>;   // shader, blend, depth, back faces hidden, wireframe
 
-		std::unique_ptr<ZNPipeline>      casters, solid, solidFront, seen;
+		std::unique_ptr<ZNPipeline>      casters, solid, solidFront, wires, seen;
 		std::map<Look, std::unique_ptr<ZNPipeline>> forward;      // made when a material needs it
 		std::set<const ZNCubeTexture*>   drawnSurroundings;
 		std::unique_ptr<ZNRenderTexture> surroundingsDepth;

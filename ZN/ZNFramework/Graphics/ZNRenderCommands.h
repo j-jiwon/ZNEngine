@@ -22,6 +22,10 @@ namespace ZNFramework
 	public:
 		virtual ~ZNRenderCommands() = default;
 
+		// What follows, until the next name, is measured under it (see ZNCommandQueue::GetGpuPassTimings).
+		// Not between Begin and End.
+		virtual void StartPart(const char* name) {}
+
 		// Until End, everything is drawn into this texture, over what it already holds. `clear`: starts with
 		// its clear color, and nothing in front.
 		virtual void Begin(ZNRenderTexture& target, bool clear = false) = 0;

@@ -82,7 +82,7 @@ if(APPLE)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
 			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines
-			forward_pbr_instanced forward_lit screen_unlit grid)
+			forward_pbr_instanced forward_lit forward_unlit screen_unlit grid)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})

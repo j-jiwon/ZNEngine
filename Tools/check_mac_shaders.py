@@ -14,9 +14,6 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# Asked for by the scenes, but never drawn with on the Mac: the marks of lights, and what other cameras see
-# (ZNSceneDrawer has a shader of its own for that).
-WINDOWS_ONLY = {"forward_pbr", "forward_unlit"}
 RENDERDOC = r"C:\Program Files\RenderDoc\plugins\spirv"
 
 
@@ -53,7 +50,7 @@ def main():
     for file in [*(ROOT / "ZN" / "ZNFramework").rglob("*.cpp"), *(ROOT / "ZN" / "ZNFramework").rglob("*.mm"), *(ROOT / "TestApp").rglob("*.cpp")]:
         if "Direct3D12" not in file.parts and "ThirdParty" not in file.parts and not any("Win32" in part for part in file.parts):
             used.update(re.findall(r'L"(\w+)\.hlsli"', file.read_text(encoding="utf-8", errors="replace")))
-    missing = sorted(used - set(names) - WINDOWS_ONLY)
+    missing = sorted(used - set(names))
 
     for message in failed:
         print(message)

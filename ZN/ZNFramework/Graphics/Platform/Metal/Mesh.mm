@@ -47,16 +47,6 @@ void Mesh::UpdateVertices(const std::vector<Vertex>& vertexBuffer)
 	MarkChanged(vertexBuffer);
 }
 
-void Mesh::Render()
-{
-	throw std::runtime_error("Mesh::Render is not written for Metal, see ZNSceneDrawer");
-}
-
-void Mesh::RenderShadow(const ZNMatrix4&, ZNShader*)
-{
-	throw std::runtime_error("Mesh::RenderShadow is not written for Metal, see ZNSceneDrawer");
-}
-
 void Mesh::Draw(id<MTLRenderCommandEncoder> pass, uint32 instances) const
 {
 	if (!vertices || !indices || instances == 0)

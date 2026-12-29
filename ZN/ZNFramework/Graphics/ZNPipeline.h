@@ -19,6 +19,7 @@ namespace ZNFramework
 		std::vector<TextureFormat> moreTargets;        // when it draws into several at once
 		// Leaves out the triangles that are seen from behind. Meshes whose front is counterclockwise only.
 		bool          hideBackFaces = false;
+		bool          wireframe = false;               // only the edges of the triangles, on both sides
 	};
 
 	// How something is drawn: the shader and the settings that go with it. Either over the whole picture

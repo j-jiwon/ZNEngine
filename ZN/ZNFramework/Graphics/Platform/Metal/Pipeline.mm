@@ -43,7 +43,8 @@ namespace
 }
 
 Pipeline::Pipeline(const PipelineDesc& desc)
-	: hideBackFaces(desc.hideBackFaces)
+	: hideBackFaces(desc.hideBackFaces && !desc.wireframe)
+	, wireframe(desc.wireframe)
 {
 	MTLRenderPipelineDescriptor* pipeline = [[MTLRenderPipelineDescriptor alloc] init];
 	pipeline.vertexFunction = LoadFunction(desc.shader, ".vert.metal", @"VS_Main");

@@ -39,18 +39,8 @@ ZNMaterial* VehicleScene::GetClassMaterial(ObjectClass c) const
 
 void VehicleScene::Initialize()
 {
-    mainShader = Platform::CreateShader();
+    mainShader = new ZNShader();
     mainShader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
-
-    // Forward shader for the offscreen surround/top-down RTs (same approach as CCTVScene).
-    offscreenShader = Platform::CreateShader();
-    offscreenShader->Load(GetResourcePath() / L"Shaders" / L"forward_pbr.hlsli");
-
-    // Instanced counterpart of the above: lets the five surround views batch shared-mesh tracks the
-    // same way the main GBuffer pass does. Without it those five passes alone would dominate the
-    // frame's draw-call count at high track densities.
-    offscreenInstancedShader = Platform::CreateShader();
-    offscreenInstancedShader->Load(GetResourcePath() / L"Shaders" / L"forward_pbr_instanced.hlsli");
 
     // Chase camera: behind + above the ego, looking down +Z. (Projection is overwritten each frame
     // by ApplicationContext — far plane 100 covers the road.)
@@ -155,7 +145,6 @@ void VehicleScene::BuildClassResources()
     {
         ZNMaterial* mat  = ZNMaterialFactory::CreatePBR(mainShader, d.color, d.metallic, d.roughness);
         ZNMesh*     mesh = ZNMeshFactory::CreateCube(0.5f);
-        mesh->SetMaterial(mat);
 
         ClassRes& r = classRes[static_cast<int>(d.cls)];
         r.mat  = mat;
@@ -166,7 +155,6 @@ void VehicleScene::BuildClassResources()
         if (d.cls == ObjectClass::Pedestrian || d.cls == ObjectClass::Cyclist)
         {
             ZNMesh* head = ZNMeshFactory::CreateSphere(0.5f);
-            head->SetMaterial(mat);
             r.headMesh = head;
             ownedMeshes.push_back(head);
         }
@@ -248,7 +236,7 @@ bool VehicleScene::LoadCarModel(const std::filesystem::path& path, float targetL
     for (const auto& md : modelData.meshes)
     {
         const size_t mi = (md.materialIndex < out.mats.size()) ? md.materialIndex : 0;
-        ZNMesh* mesh = SceneModels::CreateMesh(md, out.mats[mi]);
+        ZNMesh* mesh = SceneModels::CreateMesh(md);
         out.meshes.push_back(mesh);
         out.meshMat.push_back(static_cast<int>(mi));
         ownedMeshes.push_back(mesh);
@@ -329,7 +317,6 @@ void VehicleScene::BuildStaticStage()
     ZNMaterial* groundMat = ZNMaterialFactory::CreatePBR(
         mainShader, ZNVector4(0.34f, 0.34f, 0.36f, 1.0f), 0.0f, 0.9f);
     ZNMesh* groundMesh = ZNMeshFactory::CreatePlane(120.0f); // spans +-120 in X and Z
-    groundMesh->SetMaterial(groundMat);
     ownedMaterials.push_back(groundMat);
     ownedMeshes.push_back(groundMesh);
 
@@ -361,7 +348,6 @@ void VehicleScene::BuildStaticStage()
         ZNMaterial* egoMat = ZNMaterialFactory::CreatePBR(
             mainShader, ZNVector4(0.75f, 0.06f, 0.05f, 1.0f), 0.15f, 0.40f);
         ZNMesh* egoMesh = ZNMeshFactory::CreateCube(0.5f);
-        egoMesh->SetMaterial(egoMat);
         ownedMaterials.push_back(egoMat);
         ownedMeshes.push_back(egoMesh);
 
@@ -392,9 +378,9 @@ void VehicleScene::BuildStaticStage()
     // Deep-saturated yellow (low blue) so the bright grey ambient can't lift it toward pale/white.
     ZNMaterial* yellowMat = ZNMaterialFactory::CreatePBR(
         mainShader, ZNVector4(0.95f, 0.68f, 0.04f, 1.0f), 0.0f, 0.5f);
-    // Material is mesh-bound, so one cube mesh per colour; per-object transforms give the line shapes.
-    ZNMesh* whiteMesh  = ZNMeshFactory::CreateCube(0.5f); whiteMesh->SetMaterial(whiteMat);
-    ZNMesh* yellowMesh = ZNMeshFactory::CreateCube(0.5f); yellowMesh->SetMaterial(yellowMat);
+    // One cube mesh per colour; per-object transforms give the line shapes.
+    ZNMesh* whiteMesh  = ZNMeshFactory::CreateCube(0.5f);
+    ZNMesh* yellowMesh = ZNMeshFactory::CreateCube(0.5f);
     ownedMaterials.push_back(whiteMat);  ownedMaterials.push_back(yellowMat);
     ownedMeshes.push_back(whiteMesh);    ownedMeshes.push_back(yellowMesh);
 
@@ -440,8 +426,8 @@ void VehicleScene::BuildStaticStage()
 }
 
 // Multi-camera surround view (stage 4). The ego is fixed at the origin, so these cameras are
-// static — no per-frame update. Each renders the whole scene into its own RT via the shared
-// OffscreenCameraPass; the engine shows the active scene's flagged RTs as "Surround View" thumbnails.
+// static — no per-frame update. Each renders the whole scene into its own RT (see
+// ZNScene::AddOffscreenCamera), which the panel shows.
 void VehicleScene::BuildSurroundViews()
 {
     const float egoX = Vehicle::SyntheticSource::kEgoLaneX;
@@ -464,7 +450,7 @@ void VehicleScene::BuildSurroundViews()
         cam->SetPerspective(3.14159265f / 2.0f, 1.0f, 0.1f, 140.0f); // 90deg, square RT
 
         surroundViews.push_back({ name, cam, rt });
-        AddOffscreenCamera(cam, rt, name, offscreenShader, offscreenInstancedShader);
+        AddOffscreenCamera(cam, rt);
     };
 
     addSurround("Front", ZNVector3(egoX,        eyeY,  2.8f), -10.0f,   0.0f); // +Z
@@ -488,7 +474,7 @@ void VehicleScene::BuildSurroundViews()
                      ZNVector3(0.0f,  0.0f, 1.0f));  // +Z up in the image
 
         surroundViews.push_back({ "Top-Down", cam, rt });
-        AddOffscreenCamera(cam, rt, "Top-Down", offscreenShader, offscreenInstancedShader);
+        AddOffscreenCamera(cam, rt);
     }
 }
 
@@ -538,16 +524,6 @@ void VehicleScene::UpdateLaneDashes(float scrollDelta)
         if (z < 0.0f) z += laneCycle;
         laneDashes[i]->GetTransform().position.z = roadStartZ + z;
     }
-}
-
-void VehicleScene::Render()
-{
-    // Highlight the Outliner-selected object with a wireframe overlay (same as CCTVScene).
-    auto& sel = SceneDebugUI::Get().GetSelection();
-    void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
-
-    ZNScene::Render();
 }
 
 void VehicleScene::RenderUI()

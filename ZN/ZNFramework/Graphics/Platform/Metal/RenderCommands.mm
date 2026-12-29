@@ -95,6 +95,7 @@ void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 	[pass setDepthStencilState:own.GetDepth()];
 	[pass setFrontFacingWinding:MTLWindingCounterClockwise];
 	[pass setCullMode:own.HidesBackFaces() ? MTLCullModeBack : MTLCullModeNone];
+	[pass setTriangleFillMode:own.IsWireframe() ? MTLTriangleFillModeLines : MTLTriangleFillModeFill];
 }
 
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)

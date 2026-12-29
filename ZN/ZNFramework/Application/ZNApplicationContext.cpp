@@ -10,19 +10,17 @@ using namespace ZNFramework;
 void ZNApplicationContext::SetScene(ZNScene* scene)
 {
 	currentScene = scene;
-	ZNScene::SetActiveScene(scene); // inactive scenes' offscreen passes skip their geometry work
+	ZNScene::SetActiveScene(scene);
 	if (!scene)
 		return;
 
-	// Every scene is initialized before the first frame, so what there is only one of (what is reflected,
-	// the sky, the bloom) has to be set again for the scene that is shown.
-	scene->ApplyEnvCubemap();
-	scene->ApplySkybox();
-	scene->ApplyBloom();
+	// What there is only one of has to be set again for the scene that is shown.
 	ZNGraphicsContext::GetInstance().SetSoftCorners(scene->GetSoftCorners());
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
 	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 	ZNGraphicsContext::GetInstance().SetDrawingMarks({});
+	ZNGraphicsContext::GetInstance().SetMarks({});
+	ZNGraphicsContext::GetInstance().SetSelectedObject(nullptr);
 
 	if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow())
 		FitCamera(window->Width(), window->Height());

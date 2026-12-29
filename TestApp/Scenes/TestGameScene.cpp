@@ -11,10 +11,10 @@ using namespace ZNFramework;
 void TestGameScene::Initialize()
 {
     // Load shaders
-    defaultShader = Platform::CreateShader();
+    defaultShader = new ZNShader();
     defaultShader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
 
-    gridShader = Platform::CreateShader();
+    gridShader = new ZNShader();
     gridShader->Load(GetResourcePath() / L"Shaders" / L"grid.hlsli");
     gridShader->TargetSceneColor();
     gridShader->EnableAlphaBlend();
@@ -81,7 +81,6 @@ void TestGameScene::Initialize()
 
                 ZNGameObject* obj = new ZNGameObject();
                 obj->SetMesh(ZNMeshFactory::CreateSphere(1.0f, 16, 16));
-                obj->GetMesh()->SetMaterial(mat);
                 obj->SetMaterial(mat);
                 obj->SetName("Sphere_r" + std::to_string(row) + "_c" + std::to_string(col));
                 obj->GetTransform().position = ZNVector3(
@@ -138,7 +137,6 @@ void TestGameScene::Initialize()
         ZNVector4(1.0f, 1.0f, 1.0f, 1.0f), 0.0f, 1.0f);
     debug.gridPlane = new ZNGameObject();
     debug.gridPlane->SetMesh(ZNMeshFactory::CreatePlane(50.0f));
-    debug.gridPlane->GetMesh()->SetMaterial(debug.gridMaterial);
     debug.gridPlane->SetMaterial(debug.gridMaterial);
     debug.gridPlane->SetName("GridPlane");
     debug.gridPlane->SetTag("Debug");
@@ -189,15 +187,6 @@ void TestGameScene::ToggleDebugVisuals()
     SceneDebugUI::Get().showCamIndicators  = !anyVisible;
 
     if (debug.gridPlane) debug.gridPlane->SetVisible(debug.showGrid);
-}
-
-void TestGameScene::Render()
-{
-    auto& sel = SceneDebugUI::Get().GetSelection();
-    void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
-
-    ZNScene::Render();
 }
 
 void TestGameScene::RenderUI()

@@ -12,10 +12,12 @@ namespace ZNFramework
 		id<MTLDepthStencilState>   GetDepth() const { return depth; }
 
 		bool HidesBackFaces() const { return hideBackFaces; }
+		bool IsWireframe() const { return wireframe; }
 
 	private:
 		id<MTLRenderPipelineState> state = nil;
 		id<MTLDepthStencilState>   depth = nil;
 		bool                       hideBackFaces = false;
+		bool                       wireframe = false;
 	};
 }

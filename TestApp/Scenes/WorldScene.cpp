@@ -15,10 +15,10 @@ using namespace ZNFramework;
 WorldScene::WorldScene(std::string worldFile)
     : worldFile(std::move(worldFile)), view(*this)
 {
-    shader.reset(Platform::CreateShader());
+    shader.reset(new ZNShader());
     shader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
     const auto loadSeeThrough = [](const wchar_t* file) {
-        ZNShader* loaded = Platform::CreateShader();
+        ZNShader* loaded = new ZNShader();
         loaded->Load(GetResourcePath() / L"Shaders" / file);
         loaded->TargetSceneColor();
         loaded->EnableAlphaBlend();
@@ -26,7 +26,7 @@ WorldScene::WorldScene(std::string worldFile)
         return loaded;
     };
     volumeShader.reset(loadSeeThrough(L"volume.hlsli"));
-    waterShader.reset(Platform::CreateShader());
+    waterShader.reset(new ZNShader());
     waterShader->Load(GetResourcePath() / L"Shaders" / L"water.hlsli");
     waterShader->TargetSceneColor();
     waterShader->ReadScene();

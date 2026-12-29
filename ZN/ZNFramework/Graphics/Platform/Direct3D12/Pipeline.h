@@ -1,6 +1,6 @@
 #pragma once
 #include "ZNFramework/Graphics/ZNPipeline.h"
-#include "Shader.h"
+#include "D3D12Utils.h"
 
 namespace ZNFramework
 {

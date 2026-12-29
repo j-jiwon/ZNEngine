@@ -3,12 +3,7 @@
 #include "ZNCamera.h"
 #include "ZNFramework/Graphics/ZNLight.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"
-#include "ZNFramework/Graphics/ZNMaterial.h"
-#include "ZNFramework/Graphics/ZNMaterialParams.h"
-#include "ZNFramework/Graphics/ZNMaterialFactory.h"
 #include "ZNFramework/Graphics/ZNMesh.h"
-#include "ZNFramework/Graphics/ZNShader.h"
-#include "ZNFramework/Graphics/ZNCommandQueue.h"
 #include "ZNFramework/Graphics/ZNCubeTexture.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Math/ZNMatrix4.h"
@@ -48,117 +43,6 @@ void ZNScene::SyncGraphicsContext()
 	ctx.SetDiscoSources(sceneDiscoSources);
 }
 
-// False whenever a shared instanced draw can't stand in for the per-object one: no instanced
-// shader compiled, the Debug panel toggle is off (so before/after can be measured back to back on
-// the same scene), or wireframe view mode, whose per-object selection highlight can't be expressed
-// by a single draw that shares one material/CB across every instance in it.
-bool ZNScene::InstancingUsable(const ZNShader* instancedShader)
-{
-	if (!instancedShader) return false;
-	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
-	if (!ctx.IsInstancingEnabled()) return false;
-	ZNCommandQueue* cq = ctx.GetCommandQueue();
-	return !(cq && cq->GetViewMode() == ViewMode::Wireframe);
-}
-
-// Groups objects that share a Mesh (already 1:1 with Material in this codebase — see
-// SceneBinding::Apply / VehicleScene::SpawnCarInstance, both hand every instance the SAME shared
-// Mesh*) into instanced batches; anything with a unique Mesh (Ground, EGO, other scenes' one-off
-// objects) comes back in `singles` for the unchanged per-object path.
-bool ZNScene::Casts(const ZNGameObject& object, Casters casters)
-{
-	return casters == Casters::All || (object.GetCastShadow() && (casters == Casters::Sun || object.GetBlocksLamps()));
-}
-
-void ZNScene::BuildMeshBatches(bool forward, Casters casters,
-                               std::vector<MeshBatch>& batches,
-                               std::vector<ZNGameObject*>& singles) const
-{
-	std::unordered_map<ZNMesh*, std::vector<ZNGameObject*>> byMesh;
-	ForEachLiveObject(forward, [&](ZNGameObject* obj) {
-		if (!obj->IsVisible() || !obj->GetMesh()) return;
-		if (!Casts(*obj, casters)) return;
-		byMesh[obj->GetMesh()].push_back(obj);
-	});
-
-	for (auto& [meshPtr, objs] : byMesh)
-	{
-		if (objs.size() >= 2)
-			batches.push_back({ meshPtr, std::move(objs) });
-		else
-			for (ZNGameObject* obj : objs) singles.push_back(obj);
-	}
-}
-
-namespace
-{
-	// One instanced draw stands in for objs.size() per-object draws, so the stats those draws would
-	// have recorded (triangles, vertices) still have to land somewhere for the Stats panel to mean
-	// anything — while the draw-call count deliberately goes up by exactly 1.
-	void RecordBatchStats(ZNMesh* mesh, size_t instanceCount)
-	{
-		ZNGameObject::RecordDrawCall(
-			static_cast<int>(mesh->GetIndexCount() / 3) * static_cast<int>(instanceCount),
-			static_cast<int>(mesh->GetVertexCount()) * static_cast<int>(instanceCount));
-	}
-
-	void CollectWorlds(const std::vector<ZNGameObject*>& objs, std::vector<ZNMatrix4>& out)
-	{
-		out.clear();
-		out.reserve(objs.size());
-		for (ZNGameObject* obj : objs)
-			out.push_back(obj->GetWorldMatrix());
-	}
-}
-
-void ZNScene::Render()
-{
-	// Runs inside GBufferPass, before lighting and ForwardRenderPass read the context.
-	SyncGraphicsContext();
-
-	ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
-	ZNShader* singleShader = hideBackFaces ? ctx.GetGBufferFrontShader() : ctx.GetGBufferShader();
-	ZNShader* instancedShader = hideBackFaces ? ctx.GetGBufferFrontInstancedShader() : ctx.GetGBufferInstancedShader();
-	if (hideBackFaces && singleShader)
-		singleShader->Bind();   // GBufferPass has bound the normal one
-
-	if (!InstancingUsable(instancedShader))
-	{
-		ForEachLiveObject(false, [](ZNGameObject* obj) { obj->Render(); });
-		return;
-	}
-
-	std::vector<MeshBatch>     batched;
-	std::vector<ZNGameObject*> singles;
-	BuildMeshBatches(false, Casters::All, batched, singles);
-
-	// Draw every batch first, all under one PSO bind...
-	if (!batched.empty())
-	{
-		instancedShader->Bind();
-
-		std::vector<ZNMatrix4> worldMatrices;
-		for (auto& batch : batched)
-		{
-			CollectWorlds(batch.objects, worldMatrices);
-			batch.mesh->RenderInstanced(worldMatrices);
-			RecordBatchStats(batch.mesh, batch.objects.size());
-		}
-	}
-
-	// ...then restore the per-object GBuffer PSO before the per-object path, which (via
-	// Material::Bind()) assumes it's already bound and never rebinds it itself in MRT mode.
-	if (!singles.empty())
-	{
-		if (!batched.empty())
-		{
-			if (singleShader) singleShader->Bind();
-		}
-		for (ZNGameObject* obj : singles)
-			obj->Render();
-	}
-}
-
 // Only meshes that are drawn with a solid look: a house shown see-through lets the light of lamps pass too.
 void ZNScene::FindLampCasters() const
 {
@@ -170,7 +54,7 @@ void ZNScene::FindLampCasters() const
 	lampCasters.clear();
 	lampCastersSorted = false;
 	ForEachLiveObject(false, [&](ZNGameObject* obj) {
-		if (!obj->IsVisible() || !obj->GetMesh() || !obj->GetMesh()->GetIndexCount() || !Casts(*obj, Casters::Lamps)) return;
+		if (!obj->IsVisible() || !obj->GetMesh() || !obj->GetMesh()->GetIndexCount() || !obj->GetCastShadow() || !obj->GetBlocksLamps()) return;
 		const uint64    mesh = obj->GetMesh()->GetVersion();
 		const ZNMatrix4 world = obj->GetWorldMatrix();
 		version = 14695981039346656037ull;   // FNV-1a
@@ -258,57 +142,6 @@ void ZNScene::ForEachLampCaster(const ZNMatrix4& viewProjection, const std::func
 		if (!worlds.empty())
 			draw(*mesh, worlds);
 	}
-}
-
-void ZNScene::RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader, bool ofLamp)
-{
-	const Casters casters = ofLamp ? Casters::Lamps : Casters::Sun;
-	// Shadow casters come from the deferred (opaque) list. Forward/transparent objects (glass,
-	// windows) intentionally cast no shadow.
-	ZNShader* instancedShader = ZNGraphicsContext::GetInstance().GetShadowInstancedShader();
-
-	if (!InstancingUsable(instancedShader))
-	{
-		ForEachLiveObject(false, [&](ZNGameObject* obj) { if (Casts(*obj, casters)) obj->RenderShadow(lightViewProj, shadowShader); });
-		return;
-	}
-
-	if (ofLamp)
-	{
-		ForEachLampCaster(lightViewProj, [&](ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds) {
-			mesh.RenderShadowInstanced(lightViewProj, instancedShader, worlds);
-			RecordBatchStats(&mesh, worlds.size());
-		});
-		return;
-	}
-
-	// castShadow is filtered up front here instead, so a mesh shared by both casters and
-	// non-casters batches only its casters.
-	std::vector<MeshBatch>     batched;
-	std::vector<ZNGameObject*> singles;
-	BuildMeshBatches(false, casters, batched, singles);
-
-	std::vector<ZNMatrix4> worldMatrices;
-	for (auto& batch : batched)
-	{
-		CollectWorlds(batch.objects, worldMatrices);
-		batch.mesh->RenderShadowInstanced(lightViewProj, instancedShader, worldMatrices);
-		RecordBatchStats(batch.mesh, batch.objects.size());
-	}
-
-	// Mesh::RenderShadow() binds the per-object shadow PSO itself, so no restore is needed here.
-	for (ZNGameObject* obj : singles)
-		obj->RenderShadow(lightViewProj, shadowShader);
-}
-
-void ZNScene::RenderForward()
-{
-	// ZNGraphicsContext was already synced by Render() earlier this frame (GBufferPass precedes
-	// ForwardRenderPass, and nothing in between rebinds camera/lights), so no re-push here.
-	// Water first: it reads what is behind it, and what is see-through can then be drawn over it.
-	const auto readsScene = [](const ZNGameObject* obj) { return obj->GetMaterial() && obj->GetMaterial()->ReadsScene(); };
-	ForEachLiveObject(true, [&](ZNGameObject* obj) { if (readsScene(obj)) obj->Render(); });
-	ForEachLiveObject(true, [&](ZNGameObject* obj) { if (!readsScene(obj)) obj->Render(); });
 }
 
 void ZNScene::RegisterDebugCamera(ZNCamera* cam, const std::string& name)
@@ -503,117 +336,8 @@ ZNGameObject* ZNScene::FindGameObjectWithName(const std::string& name)
 	return nullptr;
 }
 
-void ZNScene::AddOffscreenCamera(ZNCamera* cam, ZNRenderTexture* rt,
-                                  const std::string& resourceName, ZNShader* forwardShader,
-                                  ZNShader* forwardInstancedShader)
-{
-	offscreenCamEntries.push_back({ cam, rt, resourceName, forwardShader, forwardInstancedShader, {} });
-	const size_t idx = offscreenCamEntries.size() - 1;
-
-	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
-	if (!cmdQ)
-		return;   // ZNSceneDrawer draws it
-	cmdQ->AddOffscreenCamera(cam, rt, resourceName, [this, idx]()
-	{
-		// Every scene's offscreen passes stay registered (eager init); skip the geometry work
-		// unless this scene is the active one. The RT keeps its last frame, which is never shown
-		// while the scene is inactive (each scene draws only its own thumbnails).
-		if (!IsActiveScene()) return;
-
-		OffscreenCamEntry& entry = offscreenCamEntries[idx];
-
-		// Offscreen passes run before the active scene's GBuffer pass, so the global
-		// lighting context may still belong to the previously active scene. Push this
-		// callback owner's lighting explicitly while preserving the offscreen camera
-		// that OffscreenCameraPass installed immediately before invoking us.
-		ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
-		ctx.SetSpotLights(spotLights);
-		ctx.SetPointLights(pointLights);
-		ctx.SetDirectionalLight(directionalLight);
-		ctx.SetDiscoSources(sceneDiscoSources);
-
-		// Lookup or lazily create the forward material standing in for a main-pass one, so this
-		// pass shades with the object's real params through entry.forwardShader.
-		auto forwardMaterialFor = [&entry](ZNMaterial* mainMat) -> ZNMaterial*
-		{
-			auto it = entry.matCache.find(mainMat);
-			if (it != entry.matCache.end())
-			{
-				// Sync params so Inspector edits to the main material are reflected.
-				it->second->SetParams(mainMat->GetParams());
-				return it->second;
-			}
-			MaterialParams p = mainMat->GetParams();
-			ZNMaterial* fwdMat = ZNMaterialFactory::CreatePBR(
-				entry.forwardShader, p.albedoColor, p.metallic, p.roughness, p.ao);
-			fwdMat->SetParams(p);        // sync useAlbedoTexture and other fields
-			fwdMat->CopyTexturesFrom(mainMat);
-			entry.matCache[mainMat] = fwdMat;
-			return fwdMat;
-		};
-
-		// Temporarily override the mesh material, render, then restore.
-		auto renderWith = [&](ZNGameObject* obj, ZNMaterial* fwdMat, auto&& draw)
-		{
-			ZNMaterial* origMat = obj->GetMaterial();
-			obj->GetMesh()->SetMaterial(fwdMat);
-			draw();
-			obj->GetMesh()->SetMaterial(origMat);
-		};
-
-		if (!InstancingUsable(entry.forwardInstancedShader))
-		{
-			ForEachLiveObject(false, [&](ZNGameObject* obj)
-			{
-				if (!obj->IsVisible() || !obj->GetMesh()) return;
-				ZNMaterial* mainMat = obj->GetMaterial();
-				if (!mainMat) return;
-				ZNMaterial* fwdMat = forwardMaterialFor(mainMat);
-				renderWith(obj, fwdMat, [&] { obj->Render(); });
-			});
-			return;
-		}
-
-		std::vector<MeshBatch>     batched;
-		std::vector<ZNGameObject*> singles;
-		BuildMeshBatches(false, Casters::All, batched, singles);
-
-		std::vector<ZNMatrix4> worldMatrices;
-		for (auto& batch : batched)
-		{
-			// Mesh and Material are 1:1 here, so one stand-in material covers the whole batch.
-			ZNGameObject* first   = batch.objects.front();
-			ZNMaterial*   mainMat = first->GetMaterial();
-			if (!mainMat) { for (ZNGameObject* o : batch.objects) singles.push_back(o); continue; }
-
-			ZNMaterial* fwdMat = forwardMaterialFor(mainMat);
-			CollectWorlds(batch.objects, worldMatrices);
-
-			// Material::Bind() binds its own shader during a forward pass, so the batch's shader
-			// has to be the instanced one for the duration of the draw. Restoring it to
-			// entry.forwardShader afterwards keeps the cached material usable by the per-object
-			// path below (and by the next frame, if the toggle flips).
-			fwdMat->SetShader(entry.forwardInstancedShader);
-			renderWith(first, fwdMat, [&] { batch.mesh->RenderForwardInstanced(worldMatrices); });
-			fwdMat->SetShader(entry.forwardShader);
-
-			RecordBatchStats(batch.mesh, batch.objects.size());
-		}
-
-		for (ZNGameObject* obj : singles)
-		{
-			ZNMaterial* mainMat = obj->GetMaterial();
-			if (!mainMat) continue;
-			ZNMaterial* fwdMat = forwardMaterialFor(mainMat);
-			renderWith(obj, fwdMat, [&] { obj->Render(); });
-		}
-	});
-}
-
-void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float farZ,
-                                 uint32 resolution, const std::string& resourceName,
-                                 ZNShader* forwardShader,
-                                 const std::vector<ZNGameObject*>& excludeObjects)
+void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float farZ, uint32 resolution,
+                                const std::vector<ZNGameObject*>& excludeObjects)
 {
 	// Standard cubemap face basis (Y-up, left-handed): direction to look + up vector per face.
 	static const struct { ZNVector3 dir; ZNVector3 up; } kFaces[6] = {
@@ -634,62 +358,8 @@ void ZNScene::AddCubemapCapture(const ZNVector3& position, float nearZ, float fa
 		cam->SetPerspective(3.14159265f / 2.0f, 1.0f, nearZ, farZ); // 90 deg FOV, square aspect
 		cams.push_back(cam);
 	}
-	cubemapCaptureEntries.push_back({ cams, resolution, forwardShader, excludeObjects, {} });
-	const size_t idx = cubemapCaptureEntries.size() - 1;
-
-	// Directions with no scene geometry show this scene's own skybox. Not the globally active one: this
-	// one-shot capture runs on the first frame regardless of which scene is active (that leak is what made
-	// MirrorBall's reflection pick up another scene's background).
-	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
-	if (!cmdQ)
-	{
-		environment.reset(Platform::CreateCubeTexture(resolution));   // ZNSceneDrawer draws it
-		return;
-	}
-	environment = cmdQ->AddCubemapCapture(cams, resolution, resourceName, [this]() { return skybox.get(); }, [this, idx](uint32)
-	{
-		CubemapCaptureEntry& entry = cubemapCaptureEntries[idx];
-
-		// CubeCapturePass executes before GBufferPass in the render graph, which is the
-		// only place ZNScene::Render() (and thus SetSpotLights/SetDirectionalLight) normally
-		// runs. Since this capture is one-shot on the very first frame, ZNGraphicsContext's
-		// light data would otherwise still be unset — so set it explicitly here.
-		ZNGraphicsContext& ctx = ZNGraphicsContext::GetInstance();
-		ctx.SetSpotLights(spotLights);
-		ctx.SetPointLights(pointLights);
-		ctx.SetDirectionalLight(directionalLight);
-
-		ForEachLiveObject(false, [&](ZNGameObject* obj)
-		{
-			if (!obj->IsVisible() || !obj->GetMesh()) return;
-			if (std::find(entry.excludeObjects.begin(), entry.excludeObjects.end(), obj) != entry.excludeObjects.end())
-				return;
-
-			ZNMaterial* mainMat = obj->GetMaterial();
-			if (!mainMat) return;
-
-			ZNMaterial* fwdMat = nullptr;
-			auto it = entry.matCache.find(mainMat);
-			if (it == entry.matCache.end())
-			{
-				MaterialParams p = mainMat->GetParams();
-				fwdMat = ZNMaterialFactory::CreatePBR(
-					entry.forwardShader, p.albedoColor, p.metallic, p.roughness, p.ao);
-				fwdMat->SetParams(p);
-				fwdMat->CopyTexturesFrom(mainMat);
-				entry.matCache[mainMat] = fwdMat;
-			}
-			else
-			{
-				fwdMat = it->second;
-			}
-
-			ZNMaterial* origMat = obj->GetMaterial();
-			obj->GetMesh()->SetMaterial(fwdMat);
-			obj->Render();
-			obj->GetMesh()->SetMaterial(origMat);
-		});
-	});
+	cubemapCaptureEntries.push_back({ cams, resolution, excludeObjects });
+	environment.reset(Platform::CreateCubeTexture(resolution));   // ZNSceneDrawer fills it
 }
 
 void ZNScene::SetEnvCubemapTexture(const std::filesystem::path& panoramaPath, uint32 faceSize)
@@ -697,38 +367,7 @@ void ZNScene::SetEnvCubemapTexture(const std::filesystem::path& panoramaPath, ui
 	environment = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
 }
 
-void ZNScene::ApplyEnvCubemap()
-{
-	if (ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue())   // none on the Mac
-		queue->SetEnvironment(environment.get());
-}
-
 void ZNScene::SetSkyboxTexture(const std::filesystem::path& panoramaPath, uint32 faceSize)
 {
 	skybox = Platform::LoadCubeTexture(panoramaPath, faceSize, true);
-}
-
-void ZNScene::ApplySkybox()
-{
-	if (ZNCommandQueue* queue = ZNGraphicsContext::GetInstance().GetCommandQueue())
-		queue->SetSkybox(skybox.get());
-}
-
-void ZNScene::SetBloom(float threshold, float intensity)
-{
-	bloomThreshold = threshold;
-	bloomIntensity = intensity;
-
-	// Only the active scene owns the global slot; the rest just record their numbers for
-	// ApplyBloom() to push on switch-in.
-	if (IsActiveScene())
-		ApplyBloom();
-}
-
-void ZNScene::ApplyBloom()
-{
-	ZNCommandQueue* cmdQ = ZNGraphicsContext::GetInstance().GetCommandQueue();
-	if (!cmdQ) return;
-	cmdQ->SetBloomThreshold(bloomThreshold);
-	cmdQ->SetBloomIntensity(bloomIntensity);
 }

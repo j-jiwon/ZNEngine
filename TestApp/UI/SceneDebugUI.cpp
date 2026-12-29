@@ -67,12 +67,12 @@ void SceneDebugUI::EnsureDebugShaders()
     if (dbgSolidShader && dbgAlphaShader) return;
 
     if (!dbgSolidShader) {
-        dbgSolidShader = Platform::CreateShader();
+        dbgSolidShader = new ZNShader();
         dbgSolidShader->Load(GetResourcePath() / L"Shaders" / L"forward_unlit.hlsli");
         dbgSolidShader->TargetSceneColor();
     }
     if (!dbgAlphaShader) {
-        dbgAlphaShader = Platform::CreateShader();
+        dbgAlphaShader = new ZNShader();
         dbgAlphaShader->Load(GetResourcePath() / L"Shaders" / L"forward_unlit.hlsli");
         dbgAlphaShader->TargetSceneColor();
         dbgAlphaShader->EnableAlphaBlend();
@@ -83,6 +83,7 @@ void SceneDebugUI::EnsureDebugShaders()
 void SceneDebugUI::OnSceneChanged(ZNScene* scene)
 {
     // Free the previous scene's indicators before rebuilding (see ClearDebugEntries).
+    ZNGraphicsContext::GetInstance().SetMarks({});
     ClearDebugEntries();
     showSpotIndicators = false;
     showCamIndicators  = false;
@@ -120,7 +121,6 @@ void SceneDebugUI::OnSceneChanged(ZNScene* scene)
             ZNVector4(col.x, col.y, col.z, 1.f), 0.f, 1.f);
         e.marker = new ZNGameObject();
         e.marker->SetMesh(ZNMeshFactory::CreateCube(0.1f));
-        e.marker->GetMesh()->SetMaterial(e.markerMat);
         e.marker->SetMaterial(e.markerMat);
         e.marker->GetTransform().position = pos;
         e.marker->SetCastShadow(false);
@@ -129,7 +129,6 @@ void SceneDebugUI::OnSceneChanged(ZNScene* scene)
             ZNVector4(col.x, col.y, col.z, 0.2f), 0.f, 1.f);
         e.cone = new ZNGameObject();
         e.cone->SetMesh(ZNMeshFactory::CreateConeFromApex(outerAngle, 5.f, 32));
-        e.cone->GetMesh()->SetMaterial(e.coneMat);
         e.cone->SetMaterial(e.coneMat);
         e.cone->GetTransform().position = pos;
         float zRot = atan2f(-dir.x, -dir.y) * 180.f / kPI;
@@ -153,14 +152,12 @@ void SceneDebugUI::OnSceneChanged(ZNScene* scene)
 
         e.marker = new ZNGameObject();
         e.marker->SetMesh(ZNMeshFactory::CreateCube(0.12f));
-        e.marker->GetMesh()->SetMaterial(e.mat);
         e.marker->SetMaterial(e.mat);
         e.marker->GetTransform().position = cam->GetPosition();
         e.marker->SetCastShadow(false);
 
         e.lens = new ZNGameObject();
         e.lens->SetMesh(ZNMeshFactory::CreateCube(0.06f));
-        e.lens->GetMesh()->SetMaterial(e.mat);
         e.lens->SetMaterial(e.mat);
         e.lens->GetTransform().position = cam->GetPosition() + cam->GetForward() * 0.3f;
         e.lens->SetCastShadow(false);
@@ -210,26 +207,17 @@ void SceneDebugUI::UpdateDebugEntries()
     }
 }
 
-void SceneDebugUI::RenderDebugEntries()
+// They are drawn with the next frame: the scene of this one is done when the panels are.
+void SceneDebugUI::ShowDebugEntries()
 {
-    if (!ZNGraphicsContext::GetInstance().GetCommandQueue())   // only the D3D12 renderer draws these
-        return;
+    std::vector<ZNGameObject*> marks;
     if (showSpotIndicators)
-    {
-        for (auto& e : spotEntries)
-        {
-            if (e.marker) e.marker->Render();
-            if (e.cone)   e.cone->Render();
-        }
-    }
+        for (const auto& e : spotEntries)
+            marks.insert(marks.end(), { e.marker, e.cone });
     if (showCamIndicators)
-    {
-        for (auto& e : camEntries)
-        {
-            if (e.marker) e.marker->Render();
-            if (e.lens)   e.lens->Render();
-        }
-    }
+        for (const auto& e : camEntries)
+            marks.insert(marks.end(), { e.marker, e.lens });
+    ZNGraphicsContext::GetInstance().SetMarks(marks);
 }
 
 // The scene, how it plays, and at the right end what is there in every scene.
@@ -296,8 +284,7 @@ void SceneDebugUI::RenderTopBar()
             UILayout::Checkbox("Objects", &showObjects);
             UILayout::Checkbox("Statistics", &showStatistics);
             UILayout::Checkbox("Rendering", &showRendering);
-            if (ZNGraphicsContext::GetInstance().GetCommandQueue())   // not on the Mac
-                UILayout::Checkbox("G-buffer", &showGBuffer);
+            UILayout::Checkbox("G-buffer", &showGBuffer);
             if (onToolsExtras)
             {
                 ImGui::Separator();
@@ -313,41 +300,33 @@ void SceneDebugUI::RenderTopBar()
 void SceneDebugUI::RenderRendering(ZNScene* scene)
 {
     ZNGraphicsContext& gctx = ZNGraphicsContext::GetInstance();
-    ZNCommandQueue* cq = gctx.GetCommandQueue();
     UILayout::BeginTool("Rendering", &showRendering);
 
-    if (cq)   // not on the Mac
-    {
-        bool wireframe = (cq->GetViewMode() == ViewMode::Wireframe);
-        if (UILayout::Checkbox("Wireframe", &wireframe))
-            cq->SetViewMode(wireframe ? ViewMode::Wireframe : ViewMode::Lit);
+    bool wireframe = gctx.IsWireframe();
+    if (UILayout::Checkbox("Wireframe", &wireframe))
+        gctx.SetWireframe(wireframe);
 
-        // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
-        bool tearing = gctx.IsTearingAllowed();
-        if (UILayout::Checkbox("Allow Tearing", &tearing))
-            gctx.SetTearingAllowed(tearing);
+    // Needed to measure how fast a frame can be: without tearing the monitor limits the frame rate.
+    bool tearing = gctx.IsTearingAllowed();
+    if (gctx.GetCommandQueue() && UILayout::Checkbox("Allow Tearing", &tearing))   // not on the Mac
+        gctx.SetTearingAllowed(tearing);
 
-        // Off = every object issues its own draw, so that Statistics can be read before and after on an
-        // otherwise identical frame. Forced off in wireframe, which needs per-object material overrides
-        // for the selection highlight (see ZNScene::InstancingUsable).
-        bool instanced = gctx.IsInstancingEnabled();
-        ImGui::BeginDisabled(wireframe);
-        if (UILayout::Checkbox("Instanced Draws", &instanced))
-            gctx.SetInstancingEnabled(instanced);
-        ImGui::EndDisabled();
+    // Off = every object is a draw of its own, so that Statistics can be read before and after on an
+    // otherwise identical frame.
+    bool instanced = gctx.IsInstancingEnabled();
+    if (UILayout::Checkbox("Instanced Draws", &instanced))
+        gctx.SetInstancingEnabled(instanced);
 
-        // Only where the scene has any.
-        if (!spotEntries.empty())
-            UILayout::Checkbox("Spotlight Indicators", &showSpotIndicators);
-        if (!camEntries.empty())
-            UILayout::Checkbox("Camera Indicators", &showCamIndicators);
-    }
+    // Only where the scene has any.
+    if (!spotEntries.empty())
+        UILayout::Checkbox("Spotlight Indicators", &showSpotIndicators);
+    if (!camEntries.empty())
+        UILayout::Checkbox("Camera Indicators", &showCamIndicators);
     if (onDebugExtras)
         onDebugExtras();
 
-    // Bright-pass cutoff + how much of the chain is added back before ACES. Edited on the scene,
-    // not the CommandQueue, since the grade is per-scene (see ZNScene::SetBloom).
-    if (scene && (!cq || cq->HasBloomControls()))
+    // Bright-pass cutoff + how much of the chain is added back before ACES. Each scene has its own.
+    if (scene)
     {
         UILayout::Section("Bloom");
         float threshold = scene->GetBloomThreshold();
@@ -490,8 +469,9 @@ void SceneDebugUI::Render(ZNScene* scene)
     // Update indicator positions/rotations/scales every frame
     UpdateDebugEntries();
 
-    // Render indicator game objects directly (forward pass context is active)
-    RenderDebugEntries();
+    ShowDebugEntries();
+    ZNGraphicsContext::GetInstance().SetSelectedObject(
+        selection.type == SelectionType::GameObject ? static_cast<ZNGameObject*>(selection.ptr) : nullptr);
 
     // The G-buffer strip is drawn by the engine.
     ZNGraphicsContext::GetInstance().SetGBufferShown(visible && showGBuffer);
@@ -725,7 +705,7 @@ void SceneDebugUI::RenderObjects(ZNScene* scene)
                 p.albedoColor = ZNVector4(col[0], col[1], col[2], col[3]);
                 changed = true;
             }
-            // Base values — ignored on any material that has an ARM texture (see gbuffer.hlsli).
+            // Base values — ignored on any material that has an ARM texture (see gbuffer_common.hlsli).
             if (UILayout::Slider("Metallic", &p.metallic, 0.f, 1.f)) changed = true;
             if (UILayout::Slider("Roughness", &p.roughness, 0.f, 1.f)) changed = true;
             // Multipliers on the final value — the working controls on a textured model.

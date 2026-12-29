@@ -10,10 +10,9 @@ namespace ZNFramework
     class ZNCommandQueue;
     class ZNRootSignature;
     class ZNConstantBuffer;
-    class ZNDepthStencilBuffer;
     class ZNTableDescriptorHeap;
-    class ZNShader;
     class ZNCamera;
+    class ZNGameObject;
     class ZNSpotLight;
     class ZNPointLight;
     class ZNDirectionalLight;
@@ -71,10 +70,6 @@ namespace ZNFramework
             {
                 return dynamic_cast<T*>(descHeap);
             }
-            else if constexpr (std::is_base_of_v<ZNDepthStencilBuffer, T>)
-            {
-                return dynamic_cast<T*>(depthStencilBuffer);
-            }
             else
             {
                 static_assert(std::is_same_v<T, void>, "Unsupported type for GetAs");
@@ -97,10 +92,6 @@ namespace ZNFramework
         // ConstantBuffer
         void SetConstantBuffer(ZNConstantBuffer* inConstantBuffer) { constantBuffer = inConstantBuffer; }
         ZNConstantBuffer* GetConstantBuffer() const { return constantBuffer; }
-
-        // DepthStencilBuffer
-        void SetDepthStencilBuffer(ZNDepthStencilBuffer* inDepthStencilBuffer) { depthStencilBuffer = inDepthStencilBuffer; }
-        ZNDepthStencilBuffer* GetDepthStencilBuffer() const { return depthStencilBuffer; }
 
         // TableDescriptorHeap
         void SetTableDescriptorHeap(ZNTableDescriptorHeap* inDescHeap) { descHeap = inDescHeap; }
@@ -126,34 +117,23 @@ namespace ZNFramework
         void SetDirectionalLight(ZNDirectionalLight* inLight) { directionalLight = inLight; }
         ZNDirectionalLight* GetDirectionalLight() const { return directionalLight; }
 
-        // Shaders
-        void SetGBufferShader(ZNShader* inShader) { gbufferShader = inShader; }
-        ZNShader* GetGBufferShader() const { return gbufferShader; }
+        // Only the edges of all triangles, without light. What is selected stands out in it.
+        void SetWireframe(bool v) { wireframe = v; }
+        bool IsWireframe() const  { return wireframe; }
+        void SetSelectedObject(const ZNGameObject* object) { selectedObject = object; }   // only compared
+        const ZNGameObject* GetSelectedObject() const { return selectedObject; }
 
-        // Instanced GBuffer variant (world matrix comes from a per-instance StructuredBuffer
-        // instead of cbTransform) — used by ZNScene::Render() to batch objects that share a Mesh.
-        void SetGBufferInstancedShader(ZNShader* inShader) { gbufferInstancedShader = inShader; }
-        ZNShader* GetGBufferInstancedShader() const { return gbufferInstancedShader; }
-
-        // The same two without back faces, for scenes that ask for it (see ZNScene::HideBackFaces).
-        void SetGBufferFrontShaders(ZNShader* single, ZNShader* instanced) { gbufferFrontShader = single; gbufferFrontInstancedShader = instanced; }
-        ZNShader* GetGBufferFrontShader() const { return gbufferFrontShader; }
-        ZNShader* GetGBufferFrontInstancedShader() const { return gbufferFrontInstancedShader; }
-
-        // Instanced shadow-depth variant, same idea as the GBuffer one -- used by
-        // ZNScene::RenderShadow() to batch shadow casters that share a Mesh.
-        void SetShadowInstancedShader(ZNShader* inShader) { shadowInstancedShader = inShader; }
-        ZNShader* GetShadowInstancedShader() const { return shadowInstancedShader; }
+        // Drawn after the scene, like its see-through objects, without being part of it. They have to live until
+        // others are set.
+        void SetMarks(const std::vector<ZNGameObject*>& objects) { marks = objects; }
+        const std::vector<ZNGameObject*>& GetMarks() const { return marks; }
 
         // Off: only whole frames reach the monitor, which also limits the frame rate. On: as many frames
         // as possible, for measuring, with a visible break where one replaces another.
         void SetTearingAllowed(bool v) { tearingAllowed = v; }
         bool IsTearingAllowed() const  { return tearingAllowed; }
 
-        // Master switch for every instanced-draw path (GBuffer, shadow, offscreen cameras). Off
-        // means each object issues its own draw, i.e. exactly the pre-instancing behaviour -- so
-        // before/after draw-call and frame-time numbers can be taken back to back on the same
-        // scene, camera and object count instead of across two builds. Exposed in the Debug panel.
+        // Off: every object is a draw of its own, to compare the two on the same scene and camera.
         void SetInstancingEnabled(bool v) { instancingEnabled = v; }
         bool IsInstancingEnabled() const  { return instancingEnabled; }
 
@@ -174,8 +154,7 @@ namespace ZNFramework
         void  SetWaterTime(float seconds) { waterTime = seconds; }
         float GetWaterTime() const { return waterTime; }
 
-        // Whether the G-buffer strip is shown. The app's UI (SceneDebugUI) has the button for it, but
-        // the strip is drawn from the engine's ImGui pass.
+        // Whether the strip of DrawGBufferPreview is shown. The app has the button for it, the engine draws it.
         void SetGBufferShown(bool v) { gbufferShown = v; }
         bool IsGBufferShown() const { return gbufferShown; }
 
@@ -184,13 +163,7 @@ namespace ZNFramework
         ZNCommandQueue* queue = nullptr;
         ZNRootSignature* rootSignature = nullptr;
         ZNConstantBuffer* constantBuffer = nullptr;
-        ZNDepthStencilBuffer* depthStencilBuffer = nullptr;
         ZNTableDescriptorHeap* descHeap = nullptr;
-        ZNShader* gbufferShader = nullptr;
-        ZNShader* gbufferInstancedShader = nullptr;
-        ZNShader* gbufferFrontShader = nullptr;
-        ZNShader* gbufferFrontInstancedShader = nullptr;
-        ZNShader* shadowInstancedShader = nullptr;
         UnderWater underWater;
         StyleDoors styleDoors;
         DrawingMarks drawingMarks;
@@ -204,6 +177,9 @@ namespace ZNFramework
         std::vector<DiscoSource> discoSources;
         ZNDirectionalLight* directionalLight = nullptr;
         bool gbufferShown = false;
+        bool wireframe = false;
+        const ZNGameObject* selectedObject = nullptr;
+        std::vector<ZNGameObject*> marks;
 
         ZNGraphicsContext() = default;
         ~ZNGraphicsContext() = default;

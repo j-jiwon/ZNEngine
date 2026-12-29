@@ -1,7 +1,5 @@
-// Instanced variant of forward_pbr.hlsli: the world matrix comes from a per-instance
-// StructuredBuffer (indexed by SV_InstanceID) instead of cbTransform, so every object sharing a
-// Mesh is drawn into an offscreen camera's RT with a single DrawIndexedInstanced call
-// (see ZNScene::AddOffscreenCamera). Shading is identical -- forward_pbr_common.hlsli.
+// What other cameras see (ZNScene::AddOffscreenCamera, AddCubemapCapture): objects that share a mesh and a
+// material are drawn with a single call.
 //
 // The instance buffer sits at t5: the shadow map has t3 here and the light from around t4.
 #include "forward_pbr_common.hlsli"

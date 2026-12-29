@@ -28,7 +28,7 @@ namespace ZNFramework
 		std::unique_ptr<ZNRenderTexture> levels[kLevels];   // each half the size of the one before
 		std::unique_ptr<ZNPipeline> pickBright, shrink, grow;
 
-		// In HDR units. Set per scene by ZNScene::ApplyBloom.
+		// In HDR units. See ZNScene::SetBloom.
 		float threshold = 1.6f;
 	};
 }

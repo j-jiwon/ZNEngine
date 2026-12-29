@@ -77,7 +77,7 @@ private:
     void ClearDebugEntries();  // frees indicator meshes/materials/objects (owned solely here)
     void OnSceneChanged(ZNFramework::ZNScene* scene);
     void UpdateDebugEntries();
-    void RenderDebugEntries();
+    void ShowDebugEntries();
     void RenderTopBar();
     void RenderStatistics(ZNFramework::ZNScene* scene);
     void RenderRendering(ZNFramework::ZNScene* scene);

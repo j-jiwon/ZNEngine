@@ -141,7 +141,6 @@ ZNMesh* ZNWorldView::MeshFor(const ZNSim::Shape& shape, const std::string& look,
 	if (!mesh)
 	{
 		mesh.reset(CreateMeshFor(shape));
-		mesh->SetMaterial(material);
 	}
 	return mesh.get();
 }
@@ -257,8 +256,7 @@ ZNMaterial* ZNWorldView::MaterialAt(const GlowLook& look, const std::string& nam
 		const float amount = static_cast<float>(level) / (LevelsOf(glow) - 1);
 		const ZNVector3 color = glow.shades.empty() ? glow.color * (glow.idle + (1.0f - glow.idle) * amount)
 		                                            : glow.ShadeAt(amount * amount * glow.shades.back().at);
-		material.reset(Platform::CreateMaterial());
-		material->Init();
+		material = std::make_unique<ZNMaterial>();
 		MaterialParams params = base->GetParams();
 		params.emissiveColor = ZNVector4(color.x, color.y, color.z, 1.0f);
 		material->SetParams(params);
@@ -345,7 +343,6 @@ void ZNWorldView::ShowPiece(Merged& merged, int level, const std::vector<ZNSim::
 	if (!piece.mesh)
 		return;
 	ZNMaterial* material = merged.glow ? MaterialAt(*merged.glow, merged.look, level) : look.material;
-	piece.mesh->SetMaterial(material);
 	shown->SetMesh(piece.mesh.get());
 	shown->SetMaterial(material);
 }
@@ -488,7 +485,6 @@ void ZNWorldView::Build(const ZNSim::World& world)
 			Water water{ volumeHandles.size(), std::unique_ptr<ZNMesh>(Platform::CreateMesh()) };
 			BuildWaterVertices(volume, surface, 1.0f, waterVertices);
 			water.mesh->Init(waterVertices, BuildWaterIndices(surface));
-			water.mesh->SetMaterial(shown->GetMaterial());
 			shown->SetMesh(water.mesh.get());
 			shown->GetTransform().scale = ZNVector3(1.0f, 1.0f, 1.0f);
 			waters.push_back(std::move(water));
@@ -565,7 +561,6 @@ void ZNWorldView::AddFixtures(const ZNSim::World& world)
 	const auto create = [&](const std::vector<uint32>& indices) {
 		std::unique_ptr<ZNMesh> mesh(Platform::CreateMesh());
 		mesh->Init(waterVertices, indices);
-		mesh->SetMaterial(fixtureWater);
 		return mesh;
 	};
 	for (auto& [point, fixture] : found)

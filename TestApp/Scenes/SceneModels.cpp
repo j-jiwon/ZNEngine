@@ -58,18 +58,17 @@ ZNMaterial* SceneModels::MaterialFor(const MeshData& mesh, const std::vector<ZNM
     return materials[mesh.materialIndex < materials.size() ? mesh.materialIndex : 0];
 }
 
-ZNMesh* SceneModels::CreateMesh(const MeshData& data, ZNMaterial* material)
+ZNMesh* SceneModels::CreateMesh(const MeshData& data)
 {
     ZNMesh* mesh = Platform::CreateMesh();
     mesh->Init(data.vertices, data.indices);
-    mesh->SetMaterial(material);
     return mesh;
 }
 
 ZNGameObject* SceneModels::CreateObject(const MeshData& data, ZNMaterial* material, const std::string& name)
 {
     ZNGameObject* obj = new ZNGameObject();
-    obj->SetMesh(CreateMesh(data, material));
+    obj->SetMesh(CreateMesh(data));
     obj->SetMaterial(material);
     obj->SetName(name);
     return obj;

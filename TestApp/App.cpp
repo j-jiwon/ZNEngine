@@ -62,8 +62,7 @@ void TestApp::OnInitialize()
         scene->Initialize();
     };
 
-    // Eagerly initialise ALL scenes before the first frame so every scene's
-    // AddOffscreenCamera() is registered before BuildRenderGraph() runs.
+    // All of them before the first frame, so that switching is immediate.
     initializeScene("Mirror Ball", new MirrorBallScene());
     initializeScene("Vehicle", new VehicleScene());
     initializeScene("Test", new TestGameScene());

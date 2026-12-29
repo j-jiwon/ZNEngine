@@ -14,16 +14,13 @@ using namespace ZNFramework;
 
 void CCTVScene::Initialize()
 {
-    defaultShader = Platform::CreateShader();
+    defaultShader = new ZNShader();
     defaultShader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
 
-    cctvShader = Platform::CreateShader();
-    cctvShader->Load(GetResourcePath() / L"Shaders" / L"forward_pbr.hlsli");
-
-    tvUnlitShader = Platform::CreateShader();
+    tvUnlitShader = new ZNShader();
     tvUnlitShader->Load(GetResourcePath() / L"Shaders" / L"screen_unlit.hlsli");
 
-    glassShader = Platform::CreateShader();
+    glassShader = new ZNShader();
     glassShader->Load(GetResourcePath() / L"Shaders" / L"forward_lit.hlsli");
     tvUnlitShader->TargetSceneColor();
     glassShader->TargetSceneColor();
@@ -64,7 +61,6 @@ void CCTVScene::Initialize()
 
     tvScreen = new ZNGameObject();
     tvScreen->SetMesh(ZNMeshFactory::CreatePlane(0.5f));
-    tvScreen->GetMesh()->SetMaterial(tvMat);
     tvScreen->SetMaterial(tvMat);
     tvScreen->SetName("TV Screen");
     tvScreen->SetTag("TV");
@@ -79,23 +75,12 @@ void CCTVScene::Initialize()
 
     room = SceneModels::AddRoom(*this, defaultShader, glassShader, false);
 
-    // Auto-render: all scene gameObjects use their own material params through cctvShader.
-    // No manual per-object CCTV material needed.
-    AddOffscreenCamera(cctvCamera, cctvRT, "CCTV_Room", cctvShader);
+    AddOffscreenCamera(cctvCamera, cctvRT);
 }
 
 void CCTVScene::Update(float deltaTime)
 {
     ZNScene::Update(deltaTime);
-}
-
-void CCTVScene::Render()
-{
-    auto& sel = SceneDebugUI::Get().GetSelection();
-    void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
-
-    ZNScene::Render();
 }
 
 void CCTVScene::RenderUI()

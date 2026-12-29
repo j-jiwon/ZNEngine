@@ -17,6 +17,11 @@ namespace
 	SRV_REGISTER ToRegister(uint32 slot) { return static_cast<SRV_REGISTER>(static_cast<uint32>(SRV_REGISTER::t0) + slot); }
 }
 
+void RenderCommands::StartPart(const char* name)
+{
+	ZNGraphicsContext::GetInstance().GetAs<CommandQueue>()->StartPart(name);
+}
+
 void RenderCommands::Begin(ZNRenderTexture& target, bool clear)
 {
 	Begin({ &target }, &target, clear);
@@ -91,7 +96,7 @@ void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& 
 
 void RenderCommands::End()
 {
-	// Cubes are also read by code that does not know their state.
+	// SetTexture only gets a cube to read, and cannot change its state.
 	if (cube)
 		Transition(cube->GetResource(), cube->State(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 	cube = nullptr;
@@ -113,7 +118,7 @@ void RenderCommands::Prepare(uint32 width, uint32 height)
 	cmd->RSSetViewports(1, &viewport);
 	cmd->RSSetScissorRects(1, &scissor);
 
-	// Passes that do not use this class yet leave their own heap behind.
+	// ImGui leaves its own heap behind.
 	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
 	ID3D12DescriptorHeap* heap = context.GetAs<TableDescriptorHeap>()->GetDescriptorHeap().Get();
 	cmd->SetDescriptorHeaps(1, &heap);

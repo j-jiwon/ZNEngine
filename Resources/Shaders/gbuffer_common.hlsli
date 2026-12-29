@@ -1,5 +1,5 @@
-// Shared by gbuffer.hlsli and gbuffer_instanced.hlsli, which differ only in where the world matrix
-// comes from. They declare gView and gProjection at b0 before including this.
+// What is known of the surface in each pixel. For gbuffer_instanced.hlsli, which declares gView and gProjection
+// at b0 before including this.
 #include "surface_patterns.hlsli"
 
 cbuffer cbMaterial : register(b1)

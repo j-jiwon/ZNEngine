@@ -27,7 +27,7 @@ public:
     uint32       GetHeight()      const override { return height; }
     DXGI_FORMAT  GetColorFormat() const { return colorFormat; }
 
-    // What the graphics card uses it for right now. The render graph and RenderCommands share this.
+    // What the graphics card uses it for right now. RenderCommands changes it.
     D3D12_RESOURCE_STATES& State() { return state; }
     bool IsDepth() const { return depthOnly; }
 

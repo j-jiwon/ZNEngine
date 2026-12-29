@@ -7,13 +7,14 @@ namespace ZNFramework
 	class CubeRenderTexture;
 	class RenderTexture;
 
-	// Writes into the command list of the frame, and takes the places for constants and textures from the
-	// same ring buffers as the meshes.
+	// Writes into the command list of the frame, and takes places for constants and textures from
+	// ring buffers.
 	class RenderCommands : public ZNRenderCommands
 	{
 	public:
 		void Init(ID3D12GraphicsCommandList* list) { cmd = list; }
 
+		void StartPart(const char* name) override;
 		void Begin(ZNRenderTexture& target, bool clear) override;
 		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear) override;
 		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip) override;
@@ -29,9 +30,10 @@ namespace ZNFramework
 		void Draw(uint32 vertices) override;
 		void Draw(const ZNMesh& mesh, uint32 instances) override;
 
-	private:
+		// What the texture is used for next. All of the above do this themselves.
 		void Transition(RenderTexture& texture, D3D12_RESOURCE_STATES state);
 
+	private:
 		void Transition(ID3D12Resource* resource, D3D12_RESOURCE_STATES& from, D3D12_RESOURCE_STATES to);
 		void Prepare(uint32 width, uint32 height);
 
