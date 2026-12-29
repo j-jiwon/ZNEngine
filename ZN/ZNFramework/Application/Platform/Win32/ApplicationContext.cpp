@@ -202,6 +202,10 @@ void ApplicationContext::RegisterRenderCallbacks()
         if (currentScene) currentScene->Render();
     });
 
+    cmdQueue->SetSceneryCallback([this](ZNRenderCommands& commands, ZNRenderTexture& target) {
+        if (currentScene) currentScene->DrawScenery(commands, target);
+    });
+
     // Shadow pass: scene depth from directional light POV
     cmdQueue->SetShadowRenderCallback([this]() {
         if (!currentScene || !shadowDepthShader) return;

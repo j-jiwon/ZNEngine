@@ -109,6 +109,22 @@ rooms, as the files used here have none. The original files are not included.
 - Usage: Daytime environment texture used by `TestGameScene`.
 - Modifications: Converted from the source HDRI to JPEG for runtime loading (see the note below).
 
+## Earth at Night and Milky Way
+
+- Files: `Resources/Textures/earth_night.jpg`, `Resources/Textures/milky_way.jpg`
+- Creator: Solar System Scope (INOVE)
+- Source: [Solar Textures](https://www.solarsystemscope.com/textures/)
+- License: [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) — **attribution required**
+- Usage: Night lights and stars in `EarthScene`, which shows the credit on the screen.
+- Modifications: Metadata removed; the picture itself is unchanged.
+
+## Ground Pictures of the Earth (not in this repository)
+
+- `EarthScene` fetches them while running and keeps them in `Resources/Downloads/` (gitignored, not in the package).
+- Source: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)
+- License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) —
+  **non-commercial only**, and pictures or videos of the scene need the credit too.
+
 ## First-Party Assets
 
 The following assets were created by the ZNEngine author and are distributed under the same

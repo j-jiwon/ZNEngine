@@ -18,6 +18,7 @@
 #include "ZNFramework/Simulation/Rules/WalkRule.h"
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
+#include "ZNFramework/Globe/GlobePatches.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
 #include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Math/ZNTransform.h"
@@ -3360,6 +3361,183 @@ namespace
 		const ZNQuaternion negated(-b.x, -b.y, -b.z, -b.w);
 		CHECK(Near(ZNQuaternion::Slerp(a, negated, 0.5f).Rotate(v), half.Rotate(v), 1e-5f));
 	}
+
+	// ---- The globe. Places in metres, as doubles; what is drawn is floats around the eye.
+
+	bool Near(const ZNFramework::Double3& a, const ZNFramework::Double3& b, double tolerance) { return (a - b).Length() <= tolerance; }
+
+	void TestEarth()
+	{
+		using namespace ZNFramework;
+		CHECK(Near(ToPosition({ 0.0, 90.0 }), Double3{ 0.0, kEarthRadius, 0.0 }, 1e-3));
+		CHECK(Near(ToPosition({ 90.0, 0.0 }), Double3{ 0.0, 0.0, kEarthRadius }, 1e-3));
+		const LongitudeLatitude seoul = { 126.978, 37.5665 }, back = ToLongitudeLatitude(ToPosition(seoul, 500.0));
+		CHECK(std::fabs(back.longitude - seoul.longitude) < 1e-10 && std::fabs(back.latitude - seoul.latitude) < 1e-10);
+		// Seoul to Tokyo is about 1160 km.
+		const Double3 tokyo = ToPosition({ 139.6917, 35.6895 }).Normalized();
+		CHECK(std::fabs(std::acos(Double3::Dot(ToPosition(seoul).Normalized(), tokyo)) * kEarthRadius - 1.16e6) < 1.0e4);
+
+		// Squares of the map: Seoul is in 14/13970/6344, and squares side by side share their edge.
+		const LongitudeLatitude low = PlaceIn({ 14, 13970, 6344 }, 0.0, 1.0), high = PlaceIn({ 14, 13970, 6344 }, 1.0, 0.0);
+		CHECK(low.longitude < seoul.longitude && seoul.longitude < high.longitude && low.latitude < seoul.latitude && seoul.latitude < high.latitude);
+		CHECK(std::fabs(PlaceIn({ 0, 0, 0 }, 0.0, 0.0).latitude - kMapEnd) < 1e-9);
+		CHECK(PlaceIn({ 5, 7, 9 }, 1.0, 1.0).latitude == PlaceIn({ 5, 8, 10 }, 0.0, 0.0).latitude);
+	}
+
+	void TestSun()
+	{
+		using namespace ZNFramework;
+		const auto below = [](double unix) { return ToLongitudeLatitude(SunDirection(DaysFromUnix(unix))); };
+		// Equinox on 20 March 2026 at 14:46 UTC, solstices on 21 June at 08:25 and 21 December at 20:50.
+		CHECK(std::fabs(below(1774017960.0).latitude) < 0.02);
+		CHECK(std::fabs(below(1782030300.0).latitude - 23.44) < 0.01);
+		CHECK(std::fabs(below(1797886200.0).latitude + 23.44) < 0.01);
+		// At noon in Greenwich it is about there: up to 16 minutes early or late over the year.
+		double most = 0.0;
+		for (int day = 0; day < 365; ++day)
+			most = std::max(most, std::fabs(below(1767268800.0 + day * 86400.0).longitude));
+		CHECK(most > 3.9 && most < 4.2);
+		// Later the sun is further west.
+		CHECK(below(1767268800.0 + 3600.0).longitude < below(1767268800.0).longitude - 14.9);
+	}
+
+	void TestGlobeView()
+	{
+		using namespace ZNFramework;
+		GlobeView view;
+		view.LookAt({ 127.0, 37.5 }, 1.0e6);
+		CHECK(std::fabs(view.GetAltitude() - 1.0e6) < 1.0);
+		Double3 ground;
+		CHECK(view.FindGround(0.5, 0.5, ground) && Near(ground, ToPosition({ 127.0, 37.5 }), 0.01));
+		CHECK(view.FindGround(0.7, 0.5, ground) && ToLongitudeLatitude(ground).longitude > 127.5);   // east is right
+		CHECK(view.FindGround(0.5, 0.3, ground) && ToLongitudeLatitude(ground).latitude > 38.0);     // north is up
+
+		// What was grabbed stays below the mouse, also slanted and turned, and close to the ground.
+		std::mt19937 random(7);
+		std::uniform_real_distribution<double> place(0.25, 0.75), turn(-180.0, 180.0), slant(0.0, 50.0), where(-70.0, 70.0), far(2.4, 6.9);
+		int slipped = 0;   // happens when it is dragged along the horizon
+		for (int i = 0; i < 300; ++i)
+		{
+			GlobeView hand;
+			hand.LookAt({ turn(random), where(random) }, std::pow(10.0, far(random)));
+			hand.Turn(turn(random), slant(random));
+			const double x = place(random), y = place(random), toX = place(random), toY = place(random);
+			Double3 before, after;
+			if (!hand.FindGround(x, y, before) || !hand.FindGround(toX, toY, after))
+				continue;
+			hand.Grab(x, y);
+			for (int step = 1; step <= 10; ++step)
+				hand.Drag(x + (toX - x) * step / 10.0, y + (toY - y) * step / 10.0);
+			if (hand.FindGround(toX, toY, after))
+				slipped += (after - before).Length() > 1e-3 * hand.GetDistance();
+		}
+		CHECK(slipped <= 2);
+
+		// The same for the wheel.
+		view.LookAt({ 127.0, 37.5 }, 1.0e6);
+		view.FindGround(0.7, 0.3, ground);
+		view.Zoom(12.0, 0.7, 0.3);
+		for (int i = 0; i < 200; ++i)
+			view.Update(1.0 / 60.0);
+		Double3 now;
+		CHECK(view.FindGround(0.7, 0.3, now) && Near(ground, now, 100.0));
+		CHECK(std::fabs(view.GetDistance() - 1.0e6 * std::pow(0.8, 12.0)) < 1.0);
+
+		view.FlyTo({ -74.0, 40.7 }, 5.0e4);
+		for (int i = 0; i < 1200; ++i)
+			view.Update(1.0 / 60.0);
+		CHECK(Near(ToPosition(view.GetPlace()), ToPosition({ -74.0, 40.7 }), 1.0) && std::fabs(view.GetDistance() - 5.0e4) < 1.0);
+	}
+
+	// Moves the eye a little, puts the ground on the screen the way the graphics card does, in floats, and
+	// compares with doubles. In pixels of a screen 1080 high.
+	void TestGlobeIsSteady()
+	{
+		using namespace ZNFramework;
+		std::mt19937 random(3);
+		std::uniform_real_distribution<double> step(-0.01, 0.01);
+		const double pixels = 1080.0 / (2.0 * GlobeView().GetHalfHeight());
+		for (const double distance : { 200.0, 2000.0, 1.0e5, 1.0e7 })
+		{
+			GlobeView view;
+			view.LookAt({ 126.978, 37.5665 }, distance);
+			view.Turn(20.0, 45.0);
+			double worst = 0.0, worstInFloats = 0.0;
+			size_t most = 0;
+			for (int i = 0; i < 20; ++i)
+			{
+				view.Move(step(random), step(random));
+				const ZNVector3 right = view.GetRight().ToFloat(), up = view.GetUp().ToFloat(), forward = view.GetForward().ToFloat();
+				const std::vector<TileKey> patches = SelectPatches(view, 1080.0);
+				most = std::max(most, patches.size());
+				for (const TileKey& key : patches)
+				{
+					const PatchShape shape = MakePatch(key);
+					const ZNVector3 offset = (shape.middle - view.GetEye()).ToFloat();
+					for (size_t p = 0; p < shape.points.size(); p += 7)
+					{
+						const Double3 exact = shape.middle + Double3{ shape.points[p].position.x, shape.points[p].position.y, shape.points[p].position.z } - view.GetEye();
+						const double depth = Double3::Dot(exact, view.GetForward());
+						const double x = Double3::Dot(exact, view.GetRight()) / depth, y = Double3::Dot(exact, view.GetUp()) / depth;
+						if (depth <= 0.0 || std::fabs(x) > view.GetHalfWidth() || std::fabs(y) > view.GetHalfHeight())
+							continue;
+						const ZNVector3 seen = offset + shape.points[p].position;
+						worst = std::max(worst, pixels * std::fabs(ZNVector3::Dot(seen, right) / ZNVector3::Dot(seen, forward) - x));
+						worst = std::max(worst, pixels * std::fabs(ZNVector3::Dot(seen, up) / ZNVector3::Dot(seen, forward) - y));
+						// The ordinary way: places in floats, minus the eye in floats.
+						const ZNVector3 plain = (shape.middle + exact - (shape.middle - view.GetEye())).ToFloat() - view.GetEye().ToFloat();
+						worstInFloats = std::max(worstInFloats, pixels * std::fabs(ZNVector3::Dot(plain, right) / ZNVector3::Dot(plain, forward) - x));
+					}
+				}
+			}
+			std::printf("globe: %.0f m away: off by %.4f pixels (in floats all the way %.2f), %zu patches\n", distance, worst, worstInFloats, most);
+			CHECK(worst < 0.05);
+			CHECK(most > 4 && most < 400);
+		}
+	}
+
+	void TestGlobePatches()
+	{
+		using namespace ZNFramework;
+		// Everything seen is covered, by one patch only.
+		std::mt19937 random(11);
+		std::uniform_real_distribution<double> screen(0.0, 1.0), turn(-180.0, 180.0), where(-60.0, 60.0), far(2.4, 7.7), slant(0.0, 75.0);
+		int missing = 0, twice = 0, looked = 0;
+		for (int i = 0; i < 60; ++i)
+		{
+			GlobeView view;
+			view.LookAt({ turn(random), where(random) }, std::pow(10.0, far(random)));
+			view.Turn(turn(random), slant(random));
+			const std::vector<TileKey> patches = SelectPatches(view, 1080.0);
+			for (int j = 0; j < 40; ++j)
+			{
+				Double3 ground;
+				if (!view.FindGround(screen(random), screen(random), ground))
+					continue;
+				const LongitudeLatitude place = ToLongitudeLatitude(ground);
+				if (std::fabs(place.latitude) > 85.0)
+					continue;
+				int found = 0;
+				for (const TileKey& key : patches)
+				{
+					const LongitudeLatitude low = PlaceIn(key, 0.0, 1.0), high = PlaceIn(key, 1.0, 0.0);
+					found += place.longitude >= low.longitude && place.longitude < high.longitude && place.latitude >= low.latitude && place.latitude < high.latitude;
+				}
+				++looked;
+				missing += found == 0;
+				twice += found > 1;
+			}
+		}
+		CHECK(looked > 1000 && missing == 0 && twice == 0);
+
+		// All corners of a patch are on the ground, and its rim is below.
+		const PatchShape shape = MakePatch({ 14, 13970, 6344 });
+		for (const PatchShape::Point& point : shape.points)
+		{
+			const double height = (shape.middle + Double3{ point.position.x, point.position.y, point.position.z }).Length() - kEarthRadius;
+			CHECK(std::fabs(height) < 0.01 || (height < -10.0 && height > -100.0));
+		}
+	}
 }
 
 // Tests [Resources folder] [part]: without a part, everything runs. The parts do not depend on
@@ -3414,6 +3592,14 @@ int main(int argc, char** argv)
 		TestHouseCircuit(resources);
 		TestWarmWater();
 		TestHouseBoilers(resources);
+	}
+	if (part.empty() || part == "globe")
+	{
+		TestEarth();
+		TestSun();
+		TestGlobeView();
+		TestGlobeIsSteady();
+		TestGlobePatches();
 	}
 	if (part.empty() || part == "walk")
 	{

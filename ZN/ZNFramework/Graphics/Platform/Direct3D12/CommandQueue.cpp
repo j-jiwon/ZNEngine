@@ -234,6 +234,7 @@ void CommandQueue::BuildRenderGraph()
             if (ZNCamera* camera = ZNGraphicsContext::GetInstance().GetCamera())
                 effects.sky->Draw(commands, *camera, gbufferManager->Get(GBufferManager::DepthCopy), skybox, *sceneColorRT);
         }));
+        renderGraph.AddPass(std::make_unique<EffectPass>("Scenery", [this]() { if (sceneryCallback) sceneryCallback(commands, *sceneColorRT); }));
     }
 
     // --- Forward pass (composites into HDR SceneColor before post-processing) ---

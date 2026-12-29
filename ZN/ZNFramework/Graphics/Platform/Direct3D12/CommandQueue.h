@@ -91,6 +91,8 @@ public:
     void SetShadowRenderCallback(std::function<void()> cb)     { shadowRenderCallback = std::move(cb); }
     void SetLampShadowRenderCallback(std::function<void()> cb) { lampShadowRenderCallback = std::move(cb); }
     void SetGBufferRenderCallback(std::function<void()> cb)    { gbufferRenderCallback = std::move(cb); }
+    // Behind everything, over the sky.
+    void SetSceneryCallback(std::function<void(ZNRenderCommands&, ZNRenderTexture&)> cb) { sceneryCallback = std::move(cb); }
 
     // Re-import SceneColor's resource pointer after a resize (resource is recreated)
     void RefreshSceneColorResource();
@@ -197,6 +199,7 @@ private:
 
     std::function<void()> shadowRenderCallback;
     std::function<void()> lampShadowRenderCallback;
+    std::function<void(ZNRenderCommands&, ZNRenderTexture&)> sceneryCallback;
     std::function<void()> gbufferRenderCallback;
     std::vector<OffscreenCameraEntry> offscreenCameras;
     std::vector<CubemapCaptureEntry>  cubemapCaptures;

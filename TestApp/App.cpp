@@ -10,6 +10,7 @@
 #include "TestApp/Scenes/ElectricRoomScene.h"
 #include "TestApp/Scenes/BuildingScene.h"
 #include "TestApp/Scenes/PinballScene.h"
+#include "TestApp/Scenes/EarthScene.h"
 #include "TestApp/Scenes/IndoorScene.h"
 #include "TestApp/Scenes/PoolScene.h"
 #include "TestApp/Scenes/StyleDoorScene.h"
@@ -75,6 +76,7 @@ void TestApp::OnInitialize()
     initializeScene("Pool", new PoolScene());
     initializeScene("Clinic", new BuildingScene("clinic.json"));
     initializeScene("Style Doors", new StyleDoorScene());
+    initializeScene("Earth", new EarthScene());
     for (const std::string& world : IndoorScene::FindLocalWorlds())
         initializeScene(IndoorScene::TitleOf(world).c_str(), new IndoorScene(world));
 

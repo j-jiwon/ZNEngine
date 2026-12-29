@@ -80,7 +80,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;winhttp.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -112,7 +112,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;winhttp.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -133,6 +133,9 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLighting.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSky.h" />
+    <ClInclude Include="ZNFramework\Core\ZNDownload.h" />
+    <ClInclude Include="ZNFramework\Graphics\TileStore.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNDrawing.h" />
     <ClInclude Include="ZNFramework\Graphics\StyleDoors.h" />
     <ClInclude Include="ZNFramework\Graphics\DrawingMarks.h" />
@@ -258,6 +261,9 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLampShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp" />
+    <ClCompile Include="ZNFramework\Core\Platform\Win32\Download.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\TileStore.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNGlobe.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNDrawing.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />

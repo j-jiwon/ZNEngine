@@ -157,6 +157,21 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Simulation\World.cpp" />
+    <ClCompile Include="ZNFramework\Globe\Earth.cpp">
+      <!-- Looks at every patch of the ground each frame -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\GlobePatches.cpp">
+      <!-- Looks at every patch of the ground each frame -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\GlobeView.cpp" />
     <ClCompile Include="ZNFramework\Simulation\WorldFile.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp" />
@@ -190,6 +205,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ZNFramework\Math\ZNMeshCut.h" />
+    <ClInclude Include="ZNFramework\Globe\Double3.h" />
+    <ClInclude Include="ZNFramework\Globe\Earth.h" />
+    <ClInclude Include="ZNFramework\Globe\GlobePatches.h" />
+    <ClInclude Include="ZNFramework\Globe\GlobeView.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\WalkRule.h" />

@@ -23,6 +23,7 @@ namespace ZNFramework
 	class ZNMatrix4;
 	class ZNMaterial;
 	class ZNMesh;
+	class ZNRenderCommands;
 	class ZNRenderTexture;
 
 	class ZNScene
@@ -46,6 +47,8 @@ namespace ZNFramework
 		// Those that can be in this view: by mesh, with all places it is at.
 		void ForEachLampCaster(const ZNMatrix4& viewProjection, const std::function<void(ZNMesh&, const std::vector<ZNMatrix4>&)>& draw) const;
 		virtual void RenderForward();  // Forward pass for non-deferred objects (e.g., grid)
+		// Drawn by the scene itself with the shared commands: behind all objects, over the sky.
+		virtual void DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target) const {}
 		virtual void RenderUI() {}     // the scene's own panel, and its part of the shared ones
 		virtual void OnKeyboardEvent(const KeyboardEvent& event) {}
 		virtual void OnMouseEvent(const MouseEvent& event) {}   // not over panels; the camera gets them too

@@ -130,6 +130,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	                                   *surfaces[WorldPosition], *surfaces[Arm], *surfaces[Emissive] };
 	lighting->Draw(commands, textures, occlusion->GetResult(), *imageLight, *lampShadows, target);
 	sky->Draw(commands, *camera, *surfaces[DepthCopy], scene.GetSkybox(), target);
+	scene.DrawScenery(commands, target);
 	DrawForward(commands, scene, target);
 }
 
