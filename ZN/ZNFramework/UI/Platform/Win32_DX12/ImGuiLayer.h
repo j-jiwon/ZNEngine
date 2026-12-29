@@ -18,9 +18,6 @@ namespace ZNFramework::Platform::Direct3D
 		void BeginFrame() override;
 		void EndFrame() override;
 
-		ID3D12DescriptorHeap* GetSrvHeap() const { return srvHeap.Get(); }
-		ImTextureID AllocateTexture(ID3D12Device* device, D3D12_CPU_DESCRIPTOR_HANDLE srcSrv);
-		ImTextureID AllocateGrayscaleTexture(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT format);
 		ImTextureID SetTexture(ID3D12Device* device, D3D12_CPU_DESCRIPTOR_HANDLE srcSrv, int slot);
 		ImTextureID SetGrayscaleTexture(ID3D12Device* device, ID3D12Resource* resource, DXGI_FORMAT format, int slot);
 
@@ -30,7 +27,6 @@ namespace ZNFramework::Platform::Direct3D
 		bool ownUsed[kHeapSize - kFirstOwn] = {};
 
 		ComPtr<ID3D12DescriptorHeap> srvHeap;
-		int nextTextureSlot = 1; // slot 0 is reserved for font texture
 	};
 }
 #endif

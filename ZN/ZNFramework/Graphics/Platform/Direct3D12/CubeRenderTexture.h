@@ -29,7 +29,7 @@ public:
     uint32 GetMipLevels()  const { return mipLevels; }
     bool   IsDepth()       const { return depthCubes > 0; }
 
-    // What the graphics card uses it for right now. The render graph and RenderCommands share this.
+    // What the graphics card uses it for right now. RenderCommands changes it.
     D3D12_RESOURCE_STATES& State() { return state; }
 
 private:

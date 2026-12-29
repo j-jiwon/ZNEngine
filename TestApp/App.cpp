@@ -1,17 +1,17 @@
 #include "ZNFramework.h"
 #include "ZNFramework/Window/Platform/WindowPlatform.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
-#ifdef _WIN32
 #include "TestApp/Scenes/TestGameScene.h"
 #include "TestApp/Scenes/CCTVScene.h"
 #include "TestApp/Scenes/MirrorBallScene.h"
 #include "TestApp/Scenes/VehicleScene.h"
-#endif
 #include "TestApp/Scenes/FallingBallScene.h"
 #include "TestApp/Scenes/VolumeScene.h"
 #include "TestApp/Scenes/ElectricRoomScene.h"
 #include "TestApp/Scenes/BuildingScene.h"
 #include "TestApp/Scenes/PinballScene.h"
+#include "TestApp/Scenes/EarthScene.h"
+#include "TestApp/Scenes/IndoorScene.h"
 #include "TestApp/Scenes/PoolScene.h"
 #include "TestApp/Scenes/StyleDoorScene.h"
 #include "TestApp/Scenes/SceneManager.h"
@@ -62,14 +62,11 @@ void TestApp::OnInitialize()
         scene->Initialize();
     };
 
-    // Eagerly initialise ALL scenes before the first frame so every scene's
-    // AddOffscreenCamera() is registered before BuildRenderGraph() runs.
-#ifdef _WIN32   // these need models and other cameras, which only the D3D12 renderer has
+    // All of them before the first frame, so that switching is immediate.
     initializeScene("Mirror Ball", new MirrorBallScene());
     initializeScene("Vehicle", new VehicleScene());
     initializeScene("Test", new TestGameScene());
     initializeScene("CCTV", new CCTVScene());
-#endif
     initializeScene("Falling Ball", new FallingBallScene());
     initializeScene("Pinball", new PinballScene());
     initializeScene("Volumes", new VolumeScene());
@@ -78,6 +75,9 @@ void TestApp::OnInitialize()
     initializeScene("Pool", new PoolScene());
     initializeScene("Clinic", new BuildingScene("clinic.json"));
     initializeScene("Style Doors", new StyleDoorScene());
+    initializeScene("Earth", new EarthScene());
+    for (const std::string& world : IndoorScene::FindLocalWorlds())
+        initializeScene(IndoorScene::TitleOf(world).c_str(), new IndoorScene(world));
 
     // Wire up SceneManager so ImGui buttons can trigger switches
     std::vector<std::string> names;

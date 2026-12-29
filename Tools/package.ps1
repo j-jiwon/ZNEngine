@@ -33,11 +33,14 @@ if (-not (Test-Path $dll)) { throw "Required runtime DLL not found at $dll" }
 Copy-Item $dll $stage
 
 # Runtime assets. Shaders are compiled at load time, so they must ship.
-foreach ($d in @("Shaders", "Models", "Textures", "Worlds")) {
+foreach ($d in @("Shaders", "Models", "Textures", "Worlds", "Globe")) {
     $src = Join-Path $root "Resources\$d"
     if (-not (Test-Path $src)) { throw "Missing Resources\$d" }
     Copy-Item $src (Join-Path $stage "Resources\$d") -Recurse
 }
+# Worlds that are not part of the project.
+$local = Join-Path $stage "Resources\Worlds\Local"
+if (Test-Path $local) { Remove-Item $local -Recurse -Force }
 
 # Runtime recordings stay ignored under Resources\Logs. PackageAssets holds a tracked default so
 # every checkout ships the same recording and "Load Log" works on first launch.

@@ -10,18 +10,17 @@ using namespace ZNFramework;
 void ZNApplicationContext::SetScene(ZNScene* scene)
 {
 	currentScene = scene;
-	ZNScene::SetActiveScene(scene); // inactive scenes' offscreen passes skip their geometry work
+	ZNScene::SetActiveScene(scene);
 	if (!scene)
 		return;
 
-	// Every scene is initialized before the first frame, so what there is only one of (what is reflected,
-	// the sky, the bloom) has to be set again for the scene that is shown.
-	scene->ApplyEnvCubemap();
-	scene->ApplySkybox();
-	scene->ApplyBloom();
+	// What there is only one of has to be set again for the scene that is shown.
+	ZNGraphicsContext::GetInstance().SetSoftCorners(scene->GetSoftCorners());
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
 	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 	ZNGraphicsContext::GetInstance().SetDrawingMarks({});
+	ZNGraphicsContext::GetInstance().SetMarks({});
+	ZNGraphicsContext::GetInstance().SetSelectedObject(nullptr);
 
 	if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow())
 		FitCamera(window->Width(), window->Height());
@@ -31,7 +30,7 @@ void ZNApplicationContext::FitCamera(uint32 width, uint32 height)
 {
 	ZNCamera* camera = currentScene ? currentScene->GetCamera() : nullptr;
 	if (camera && width > 0 && height > 0)
-		camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / static_cast<float>(height), 0.1f, 100.0f);
+		camera->SetPerspective(camera->GetFieldOfView(), static_cast<float>(width) / static_cast<float>(height), camera->GetNearest(), camera->GetFarthest());
 }
 
 void ZNApplicationContext::OnMouseEvent(MouseEvent event)

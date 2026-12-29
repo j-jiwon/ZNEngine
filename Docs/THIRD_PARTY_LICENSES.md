@@ -109,6 +109,40 @@ rooms, as the files used here have none. The original files are not included.
 - Usage: Daytime environment texture used by `TestGameScene`.
 - Modifications: Converted from the source HDRI to JPEG for runtime loading (see the note below).
 
+## Earth at Night and Milky Way
+
+- Files: `Resources/Textures/earth_night.jpg`, `Resources/Textures/earth_clouds.jpg`, `Resources/Textures/milky_way.jpg`
+- Creator: Solar System Scope (INOVE)
+- Source: [Solar Textures](https://www.solarsystemscope.com/textures/)
+- License: [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) — **attribution required**
+- Usage: Night lights, clouds and stars in `EarthScene`, which shows the credit on the screen.
+- Modifications: Metadata removed. The clouds are made smaller (8192 to 4096 pixels across); the other two pictures are unchanged.
+
+## Ground Pictures of the Earth (not in this repository)
+
+- `EarthScene` fetches them while running and keeps them in `Resources/Downloads/` (gitignored, not in the package).
+- Source: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)
+- License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) —
+  **non-commercial only**, and pictures or videos of the scene need the credit too.
+
+## Heights of the Earth (not in this repository)
+
+- `EarthScene` fetches them while running and keeps them in `Resources/Downloads/` (gitignored, not in the package).
+- `Resources/Globe/ground.json`, a map of land and sea in squares of 2.8 degrees, is made from them and is in the repository.
+- Source: Mapzen Terrain Tiles, [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/), with the
+  [attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) they ask for:
+  - ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736
+  - Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017
+  - Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich
+  - Canada terrain data contains information licensed under the Open Government Licence – Canada
+  - Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers
+  - Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
+  - Mexico terrain data source: INEGI, Continental relief, 2016
+  - New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved)
+  - Norway terrain data © Kartverket
+  - United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved
+  - United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
+
 ## First-Party Assets
 
 The following assets were created by the ZNEngine author and are distributed under the same

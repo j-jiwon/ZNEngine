@@ -1,5 +1,4 @@
-# Builds on Windows and on a Mac. On the Mac TestApp has the scenes made of world files, drawn in Metal
-# with simple light; the rest of the renderer still needs D3D12.
+# Builds on Windows and on a Mac, with the same scenes. The Mac draws them in Metal.
 #   cmake -S . -B Build/CMake                        (Mac: add -DCMAKE_BUILD_TYPE=Release)
 #   cmake --build Build/CMake --config Release -j 8
 #   ctest --test-dir Build/CMake -C Release -j 6 --output-on-failure
@@ -48,16 +47,17 @@ target_compile_definitions(Jolt PUBLIC JPH_CROSS_PLATFORM_DETERMINISTIC $<$<CONF
 # so that it stays that way and the tests need nothing else. ZN brings it along: the app only asks for ZN.
 file(GLOB_RECURSE SIM_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Simulation/*.cpp ZN/ZNFramework/Simulation/*.h)
 file(GLOB MATH_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Math/*.cpp ZN/ZNFramework/Math/*.h)
-add_library(ZNSim STATIC ${SIM_FILES} ${MATH_FILES})
+file(GLOB GLOBE_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Globe/*.cpp ZN/ZNFramework/Globe/*.h)
+add_library(ZNSim STATIC ${SIM_FILES} ${MATH_FILES} ${GLOBE_FILES})
 target_include_directories(ZNSim PUBLIC ZN ZN/ZNFramework/ThirdParty)
 target_link_libraries(ZNSim PRIVATE Jolt)
-optimize_always(${SIM_FILES} ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework/Math/ZNVector3.cpp)
+optimize_always(${SIM_FILES} ZN/ZNFramework/Globe/Climate.cpp ZN/ZNFramework/Globe/Earth.cpp ZN/ZNFramework/Globe/GlobePatches.cpp ZN/ZNFramework/Globe/Heights.cpp ZN/ZNFramework/Globe/Weather.cpp ZN/ZNFramework/Globe/WindLines.cpp ZN/ZNFramework/Math/ZNMeshCut.cpp ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework/Math/ZNVector3.cpp)
 
 # ---- Tests: checks the world without a window.
 add_executable(Tests Tests/main.cpp)
 target_link_libraries(Tests PRIVATE ZNSim)
 enable_testing()
-foreach(group basics house clinic walk waves volumes pinball)
+foreach(group basics house clinic walk waves volumes pinball globe)
 	add_test(NAME ${group} COMMAND Tests "${CMAKE_SOURCE_DIR}/Resources" ${group})
 endforeach()
 
@@ -67,8 +67,9 @@ set_target_properties(Jolt ZNSim Tests PROPERTIES FOLDER World)
 if(APPLE)
 	find_program(GLSLANG NAMES glslang glslangValidator)
 	find_program(SPIRV_CROSS spirv-cross)
-	if(NOT GLSLANG OR NOT SPIRV_CROSS)
-		message(WARNING "Only the world and its tests are built. For TestApp: brew install glslang spirv-cross")
+	find_package(assimp QUIET)   # reads the models
+	if(NOT GLSLANG OR NOT SPIRV_CROSS OR NOT assimp_FOUND)
+		message(WARNING "Only the world and its tests are built. For TestApp: brew install glslang spirv-cross assimp")
 		return()
 	endif()
 	enable_language(OBJCXX)
@@ -80,7 +81,8 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias)
+			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines
+			forward_pbr_instanced forward_lit forward_unlit screen_unlit grid)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})
 			string(REGEX REPLACE ".*:" "" entry ${stage})
@@ -104,9 +106,9 @@ endif()
 
 # ---- ZN: the engine. Files of one platform are in folders with its name.
 file(GLOB_RECURSE ENGINE_FILES CONFIGURE_DEPENDS ZN/ZNFramework/*.cpp ZN/ZNFramework/*.h ZN/ZNFramework/*.mm)
-list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/(Math|Simulation)/|/ThirdParty/Jolt/")
+list(FILTER ENGINE_FILES EXCLUDE REGEX "/ZNFramework/(Math|Simulation|Globe)/|/ThirdParty/Jolt/")
 if(APPLE)
-	list(FILTER ENGINE_FILES EXCLUDE REGEX "/Platform/(Direct3D12|Win32|Win32_DX12)/|/ThirdParty/DirectX/|imgui_impl_(dx12|win32)|/AssimpLoader")
+	list(FILTER ENGINE_FILES EXCLUDE REGEX "/Platform/(Direct3D12|Win32|Win32_DX12)/|/ThirdParty/DirectX/|imgui_impl_(dx12|win32)")
 else()
 	list(FILTER ENGINE_FILES EXCLUDE REGEX "/Platform/(Mac|Metal)/|imgui_impl_metal")
 endif()
@@ -115,14 +117,14 @@ target_include_directories(ZN PUBLIC ZN/ZNFramework ZN/ZNFramework/ThirdParty/im
 target_link_libraries(ZN PUBLIC ZNSim)
 if(APPLE)
 	target_compile_options(ZN PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
-	target_link_libraries(ZN PUBLIC "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore"
-		"-framework CoreGraphics" "-framework ImageIO")
+	target_link_libraries(ZN PUBLIC assimp::assimp "-framework Cocoa" "-framework Metal" "-framework MetalKit" "-framework QuartzCore"
+		"-framework CoreGraphics" "-framework ImageIO" "-framework AudioToolbox")
 else()
 	target_include_directories(ZN PUBLIC Library/Include)
 	target_compile_definitions(ZN PUBLIC UNICODE _UNICODE PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 	target_compile_options(ZN PRIVATE /EHa)
 	target_link_directories(ZN PUBLIC "Library/Lib/$<IF:$<CONFIG:Debug>,Debug,Release>")
-	target_link_libraries(ZN PUBLIC d3d12 dxgi xaudio2 d3dcompiler DirectXTex assimp-vc143-mt)
+	target_link_libraries(ZN PUBLIC d3d12 dxgi xaudio2 winhttp d3dcompiler DirectXTex assimp-vc143-mt)
 endif()
 optimize_always(
 	ZN/ZNFramework/Graphics/Panorama.cpp
@@ -131,11 +133,8 @@ optimize_always(
 	ZN/ZNFramework/Scene/BasinMesh.cpp
 	TestApp/Scenes/Hero.cpp)
 
-# ---- TestApp: the scenes. On the Mac without those that load models or have other cameras.
+# ---- TestApp: the scenes.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)
-if(APPLE)
-	list(FILTER APP_FILES EXCLUDE REGEX "/TestApp/Vehicle/|/Scenes/(CCTVScene|MirrorBallScene|SceneModels|TestGameScene|VehicleScene)")
-endif()
 add_executable(TestApp ${APP_FILES})
 target_include_directories(TestApp PRIVATE .)
 target_link_libraries(TestApp PRIVATE ZN)

@@ -10,12 +10,10 @@ public:
 
     void Initialize()            override;
     void Update(float deltaTime) override;
-    void Render()                override;
 
 private:
     ZNFramework::ZNShader* defaultShader     = nullptr;
     ZNFramework::ZNShader* glassShader       = nullptr;
-    ZNFramework::ZNShader* envCaptureShader  = nullptr; // forward_pbr.hlsli, used only for the env cubemap capture
 
     SceneModels::Model mirrorBall;  // Metallic 1.0 / Roughness 0.0, deferred pass
     SceneModels::Model glassBall;   // Translucent glass, forward pass

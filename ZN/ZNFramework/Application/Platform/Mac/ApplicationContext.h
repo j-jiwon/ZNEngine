@@ -7,17 +7,10 @@
 
 namespace ZNFramework
 {
-	class RenderCommands;
-	class RenderTexture;
 	class Window;
-	class ZNAntialias;
-	class ZNDrawing;
-	class ZNBloom;
-	class ZNRenderTexture;
-	class ZNSceneDrawer;
-	class ZNToneMapping;
+	class ZNFrameDrawer;
 
-	// For .mm files only. Draws with what is written on the common layer: ZNSceneDrawer and the effects.
+	// For .mm files only.
 	class ApplicationContext : public ZNApplicationContext
 	{
 	public:
@@ -29,17 +22,11 @@ namespace ZNFramework
 
 	private:
 		void OnResize(uint32 width, uint32 height);
-		void Render(RenderCommands& commands, RenderTexture& screen);
 
 		Window*             window = nullptr;
 		id<MTLCommandQueue> queue = nil;
 		ImGuiLayer          imgui;
 
-		std::unique_ptr<ZNRenderTexture> sceneColor, picture, drawnPicture;
-		std::unique_ptr<ZNSceneDrawer>   drawer;
-		std::unique_ptr<ZNBloom>         bloom;
-		std::unique_ptr<ZNToneMapping>   toneMapping;
-		std::unique_ptr<ZNDrawing>         drawing;
-		std::unique_ptr<ZNAntialias>     antialias;
+		std::unique_ptr<ZNFrameDrawer> drawer;
 	};
 }

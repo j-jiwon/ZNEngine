@@ -13,6 +13,8 @@
 // An elevator is called with the buttons beside its doors and in its cab. Going up its pump needs a lot of
 // electricity, going down only its valve a little; without any it stops where it is.
 // V: walk through it, up the stairs as well. The doors are taken out meanwhile, as they cannot open.
+// All of it can be shown, or one storey like a floor plan (F goes through them): cut through at the height of
+// a hand, without ceilings, every room with its name and the color of its part of the building.
 // X: walls see-through or solid. L: night. The panel hides storeys, furniture and each kind of pipe.
 class BuildingScene : public WorldScene
 {
@@ -22,6 +24,7 @@ public:
     void Initialize() override;
     void Update(float deltaTime) override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
+    void RenderUI() override;
 
 private:
     float GetTopSpeed() const override { return 20.0f; }   // a bath takes minutes
@@ -33,11 +36,19 @@ private:
     void OnView(View view) override;
     void Open();
     void ShowWalls(Showing showing);
+    void ShowStorey(int index);         // -1: all of the building. Moves the camera there
+    void ApplyStorey(int index);        // only what is shown
+    void ColorRooms();
+    void LookAtStorey(int before);
+    bool IsShown(const std::string& group) const;
+    void FindRooms();
+    void RenderRooms();
     void ShowPart(size_t index, bool shown);
     bool RenderWater(ZNSim::Simulation& simulation);
     bool RenderPower(ZNSim::Simulation& simulation);
     void RenderElevators(ZNSim::Simulation& simulation, bool& changed);
     void RenderView();
+    void RenderZones();
     void Choose(const char* heading, const std::vector<std::string>& names, int& shown);
     void ClickPanel(const ZNSim::World& world, const std::string& panel);
     void FindPanels(const ZNSim::World& world);
@@ -81,11 +92,31 @@ private:
 
     int tab = 0, shownMain = 0, shownPanel = 0;   // in the panel
     Showing walls = Showing::SeeThrough;
-    struct Storey { std::string name, group; bool shown = true; };
+    struct Storey { std::string name, group; bool shown = true; float floor = 0.0f; bool rooms = false; };
     std::vector<Storey> storeys;   // from the top
+    int  shownStorey = -1;         // the one of the floor plan, or all
+    int  planBefore = -1;          // walking, to put back afterwards
+    // How each of the two is set, kept while the other is shown.
+    struct Setting { Showing walls; std::vector<bool> parts; };
+    Setting whole, plan;
+    ZNFramework::ZNVector3 wholePosition;
+    float wholePitch = 0.0f, wholeYaw = 0.0f, wholeSpeed = 5.0f;   // of the camera
+
+    struct RoomShown
+    {
+        std::string name, number;   // "Waiting / activity area", "1DC1"
+        std::string group;
+        int         zone = 0;
+        std::vector<ZNFramework::ZNVector3> outline;
+        ZNFramework::ZNVector3 middle;   // of its widest part
+        float       width = 0.0f, depth = 0.0f;   // of that, m
+    };
+    std::vector<RoomShown>   rooms;
+    std::vector<std::string> zones;   // their names, in the order of the colors
     std::vector<bool> partsShown;
     bool opened = false;   // the file is read when the scene is shown for the first time
     bool doors = true;
+    bool ceilings = true;    // seen from outside, without a roof, they look like floors
     struct { Showing walls; bool furniture; } before = {};   // walking, to put back afterwards
     bool night = false, wantsDaylight = false;   // the light is changed before the next frame, not while one is drawn
 };

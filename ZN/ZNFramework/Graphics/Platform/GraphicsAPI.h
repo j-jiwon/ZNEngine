@@ -2,6 +2,7 @@
 #include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Graphics/TextureFormat.h"
 #include <filesystem>
+#include "ZNFramework/Graphics/ZNPicture.h"
 #include <memory>
 #include <string>
 
@@ -11,7 +12,6 @@ namespace ZNFramework
 	class ZNCommandQueue;
 	class ZNSwapChain;
 	class ZNRootSignature;
-	class ZNShader;
 	class ZNMesh;
 	class ZNTexture;
 	class ZNRenderTexture;
@@ -19,8 +19,6 @@ namespace ZNFramework
 	class ZNCubeTexture;
 	class ZNConstantBuffer;
 	class ZNTableDescriptorHeap;
-	class ZNDepthStencilBuffer;
-	class ZNMaterial;
 	class ZNModelLoader;
 	class ZNDirectionalLight;
 	class ZNSpotLight;
@@ -37,33 +35,31 @@ namespace ZNFramework::Platform
 		ZNCommandQueue* CreateCommandQueue();
 		ZNSwapChain* CreateSwapChain();
 		ZNRootSignature* CreateRootSignature();
-		ZNShader* CreateShader();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
 		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
+		ZNPicture ReadPicture(const std::vector<uint8>& file);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
-		ZNDepthStencilBuffer* CreateDepthStencilBuffer();
-		ZNMaterial* CreateMaterial();
-		ZNModelLoader* CreateModelLoader();
+		uint64 GetUIImage(ZNRenderTexture& texture, int slot);
 	}
 	namespace Native = Direct3D;
 #elif defined(__APPLE__)
-	// What a scene needs. The rest of the list above belongs to the D3D12 renderer.
+	// What a scene needs. The rest of the list above is only for the D3D12 classes.
 	namespace Metal
 	{
 		ZNGraphicsDevice* CreateGraphicsDevice();
-		ZNShader* CreateShader();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
-		ZNMaterial* CreateMaterial();
 		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
+		ZNPicture ReadPicture(const std::vector<uint8>& file);
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
+		uint64 GetUIImage(ZNRenderTexture& texture, int slot);
 	}
 	namespace Native = Metal;
 #endif
@@ -82,10 +78,6 @@ namespace ZNFramework::Platform
 	{
 		return Native::CreatePipeline(desc);
 	}
-	inline ZNShader* CreateShader()
-	{
-		return Native::CreateShader();
-	}
 	inline ZNMesh* CreateMesh()
 	{
 		return Native::CreateMesh();
@@ -94,14 +86,16 @@ namespace ZNFramework::Platform
 	{
 		return Native::CreateTexture();
 	}
-	inline ZNMaterial* CreateMaterial()
-	{
-		return Native::CreateMaterial();
-	}
 	// From a panorama picture. The same picture at the same size is loaded once and shared.
 	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb)
 	{
 		return Native::LoadCubeTexture(path, faceSize, srgb);
+	}
+
+	// The values in a picture file (png, jpg) as they are, without matching colors. Throws when it cannot.
+	inline ZNPicture ReadPicture(const std::vector<uint8>& file)
+	{
+		return Native::ReadPicture(file);
 	}
 
 	inline ZNGraphicsDevice* CreateGraphicsDevice()
@@ -109,7 +103,15 @@ namespace ZNFramework::Platform
 		return Native::CreateGraphicsDevice();
 	}
 
+	// For ImGui::Image, in this frame. Not between Begin and End. A slot is a place for one
+	// picture; 8 to 47 are for the app.
+	inline uint64 GetUIImage(ZNRenderTexture& texture, int slot)
+	{
+		return Native::GetUIImage(texture, slot);
+	}
+
 	// The same on every platform.
+	ZNModelLoader* CreateModelLoader();
 	ZNDirectionalLight* CreateDirectionalLight();
 	ZNSpotLight* CreateSpotLight();
 	ZNPointLight* CreatePointLight();
@@ -135,14 +137,6 @@ namespace ZNFramework::Platform
 	inline ZNTableDescriptorHeap* CreateTableDescriptorHeap()
 	{
 		return Native::CreateTableDescriptorHeap();
-	}
-	inline ZNDepthStencilBuffer* CreateDepthStencilBuffer()
-	{
-		return Native::CreateDepthStencilBuffer();
-	}
-	inline ZNModelLoader* CreateModelLoader()
-	{
-		return Native::CreateModelLoader();
 	}
 #endif
 }

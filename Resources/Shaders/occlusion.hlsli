@@ -11,7 +11,7 @@ cbuffer cbOcclusion : register(b0)
     row_major float4x4 projection;
     row_major float4x4 lightViewProj;
     float3 cameraPosition; float shadowMapSize;   // 0: no shadow map
-    float3 toLight;        float padding;
+    float3 toLight;        float softCorners;     // m, how far from corners of rooms it still gets darker. 0: not at all
 };
 
 Texture2D worldPosTexture : register(t0);
@@ -23,14 +23,14 @@ SamplerState clamped : register(s2);
 
 static const float GOLDEN = 2.39996323f;
 
-float Openness(float3 at, float3 normal, float2 uv, float noise)
+// Looks `reach` metres around, but at most `most` of the picture.
+float Openness(float3 at, float3 normal, float2 uv, float noise, float reach, float most, float strength)
 {
     static const int kSamples = 18;
     const float distance = length(at - cameraPosition);
-    const float reach = clamp(0.14f * distance, 0.12f, 0.9f);
     const float3 inView = mul(float4(at, 1.f), view).xyz;
     const bool  flat = projection._44 > 0.5f;   // orthographic
-    const float2 spread = min(0.5f * reach * float2(projection._11, projection._22) / (flat ? 1.f : max(inView.z, 0.05f)), 0.2f);
+    const float2 spread = min(0.5f * reach * float2(projection._11, projection._22) / (flat ? 1.f : max(inView.z, 0.05f)), most);
 
     float hidden = 0.f;
     [loop] for (int i = 0; i < kSamples; ++i)
@@ -45,7 +45,7 @@ float Openness(float3 at, float3 normal, float2 uv, float noise)
         const float  above = dot(to, normal) - (0.004f + 0.003f * distance);
         hidden += max(above, 0.f) / sqrt(square + 1e-5f) * saturate(1.f - square / (reach * reach));
     }
-    return pow(saturate(1.f - 2.1f * hidden / kSamples), 1.4f);
+    return pow(saturate(1.f - strength * hidden / kSamples), 1.4f);
 }
 
 float Sunlight(float3 at, float3 normal, float noise)
@@ -112,5 +112,8 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const float3 normal = normalize(normalTexture.Load(int3(input.pos.xy, 0)).xyz * 2.f - 1.f);
     const float  noise = PixelNoise(input.pos.xy);
     const float  sun = dot(normal, toLight) > 0.f ? Sunlight(at.xyz, normal, noise) : 0.f;
-    return float4(Openness(at.xyz, normal, input.uv, noise), sun, 0.f, 1.f);
+    float open = Openness(at.xyz, normal, input.uv, noise, clamp(0.14f * length(at.xyz - cameraPosition), 0.12f, 0.9f), 0.2f, 2.1f);
+    [branch] if (softCorners > 0.f)
+        open *= Openness(at.xyz, normal, input.uv, frac(noise + 0.5f), softCorners, 0.35f, 1.5f);
+    return float4(open, sun, 0.f, 1.f);
 }

@@ -8,10 +8,10 @@ using namespace ZNFramework;
 
 void MirrorBallScene::Initialize()
 {
-    defaultShader = Platform::CreateShader();
+    defaultShader = new ZNShader();
     defaultShader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
 
-    glassShader = Platform::CreateShader();
+    glassShader = new ZNShader();
     glassShader->Load(GetResourcePath() / L"Shaders" / L"forward_lit.hlsli");
     glassShader->TargetSceneColor();
     glassShader->EnableAlphaBlend();
@@ -165,11 +165,7 @@ void MirrorBallScene::Initialize()
     // deferred lighting pass's reflection term (metallic/roughness-weighted, see
     // deferred_lighting.hlsli). The mirror ball's own meshes are excluded so the capture
     // isn't taken from inside its own geometry.
-    envCaptureShader = Platform::CreateShader();
-    envCaptureShader->Load(GetResourcePath() / L"Shaders" / L"forward_pbr.hlsli");
-
-    AddCubemapCapture(ZNVector3(0.f, 1.55f, 0.1f), 0.05f, 10.f, 512,
-        "MirrorBallEnvCube", envCaptureShader, mirrorBall.objects);
+    AddCubemapCapture(ZNVector3(0.f, 1.55f, 0.1f), 0.05f, 10.f, 512, mirrorBall.objects);
 
     // Visible background skybox — separate from the reflection cubemap above; drawn
     // wherever the camera doesn't see room geometry (e.g. through the window).
@@ -227,13 +223,4 @@ void MirrorBallScene::Update(float deltaTime)
     }
 
     SetDiscoSources(discoSources);
-}
-
-void MirrorBallScene::Render()
-{
-    auto& sel = SceneDebugUI::Get().GetSelection();
-    void* selPtr = (sel.type == SceneDebugUI::SelectionType::GameObject) ? sel.ptr : nullptr;
-    ZNGraphicsContext::GetInstance().GetCommandQueue()->SetWireframeSelectedObject(selPtr);
-
-    ZNScene::Render();
 }

@@ -288,6 +288,15 @@ namespace ZNSim
 		float     air = 20.0f;   // Celsius
 	};
 
+	// A room of a building. Rules do not need it, people do.
+	struct Room
+	{
+		std::string name;
+		std::string group;                // the storey, as in Object::group
+		float       floor = 0.0f;         // its height
+		std::vector<ZNVector3> outline;   // around the floor, one corner after the other in either direction
+	};
+
 	// The initial placement: what a world file describes.
 	struct WorldDesc
 	{
@@ -297,6 +306,7 @@ namespace ZNSim
 		std::vector<CircuitPart> circuit;
 		std::vector<PipePart>   plumbing;
 		std::vector<Elevator>   elevators;
+		std::vector<Room>       rooms;
 	};
 
 	struct Object
@@ -383,6 +393,8 @@ namespace ZNSim
 		std::vector<Cab>&       GetCabs()       { return cabs; }
 		const std::vector<Cab>& GetCabs() const { return cabs; }
 
+		const std::vector<Room>& GetRooms() const { return rooms; }
+
 		// Named switches that people or programs flip and rules read. All off in a new world.
 		void SetControl(const std::string& name, bool on);
 		bool IsControlOn(const std::string& name) const { return controls.count(name) != 0; }
@@ -410,6 +422,7 @@ namespace ZNSim
 		std::vector<PipeFlow> pipeFlows;
 		std::vector<Elevator> elevators;
 		std::vector<Cab> cabs;
+		std::vector<Room> rooms;
 		std::unordered_set<std::string> controls;   // the ones that are on
 		unsigned            controlChanges = 0;
 	};

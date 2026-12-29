@@ -8,7 +8,6 @@ namespace ZNFramework
 {
 	class ZNMesh;
 	class ZNMaterial;
-	class ZNShader;
 	class ZNMatrix4;
 
 	class ZNGameObject
@@ -18,8 +17,6 @@ namespace ZNFramework
 		virtual ~ZNGameObject() = default;
 
 		virtual void Update(float deltaTime) {}
-		virtual void Render();
-		virtual void RenderShadow(const ZNMatrix4& lightViewProj, ZNShader* shadowShader);
 
 		void SetMesh(ZNMesh* inMesh) { mesh = inMesh; }
 		void SetMaterial(ZNMaterial* inMaterial) { material = inMaterial; }
@@ -43,9 +40,7 @@ namespace ZNFramework
 			sLastFrameVertices  = sVertices;  sVertices  = 0;
 		}
 
-		// For batched instanced draws (see ZNScene::Render()), which issue one DrawIndexedInstanced
-		// for N objects instead of N calls to Render() — the stats it would have recorded still
-		// need to land somewhere so Stats panel numbers (draw calls, triangles) stay meaningful.
+		// Called by ZNSceneDrawer for the numbers in Statistics. One draw can show many objects.
 		static void RecordDrawCall(int triangleCount, int vertexCount)
 		{
 			++sDrawCalls;

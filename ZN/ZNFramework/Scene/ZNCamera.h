@@ -33,6 +33,10 @@ namespace ZNFramework
 		// Up and down, in radians. Keeps the rest of the perspective.
 		void SetFieldOfView(float fov);
 		float GetFieldOfView() const { return fieldOfView; }
+		// What is nearer or farther is not drawn, m. Counts from the next SetPerspective() on.
+		void SetRange(float nearZ, float farZ) { nearest = nearZ; farthest = farZ; }
+		float GetNearest() const { return nearest; }
+		float GetFarthest() const { return farthest; }
 		void SetOrthographic(float width, float height, float nearZ, float farZ);
 
 		// Camera transform
@@ -64,6 +68,8 @@ namespace ZNFramework
 		// from the held key set. The vector is normalized (so diagonals aren't faster) then scaled
 		// by moveSpeed*deltaTime. Call once per frame from the app loop, not per key event.
 		void ProcessMovement(const ZNVector3& localIntent, float deltaTime);
+		// Over a plan: the keys move it along the ground and straight up, whichever way it looks.
+		void SetLevel(bool on) { level = on; }
 		void ProcessMouse(const MouseEvent& event);
 
 		// Matrix getters
@@ -89,6 +95,7 @@ namespace ZNFramework
 		ZNMatrix4 projectionMatrix;
 		float fieldOfView = 3.14159265f / 4.0f;
 		float aspectRatio = 0.0f;   // 0: no perspective yet
+		bool  level = false;
 		float nearest = 0.1f, farthest = 100.0f;
 
 		// Transform-based camera

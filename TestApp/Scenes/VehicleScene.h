@@ -24,11 +24,10 @@ public:
 
     void Initialize()            override;
     void Update(float deltaTime) override;
-    void Render()                override;
     void RenderUI()         override;
 
     // One shared mesh+material per class; spawned tracks reuse it and only differ by transform
-    // (no per-object GPU buffer; material is mesh-bound, so no ambiguity — see ZNGameObject::Render).
+    // (no per-object GPU buffer), so all of a class are one draw.
     ZNFramework::ZNMesh*     GetClassMesh(Vehicle::ObjectClass c) const;
     ZNFramework::ZNMaterial* GetClassMaterial(Vehicle::ObjectClass c) const;
 
@@ -65,8 +64,7 @@ private:
     // Spawns a shared-mesh car instance (root + child meshes); caller sets root position/rotation.
     ZNFramework::ZNObjectHandle SpawnCarInstance(const CarModel& car, const std::string& name, const std::string& tag);
     // Repaints egoCarModel.mats[0] (the body shell) red, restoring every other material to its loaded
-    // colour (from egoBaseMatParams). Material is mesh-bound (ZNGameObject::Render), so this is how a
-    // single shared mesh gets a different colour.
+    // colour (from egoBaseMatParams). The ego has a model of its own for this.
     void ApplyEgoPaint();
     void UpdateLaneDashes(float scrollDelta);
     void RenderPlayback();   // in the bar
@@ -83,9 +81,6 @@ private:
     void TickRecording();         // called each Update while recording: grab new sensor frames
 
     ZNFramework::ZNShader* mainShader      = nullptr;
-    ZNFramework::ZNShader* offscreenShader = nullptr; // forward_pbr for the surround/top-down RTs
-    // forward_pbr_instanced counterpart: batches shared-mesh tracks in those same five passes.
-    ZNFramework::ZNShader* offscreenInstancedShader = nullptr;
 
     ZNFramework::ZNGameObject* ego = nullptr;
     CarModel carModel;      // plain, shared by Car-class tracks

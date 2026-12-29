@@ -2132,6 +2132,11 @@ def main():
         if elevators:
             file.write('\n  ],\n  "elevators": [\n')
             file.write(",\n".join("    " + json.dumps(entry) for entry in elevators))
+        if rooms:
+            heights = dict(storeys.values())
+            file.write('\n  ],\n  "rooms": [\n')
+            file.write(",\n".join("    " + json.dumps({"name": name, "group": min(heights, key=lambda g: abs(heights[g] - floor)), "floor": round(floor, 3) + 0.0,
+                                                     "outline": [[round(x, 3) + 0.0, round(z, 3) + 0.0] for x, z in corners]}) for name, floor, corners in rooms))
         file.write("\n  ]\n}\n")
     # "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every corner,
     # three corner numbers of every triangle. All numbers have 4 bytes, little-endian.

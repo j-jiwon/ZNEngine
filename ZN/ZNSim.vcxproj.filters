@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="Globe">
+      <UniqueIdentifier>{3b0c5f0e-6c0b-5d0a-9a52-7f1f0e6b7c11}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Math">
       <UniqueIdentifier>{d5daf32f-f6c3-574f-9e04-89338df8b449}</UniqueIdentifier>
     </Filter>
@@ -12,6 +15,69 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="ZNFramework\Globe\Earth.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\GlobePatches.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\GlobeView.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\Heights.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\SolarSystem.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\Climate.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\Climate.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\Weather.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\Weather.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\WeatherAhead.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\WeatherAhead.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\WindLines.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\WindLines.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\SpaceView.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\SolarSystem.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\SpaceView.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\Heights.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\Double3.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\Earth.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\GlobePatches.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\GlobeView.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp">
       <Filter>Math</Filter>
     </ClCompile>
@@ -31,6 +97,9 @@
       <Filter>Math</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Math\ZNMatrix4.cpp">
+      <Filter>Math</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Math\ZNMeshCut.cpp">
       <Filter>Math</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Math\ZNQuaternion.cpp">

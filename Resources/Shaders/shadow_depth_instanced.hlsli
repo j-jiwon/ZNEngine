@@ -1,5 +1,4 @@
-// Instanced variant of shadow_depth.hlsli: every object sharing a mesh casts its shadow in a single
-// call (see ZNScene::RenderShadow). No pixel shader: depth is written by the rasterizer.
+// Shadows of the sun and of lamps: objects sharing a mesh are drawn in a single call. No pixel shader: depth is written by the rasterizer.
 
 cbuffer cbShadowViewProj : register(b0)
 {

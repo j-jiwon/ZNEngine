@@ -11,6 +11,11 @@ namespace ZNFramework::Platform::Metal
 		texture->Init(width, height, ToMetal(format), depth);
 		return texture;
 	}
+
+	uint64 GetUIImage(ZNRenderTexture& texture, int)
+	{
+		return reinterpret_cast<uint64>((__bridge void*)static_cast<RenderTexture&>(texture).GetGray());
+	}
 }
 
 void RenderTexture::Init(uint32 width, uint32 height, MTLPixelFormat format, bool withDepth)
@@ -35,8 +40,22 @@ void RenderTexture::Wrap(id<MTLTexture> inTexture)
 	if (!inTexture)
 		throw std::runtime_error("could not make a texture");
 	texture = inTexture;
+	gray = nil;
 	depth = nil;
 	empty = depthEmpty = true;
+}
+
+id<MTLTexture> RenderTexture::GetGray()
+{
+	if (texture.pixelFormat != kDepthFormat && texture.pixelFormat != MTLPixelFormatR32Float)
+		return texture;
+	if (!gray)
+		gray = [texture newTextureViewWithPixelFormat:texture.pixelFormat
+		                                  textureType:MTLTextureType2D
+		                                       levels:NSMakeRange(0, 1)
+		                                       slices:NSMakeRange(0, 1)
+		                                      swizzle:MTLTextureSwizzleChannelsMake(MTLTextureSwizzleRed, MTLTextureSwizzleRed, MTLTextureSwizzleRed, MTLTextureSwizzleOne)];
+	return gray;
 }
 
 void RenderTexture::Resize(uint32 width, uint32 height)

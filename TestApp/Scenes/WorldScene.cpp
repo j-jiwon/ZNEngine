@@ -15,10 +15,10 @@ using namespace ZNFramework;
 WorldScene::WorldScene(std::string worldFile)
     : worldFile(std::move(worldFile)), view(*this)
 {
-    shader.reset(Platform::CreateShader());
+    shader.reset(new ZNShader());
     shader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
     const auto loadSeeThrough = [](const wchar_t* file) {
-        ZNShader* loaded = Platform::CreateShader();
+        ZNShader* loaded = new ZNShader();
         loaded->Load(GetResourcePath() / L"Shaders" / file);
         loaded->TargetSceneColor();
         loaded->EnableAlphaBlend();
@@ -26,7 +26,7 @@ WorldScene::WorldScene(std::string worldFile)
         return loaded;
     };
     volumeShader.reset(loadSeeThrough(L"volume.hlsli"));
-    waterShader.reset(Platform::CreateShader());
+    waterShader.reset(new ZNShader());
     waterShader->Load(GetResourcePath() / L"Shaders" / L"water.hlsli");
     waterShader->TargetSceneColor();
     waterShader->ReadScene();
@@ -273,15 +273,25 @@ void WorldScene::AddFixtureWater(ZNVector4 color)
     view.SetFixtureWater(water, drops);
 }
 
+void WorldScene::AddPictureLook(const char* look, const std::filesystem::path& picture, float roughness, float glow)
+{
+    MaterialData data;
+    data.params.roughness = roughness;
+    data.params.albedoColor = ZNVector4(1.0f, 1.0f, 1.0f, 1.0f);
+    data.texturePaths[static_cast<size_t>(TextureType::Albedo)] = picture.wstring();
+    if (glow > 0.0f)
+    {
+        data.params.emissiveColor = ZNVector4(glow, glow, glow, 1.0f);
+        data.texturePaths[static_cast<size_t>(TextureType::Emissive)] = picture.wstring();
+    }
+    materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), data));
+    view.SetLook(look, materials.back().get());
+    lookMaterials[look].solid = materials.back().get();
+}
+
 void WorldScene::AddBallLook(const char* look)
 {
-    MaterialData ball;
-    ball.params.roughness = 0.35f;
-    ball.params.albedoColor = ZNVector4(1.0f, 1.0f, 1.0f, 1.0f);
-    ball.texturePaths[static_cast<size_t>(TextureType::Albedo)] =
-        (GetResourcePath() / L"Textures" / L"ball_stripes.png").wstring();
-    materials.emplace_back(ZNMaterialFactory::CreatePBRFromData(shader.get(), ball));
-    view.SetLook(look, materials.back().get());
+    AddPictureLook(look, GetResourcePath() / L"Textures" / L"ball_stripes.png", 0.35f);
 }
 
 void WorldScene::LoadWorldFile()

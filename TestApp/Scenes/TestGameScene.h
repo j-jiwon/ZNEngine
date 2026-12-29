@@ -10,7 +10,6 @@ public:
 
     void Initialize() override;
     void Update(float deltaTime) override;
-    void Render() override;
     void RenderUI() override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
 

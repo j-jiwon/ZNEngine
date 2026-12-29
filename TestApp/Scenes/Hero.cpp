@@ -480,7 +480,6 @@ void Hero::Build(ZNScene& scene, const Looks& looks)
     const auto show = [&](Part& part, ZNMaterial* look, const std::vector<uint32>& indices, const char* name) {
         part.mesh.reset(Platform::CreateMesh());
         part.mesh->Init(part.vertices, indices);
-        part.mesh->SetMaterial(look);
         part.object = new ZNGameObject();
         part.object->SetName(name);
         part.object->SetMesh(part.mesh.get());

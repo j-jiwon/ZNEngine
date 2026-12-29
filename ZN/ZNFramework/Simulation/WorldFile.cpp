@@ -562,6 +562,31 @@ namespace
 		return part;
 	}
 
+	Room ReadRoom(const json& j, size_t index)
+	{
+		const std::string at = "rooms[" + std::to_string(index) + "]";
+		CheckKeys(j, at, { "name", "group", "floor", "outline" });
+		Room room;
+		room.name = ReadName(j, at);
+		if (j.contains("group"))
+		{
+			if (!j["group"].is_string())
+				Fail(at + ".group: expected a name");
+			room.group = j["group"].get<std::string>();
+		}
+		if (j.contains("floor"))
+			room.floor = ReadNumber(j["floor"], at + ".floor");
+		if (!j.contains("outline") || !j["outline"].is_array() || j["outline"].size() < 3)
+			Fail(at + ": needs an 'outline' of three points or more");
+		for (const json& point : j["outline"])
+		{
+			if (!point.is_array() || point.size() != 2 || !point[0].is_number() || !point[1].is_number())
+				Fail(at + ".outline: expected [x, z]");
+			room.outline.push_back(ZNVector3(point[0].get<float>(), room.floor, point[1].get<float>()));
+		}
+		return room;
+	}
+
 	Elevator ReadElevator(const json& j, size_t index)
 	{
 		const std::string at = "elevators[" + std::to_string(index) + "]";
@@ -912,7 +937,7 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 	try
 	{
 		const json root = json::parse(text);
-		CheckKeys(root, "world", { "gravity", "air", "meshes", "objects", "walls", "ramps", "volumes", "circuit", "plumbing", "elevators" });
+		CheckKeys(root, "world", { "gravity", "air", "meshes", "objects", "walls", "ramps", "volumes", "circuit", "plumbing", "elevators", "rooms" });
 
 		WorldDesc desc;
 		Meshes meshes;
@@ -984,6 +1009,14 @@ bool ZNSim::ParseWorld(const std::string& text, WorldDesc& out, std::string& err
 			for (const json& j : root["elevators"])
 				desc.elevators.push_back(ReadElevator(j, desc.elevators.size()));
 			CheckElevators(desc);
+		}
+
+		if (root.contains("rooms"))
+		{
+			if (!root["rooms"].is_array())
+				Fail("rooms: expected a list");
+			for (const json& j : root["rooms"])
+				desc.rooms.push_back(ReadRoom(j, desc.rooms.size()));
 		}
 
 		std::unordered_set<std::string> names;

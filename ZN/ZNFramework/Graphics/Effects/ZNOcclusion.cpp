@@ -17,7 +17,7 @@ namespace
 		float cameraPosition[3];
 		float shadowMapSize;
 		float toLight[3];
-		float padding;
+		float softCorners;
 	};
 	static_assert(sizeof(OcclusionConstants) == 224);
 }
@@ -58,6 +58,8 @@ void ZNOcclusion::Draw(ZNRenderCommands& commands, ZNRenderTexture& worldPositio
 		constants.lightViewProj = sun->GetLightViewProjectionMatrix();
 		constants.shadowMapSize = static_cast<float>(shadowMap.GetWidth());
 	}
+
+	constants.softCorners = context.GetSoftCorners();
 
 	commands.Begin(*raw);
 	commands.SetPipeline(*find);

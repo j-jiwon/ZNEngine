@@ -80,7 +80,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;winhttp.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -112,7 +112,7 @@
     </Link>
     <Lib>
       <AdditionalOptions>/ignore:4006 %(AdditionalOptions)</AdditionalOptions>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
+      <AdditionalDependencies>d3d12.lib;dxgi.lib;xaudio2.lib;winhttp.lib;d3dcompiler.lib;DirectXTex.lib;assimp-vc143-mt.lib;</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)Library\Lib\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Lib>
   </ItemDefinitionGroup>
@@ -124,7 +124,6 @@
     <ClInclude Include="ZNFramework\ThirdParty\DirectX\d3dx12.h" />
     <ClInclude Include="ZNFramework.h" />
     <ClInclude Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNBloom.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNAntialias.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNOcclusion.h" />
@@ -133,42 +132,40 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLighting.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSky.h" />
+    <ClInclude Include="ZNFramework\Core\ZNDownload.h" />
+    <ClInclude Include="ZNFramework\Graphics\EarthTiles.h" />
+    <ClInclude Include="ZNFramework\Graphics\TileLoader.h" />
+    <ClInclude Include="ZNFramework\Graphics\TileStore.h" />
+    <ClInclude Include="ZNFramework\Graphics\ZNPicture.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNPlanets.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNWeather.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\GlobeConstants.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNDrawing.h" />
     <ClInclude Include="ZNFramework\Graphics\StyleDoors.h" />
     <ClInclude Include="ZNFramework\Graphics\DrawingMarks.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNToneMapping.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h" />
     <ClInclude Include="ZNFramework\Graphics\Lights\DirectionalLight.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ImGuiRenderPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\EffectPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h" />
     <ClInclude Include="ZNFramework\Graphics\Lights\SpotLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Lights\PointLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Lights\ForwardLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h" />
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ShaderCompiler.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\Panorama.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\CubeCapturePass.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Material.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.h" />
     <ClInclude Include="ZNFramework\Graphics\AssimpLoader.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.h" />
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\GraphicsAPI.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNConstantBuffer.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNDepthStencilBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNGraphicsContext.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNLight.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNMaterial.h" />
@@ -179,7 +176,6 @@
     <ClInclude Include="ZNFramework\Graphics\ZNModelLoader.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNRootSignature.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNShader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ViewMode.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNSwapChain.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNGraphicsDevice.h" />
@@ -196,8 +192,10 @@
     <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
     <ClInclude Include="ZNFramework\Scene\WaterMesh.h" />
     <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h" />
+    <ClInclude Include="ZNFramework\Scene\ZNFrameDrawer.h" />
     <ClInclude Include="ZNFramework\Scene\BasinMesh.h" />
     <ClInclude Include="ZNFramework\Scene\ZNWorldView.h" />
+    <ClInclude Include="ZNFramework\Audio\SoundMixer.h" />
     <ClInclude Include="ZNFramework\Audio\ZNAudio.h" />
     <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h" />
     <ClInclude Include="ZNFramework\ThirdParty\imgui\imconfig.h" />
@@ -237,8 +235,8 @@
     <ClInclude Include="ZNFramework\UI\ZNImGuiLayer.h" />
     <ClInclude Include="ZNFramework\UI\ImGuiAnchor.h" />
     <ClInclude Include="ZNFramework\UI\ImGuiSetup.h" />
+    <ClInclude Include="ZNFramework\UI\GBufferPreview.h" />
     <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.h" />
-    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ZNFramework\Application\Platform\ApplicationPlatform.h" />
@@ -247,10 +245,10 @@
     <ClCompile Include="ZNFramework\Application\ZNApplication.cpp" />
     <ClCompile Include="ZNFramework\Application\ZNApplicationContext.cpp" />
     <ClCompile Include="ZNFramework\UI\ImGuiSetup.cpp" />
+    <ClCompile Include="ZNFramework\UI\GBufferPreview.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CommandQueue.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ConstantBuffer.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\DirectX\DDSTextureLoader12.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNBloom.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNAntialias.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNOcclusion.cpp" />
@@ -258,18 +256,22 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLampShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp" />
+    <ClCompile Include="ZNFramework\Core\Platform\Win32\Download.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\EarthTiles.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\TileLoader.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNGlobe.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNPlanets.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNWeather.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNDrawing.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNToneMapping.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Lights\DirectionalLight.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Lights\SpotLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Lights\PointLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Lights\ForwardLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShaderCompiler.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\CubeRenderTexture.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Panorama.cpp">
@@ -280,11 +282,9 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp" />
     <ClCompile Include="ZNFramework\Graphics\AssimpLoader.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp" />
@@ -293,6 +293,7 @@
     <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNFrameDrawer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -325,7 +326,6 @@
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_tables.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_widgets.cpp" />
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp" />
-    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp" />
     <ClCompile Include="ZNFramework\Window\Platform\Win32\Window.cpp" />
     <ClCompile Include="ZNFramework\Scene\ZNCamera.cpp" />
     <ClCompile Include="ZNFramework\Core\ZNTimer.cpp" />

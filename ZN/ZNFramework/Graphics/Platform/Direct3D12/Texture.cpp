@@ -2,6 +2,7 @@
 #include "GraphicsDevice.h"
 #include "CommandQueue.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"
+#include "ZNFramework/Graphics/ZNPicture.h"
 #include "DirectX/DDSTextureLoader12.h"
 #include <filesystem>
 #include <iomanip>
@@ -27,6 +28,22 @@ namespace ZNFramework::Platform::Direct3D
 	ZNTexture* CreateTexture()
 	{
 		return new Texture();
+	}
+
+	ZNPicture ReadPicture(const std::vector<uint8>& file)
+	{
+		ScratchImage loaded, converted;
+		HRESULT hr = ::LoadFromWICMemory(file.data(), file.size(), WIC_FLAGS_FORCE_RGB | WIC_FLAGS_IGNORE_SRGB, nullptr, loaded);
+		if (SUCCEEDED(hr) && loaded.GetMetadata().format != DXGI_FORMAT_R8G8B8A8_UNORM)
+			hr = ::Convert(*loaded.GetImage(0, 0, 0), DXGI_FORMAT_R8G8B8A8_UNORM, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, converted);
+		if (FAILED(hr)) ThrowTextureFailure("decode", "<picture in memory>", hr);
+
+		const Image& image = converted.GetImageCount() > 0 ? *converted.GetImage(0, 0, 0) : *loaded.GetImage(0, 0, 0);
+		ZNPicture picture = { static_cast<uint32>(image.width), static_cast<uint32>(image.height), {} };
+		picture.pixels.reserve(image.width * image.height * 4);
+		for (size_t row = 0; row < image.height; ++row)
+			picture.pixels.insert(picture.pixels.end(), image.pixels + row * image.rowPitch, image.pixels + row * image.rowPitch + image.width * 4);
+		return picture;
 	}
 }
 

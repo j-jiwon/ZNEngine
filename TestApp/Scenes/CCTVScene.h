@@ -14,12 +14,10 @@ public:
 
     void Initialize()             override;
     void Update(float deltaTime)  override;
-    void Render()                 override;
     void RenderUI()          override;
 
 private:
     ZNFramework::ZNShader* defaultShader  = nullptr;
-    ZNFramework::ZNShader* cctvShader    = nullptr; // forward_lit for offscreen pass
     ZNFramework::ZNShader* tvUnlitShader = nullptr; // screen_unlit for TV display
     ZNFramework::ZNShader* glassShader   = nullptr; // forward + alpha blend, room.glb transparent materials (e.g. window glass)
 

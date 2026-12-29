@@ -65,4 +65,8 @@ imgui.ini
 
 Build/
 nul
+# Pictures of the ground, fetched while running
+Resources/Downloads/
+# Worlds that stay on this computer
+Resources/Worlds/Local/
 Resources/Logs/

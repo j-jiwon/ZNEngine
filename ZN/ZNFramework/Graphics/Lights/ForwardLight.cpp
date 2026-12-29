@@ -3,6 +3,7 @@
 #include "ZNFramework/Graphics/ZNLight.h"
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 using namespace ZNFramework;
 
@@ -50,5 +51,24 @@ ForwardLight ForwardLight::Current(float shadowMapSize)
 		result.shadowMapWidth = result.shadowMapHeight = shadowMapSize;
 	}
 	result.time = context.GetWaterTime();
+	return result;
+}
+
+ForwardLamps ForwardLamps::Current()
+{
+	ForwardLamps result = {};
+	for (const ZNPointLight* light : ZNGraphicsContext::GetInstance().GetPointLights())
+	{
+		if (!light || result.count == static_cast<int>(std::size(result.lamps)))
+			continue;
+		Lamp& lamp = result.lamps[result.count++];
+		Set(lamp.position, light->GetPosition());
+		Set(lamp.color, light->GetColor());
+		lamp.intensity = light->GetIntensity();
+		lamp.radius = light->GetRadius();
+		lamp.constant = light->GetConstantAttenuation();
+		lamp.linear = light->GetLinearAttenuation();
+		lamp.quadratic = light->GetQuadraticAttenuation();
+	}
 	return result;
 }

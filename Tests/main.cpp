@@ -1,5 +1,6 @@
 // Headless checks for ZNSim. Links ZNSim only: if this builds, the world needs no renderer.
 //   Tests.exe [Resources folder]
+#include "ZNFramework/Audio/SoundMixer.h"   // only a header
 #include "ZNFramework/Simulation/Rules/CircuitRule.h"
 #include "ZNFramework/Simulation/Rules/HeatRule.h"
 #include "ZNFramework/Simulation/Rules/PlumbingRule.h"
@@ -18,13 +19,22 @@
 #include "ZNFramework/Simulation/Rules/WalkRule.h"
 #include "ZNFramework/Simulation/Rules/WaveRule.h"
 #include "ZNFramework/Simulation/WorldFile.h"
+#include "ZNFramework/Globe/Climate.h"
+#include "ZNFramework/Globe/GlobePatches.h"
+#include "ZNFramework/Globe/SpaceView.h"
+#include "ZNFramework/Globe/WeatherAhead.h"
+#include "ZNFramework/Globe/WindLines.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
+#include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Math/ZNTransform.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include <future>
 #include <fstream>
 #include <map>
 #include <string>
@@ -2564,6 +2574,95 @@ namespace
 		return person;
 	}
 
+	// Seen from above. Negative where they look down.
+	float AreaOf(const std::vector<ZNVector3>& corners)
+	{
+		float area = 0.0f;
+		for (size_t i = 0; i + 2 < corners.size(); i += 3)
+			area += 0.5f * ZNVector3::Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).y;
+		return area;
+	}
+
+	// How a floor plan is made: walls cut through at some height, closed where they are cut.
+	void TestMeshCut()
+	{
+		const auto box = [](ZNVector3 low, ZNVector3 high, std::vector<ZNVector3>& out) {
+			const auto at = [&](int i) { return ZNVector3(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z); };
+			for (const auto& [a, b, c, d] : { std::array{ 0, 4, 6, 2 }, { 1, 3, 7, 5 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 2, 3, 1 }, { 4, 5, 7, 6 } })
+				out.insert(out.end(), { at(a), at(b), at(c), at(a), at(c), at(d) });
+		};
+		const auto areaAt = [](const std::vector<ZNVector3>& corners, float height, float* highest = nullptr) {
+			ZNFramework::Outline edge;
+			std::vector<ZNVector3> top;
+			const std::vector<ZNVector3> below = ZNFramework::CutAbove(corners, height, edge);
+			if (highest)
+			{
+				*highest = -100.0f;
+				for (const ZNVector3& corner : below)
+					*highest = std::max(*highest, corner.y);
+			}
+			ZNFramework::FillOutline(edge, height, top);
+			return AreaOf(top);
+		};
+		std::vector<ZNVector3> wall;
+		box({ 1.0f, 0.0f, 2.0f }, { 4.0f, 3.0f, 2.5f }, wall);
+		float highest = 0.0f;
+		CHECK(std::fabs(areaAt(wall, 1.2f, &highest) - 1.5f) < 1e-4f && highest == 1.2f);
+		CHECK(areaAt(wall, 3.5f, &highest) == 0.0f && highest == 3.0f);   // all of it is below
+		ZNFramework::Outline none;
+		CHECK(ZNFramework::CutAbove(wall, -1.0f, none).empty() && none.empty());
+
+		// Turned, and two that go into each other: no hole where they overlap.
+		std::vector<ZNVector3> turned;
+		for (const ZNVector3& corner : wall)
+			turned.push_back(ZNQuaternion::FromAxisAngle(ZNVector3(0, 1, 0), 0.5f).Rotate(corner));
+		CHECK(std::fabs(areaAt(turned, 1.2f) - 1.5f) < 1e-3f);
+		box({ 2.0f, 0.0f, 1.0f }, { 2.5f, 3.0f, 4.0f }, wall);
+		CHECK(std::fabs(areaAt(wall, 1.2f) - (1.5f + 1.5f - 0.25f)) < 1e-4f);
+
+		// A pipe is hollow: its inner side goes around the other way.
+		std::vector<ZNVector3> pipe, inner;
+		box({ 0.0f, 0.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, pipe);
+		box({ 0.5f, 0.0f, 0.5f }, { 1.5f, 2.0f, 1.5f }, inner);
+		for (size_t i = 0; i < inner.size(); i += 3)
+			pipe.insert(pipe.end(), { inner[i], inner[i + 2], inner[i + 1] });
+		CHECK(std::fabs(areaAt(pipe, 1.0f) - 3.0f) < 1e-4f);
+	}
+
+	// The rooms of both buildings: each on a storey, and filled exactly.
+	void TestRooms(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		for (const auto& [file, count] : { std::pair("duplex.json", 21), std::pair("clinic.json", 269) })
+		{
+			CHECK(LoadWorld(resources / "Worlds" / file, desc, error) && desc.rooms.size() == static_cast<size_t>(count));
+			int wrong = 0;
+			for (const Room& room : desc.rooms)
+			{
+				ZNFramework::Outline around;
+				float area = 0.0f;
+				for (size_t i = 0; i < room.outline.size(); ++i)
+				{
+					const ZNVector3 a = room.outline[i], b = room.outline[(i + 1) % room.outline.size()];
+					around.push_back({ a, b });
+					area += 0.5f * (a.x * b.z - b.x * a.z);
+				}
+				std::vector<ZNVector3> corners;
+				ZNFramework::FillOutline(around, room.floor, corners);
+				if (std::fabs(AreaOf(corners) - std::fabs(area)) > 0.002f * std::fabs(area) + 0.01f || room.group.empty())
+				{
+					std::printf("%s: %.2f m2 instead of %.2f\n", room.name.c_str(), AreaOf(corners), std::fabs(area));
+					++wrong;
+				}
+			}
+			CHECK(wrong == 0);
+		}
+		CHECK(ParseWorld(R"({"rooms":[{"name":"a","group":"g","floor":2,"outline":[[0,0],[1,0],[1,1]]}]})", desc, error) && desc.rooms[0].outline[2].y == 2.0f);
+		CHECK(!ParseWorld(R"({"rooms":[{"name":"a","outline":[[0,0],[1,0]]}]})", desc, error));
+		CHECK(!ParseWorld(R"({"rooms":[{"name":"a","outline":[[0,0],[1,0,2],[1,1]]}]})", desc, error));
+	}
+
 	// A second building, made by the same script with settings only.
 	void TestClinic(const std::filesystem::path& resources)
 	{
@@ -2882,6 +2981,54 @@ namespace
 		for (const Object& object : sim.GetWorld().GetObjects())
 			if (object.moves || object.walk)
 				CHECK(object.pose.position.y > -3.0f && object.pose.position.y < 1.5f);
+	}
+
+	void TestSoundMixer()
+	{
+		using namespace ZNFramework;
+		constexpr size_t kFrames = 4096;
+		const auto tone = [](float hertz) {
+			std::vector<float> samples(kFrames);
+			for (size_t i = 0; i < kFrames; ++i)
+				samples[i] = 0.5f * std::sin(6.2831853f * hertz * i / ZNAudio::kSampleRate);
+			return samples;
+		};
+		struct Loud { float left = 0.0f, right = 0.0f; };
+		const auto loudness = [&](SoundMixer& mixer, size_t skipped = 0) {
+			std::vector<float> out(2 * kFrames);
+			mixer.Fill(out.data(), kFrames);
+			Loud loud;
+			for (size_t i = skipped; i < kFrames; ++i)
+				loud = { std::max(loud.left, std::fabs(out[2 * i])), std::max(loud.right, std::fabs(out[2 * i + 1])) };
+			return loud;
+		};
+
+		SoundMixer mixer;
+		const int low = mixer.Add(tone(200.0f)), high = mixer.Add(tone(4000.0f));
+		CHECK(loudness(mixer).left == 0.0f);
+		// From the left, then it is over.
+		mixer.Play(low, 1.0f, -1.0f, 1.0f);
+		const Loud left = loudness(mixer);
+		CHECK(left.left > 0.45f && left.left < 0.55f && left.right < 0.01f);
+		CHECK(loudness(mixer, 200).left < 0.01f);
+		// Slower: twice as long.
+		mixer.Play(low, 1.0f, 0.0f, 0.5f);
+		const Loud middle = loudness(mixer);
+		CHECK(std::fabs(middle.left - middle.right) < 1e-4f && middle.left > 0.3f);
+		CHECK(loudness(mixer).left > 0.3f);
+		CHECK(loudness(mixer, 200).left < 0.01f);
+		// Under water the low sound is left.
+		mixer.SetMuffled(1.0f);
+		mixer.Play(low, 1.0f, -1.0f, 1.0f);
+		CHECK(loudness(mixer, 1000).left > 0.35f);
+		mixer.Play(high, 1.0f, -1.0f, 1.0f);
+		CHECK(loudness(mixer, 1000).left < 0.05f);
+		// Too many, and one that is not there.
+		mixer.SetMuffled(0.0f);
+		for (int i = 0; i < 100; ++i)
+			mixer.Play(low, 1.0f, 0.0f, 1.0f);
+		mixer.Play(99, 1.0f, 0.0f, 1.0f);
+		CHECK(loudness(mixer).left <= 1.0f);
 	}
 
 	void TestStyleDoors(const std::filesystem::path& resources)
@@ -3269,6 +3416,715 @@ namespace
 		const ZNQuaternion negated(-b.x, -b.y, -b.z, -b.w);
 		CHECK(Near(ZNQuaternion::Slerp(a, negated, 0.5f).Rotate(v), half.Rotate(v), 1e-5f));
 	}
+
+	// ---- The globe. Places in metres, as doubles; what is drawn is floats around the eye.
+
+	bool Near(const ZNFramework::Double3& a, const ZNFramework::Double3& b, double tolerance) { return (a - b).Length() <= tolerance; }
+
+	void TestEarth()
+	{
+		using namespace ZNFramework;
+		CHECK(Near(ToPosition({ 0.0, 90.0 }), Double3{ 0.0, kEarthRadius, 0.0 }, 1e-3));
+		CHECK(Near(ToPosition({ 90.0, 0.0 }), Double3{ 0.0, 0.0, kEarthRadius }, 1e-3));
+		const LongitudeLatitude seoul = { 126.978, 37.5665 }, back = ToLongitudeLatitude(ToPosition(seoul, 500.0));
+		CHECK(std::fabs(back.longitude - seoul.longitude) < 1e-10 && std::fabs(back.latitude - seoul.latitude) < 1e-10);
+		// Seoul to Tokyo is about 1160 km.
+		const Double3 tokyo = ToPosition({ 139.6917, 35.6895 }).Normalized();
+		CHECK(std::fabs(std::acos(Double3::Dot(ToPosition(seoul).Normalized(), tokyo)) * kEarthRadius - 1.16e6) < 1.0e4);
+
+		// Squares of the map: Seoul is in 14/13970/6344, and squares side by side share their edge.
+		const LongitudeLatitude low = PlaceIn({ 14, 13970, 6344 }, 0.0, 1.0), high = PlaceIn({ 14, 13970, 6344 }, 1.0, 0.0);
+		CHECK(low.longitude < seoul.longitude && seoul.longitude < high.longitude && low.latitude < seoul.latitude && seoul.latitude < high.latitude);
+		CHECK(std::fabs(PlaceIn({ 0, 0, 0 }, 0.0, 0.0).latitude - kMapEnd) < 1e-9);
+		CHECK(PlaceIn({ 5, 7, 9 }, 1.0, 1.0).latitude == PlaceIn({ 5, 8, 10 }, 0.0, 0.0).latitude);
+	}
+
+	void TestSolarSystem()
+	{
+		using namespace ZNFramework;
+		constexpr double kDegrees = 57.29577951308232;
+		const Double3 north = EclipticNorth();
+		const auto longitude = [&](const Double3& at) {
+			return std::atan2(Double3::Dot(at, Double3::Cross(Double3{ 1.0, 0.0, 0.0 }, north)), at.x) * kDegrees; };
+		const auto seen = [](Body body, double days) { return PositionOf(body, days) - PositionOf(Body::Earth, days); };
+		const auto apart = [&](Body a, Body b, double days) {
+			return std::acos(std::clamp(Double3::Dot(seen(a, days).Normalized(), seen(b, days).Normalized()), -1.0, 1.0)) * kDegrees; };
+
+		// The example of Meeus, 12 April 1992.
+		const Double3 moon = seen(Body::Moon, DaysFromUnix(703036800.0 - 69.0));
+		CHECK(std::fabs(longitude(moon) - 133.1627) < 0.003);
+		CHECK(std::fabs(std::asin(Double3::Dot(moon.Normalized(), north)) * kDegrees + 3.2291) < 0.005);
+		CHECK(std::fabs(moon.Length() - 3.684097e8) < 3e4);
+		std::printf("solar system: the Moon at %.4f %.4f, %.0f km\n", longitude(moon), std::asin(Double3::Dot(moon.Normalized(), north)) * kDegrees, moon.Length() / 1000.0);
+
+		// Total eclipses of the sun: 21 August 2017, 8 April 2024, 2 August 2027, where they were longest.
+		struct Eclipse { double unix; LongitudeLatitude place; };
+		for (const Eclipse& each : { Eclipse{ 1503339932.0, { -87.7, 37.0 } }, { 1712600240.0, { -104.1, 25.3 } }, { 1817201210.0, { 33.2, 25.5 } } })
+		{
+			const double days = DaysFromUnix(each.unix);
+			const auto left = [&](const LongitudeLatitude& place) {
+				return SunLeft(TurnFromEarth(ToPosition(place), days), seen(Body::Sun, days), seen(Body::Moon, days), InfoOf(Body::Moon).radius); };
+			std::printf("solar system: %.4f of the sun left in the eclipse, %.2f a little north\n", left(each.place), left({ each.place.longitude, each.place.latitude + 12.0 }));
+			CHECK(left(each.place) < 0.001);
+			CHECK(left({ each.place.longitude, each.place.latitude + 12.0 }) > 0.1);
+		}
+		// The Moon in the shadow of the Earth, 14 March 2025 at 06:59, and two weeks later not.
+		const auto moonLit = [&](double days) { return SunLeft(seen(Body::Moon, days), seen(Body::Sun, days), Double3{}, kEarthRadius); };
+		CHECK(moonLit(DaysFromUnix(1741935540.0)) < 0.001);
+		CHECK(moonLit(DaysFromUnix(1741935540.0) + 14.0) == 1.0);
+
+		// Jupiter close to Saturn on 21 December 2020: 0.1 degrees. Mars at its nearest on 27 August 2003.
+		CHECK(apart(Body::Jupiter, Body::Saturn, DaysFromUnix(1608574800.0)) < 0.35);
+		CHECK(std::fabs(seen(Body::Mars, DaysFromUnix(1061977860.0)).Length() / kAstronomicalUnit - 0.37272) < 0.0003);
+		// Venus and Mercury in front of the sun: 6 June 2012 at 01:30, 0.154 degrees from its middle, and 11 November 2019.
+		std::printf("solar system: Venus %.3f and Mercury %.3f degrees from the middle of the sun, Jupiter %.3f from Saturn\n",
+		            apart(Body::Venus, Body::Sun, DaysFromUnix(1338946200.0)), apart(Body::Mercury, Body::Sun, DaysFromUnix(1573485600.0)),
+		            apart(Body::Jupiter, Body::Saturn, DaysFromUnix(1608574800.0)));
+		CHECK(std::fabs(apart(Body::Venus, Body::Sun, DaysFromUnix(1338946200.0)) - 0.154) < 0.02);
+		CHECK(apart(Body::Mercury, Body::Sun, DaysFromUnix(1573485600.0)) < 0.04);
+		// Saturn and Neptune met on 20 February 2026, 0.75 degrees after the equinox.
+		const double met = DaysFromUnix(1771606200.0);
+		CHECK(std::fabs(longitude(seen(Body::Saturn, met)) - 0.75) < 0.3 && std::fabs(longitude(seen(Body::Neptune, met)) - 0.75) < 0.1);
+		// Jupiter and Uranus on 21 April 2024 at 51.8.
+		CHECK(std::fabs(longitude(seen(Body::Jupiter, 8876.6)) - 51.8) < 0.3 && std::fabs(longitude(seen(Body::Uranus, 8876.6)) - 51.8) < 0.15);
+		CHECK(std::fabs(PositionOf(Body::Pluto, 5673.0).Length() / kAstronomicalUnit - 32.9) < 0.2);   // when New Horizons was there
+
+		// Axes stand straight on each other. A day on Mars; the Moon shows us the same side.
+		for (uint32 i = 0; i < kBodyCount; ++i)
+		{
+			const BodyAxes axes = AxesOf(static_cast<Body>(i), 9000.3);
+			CHECK(std::fabs(Double3::Dot(axes.x, axes.y)) < 1e-9 && Near(Double3::Cross(axes.x, axes.y), axes.z, 1e-9) && std::fabs(axes.x.Length() - 1.0) < 1e-9);
+		}
+		CHECK(Near(AxesOf(Body::Mars, 9000.0).x, AxesOf(Body::Mars, 9000.0 + 1.02595676).x, 1e-3));
+		CHECK(Double3::Dot(AxesOf(Body::Moon, 9000.0).x, seen(Body::Moon, 9000.0).Normalized()) < -0.99);
+
+		// Around once, and through where it is.
+		const std::vector<Double3> path = OrbitOf(Body::Mars, 9000.0, 181), around = OrbitOf(Body::Moon, 9000.0, 91);
+		CHECK(Near(path[90], PositionOf(Body::Mars, 9000.0), 1e3) && Near(path.front(), path.back(), 1e3));
+		CHECK(Near(around[45], seen(Body::Moon, 9000.0), 1.0));
+		CHECK(Near(TurnToEarth(TurnFromEarth({ 1.0, 2.0, 3.0 }, 77.7), 77.7), { 1.0, 2.0, 3.0 }, 1e-9));
+	}
+
+	// The mean of January and July in some places, 1991 to 2020 and rounded, against what is calculated from the
+	// sunlight. The numbers of the climate were chosen with the first ones; the others only check them.
+	void TestClimate(const std::filesystem::path& resources)
+	{
+		using namespace ZNFramework;
+		const auto began = std::chrono::steady_clock::now();
+		const GroundMap ground = GroundMap::Read(resources / "Globe" / "ground.json");
+		const auto upright = std::async(std::launch::async, [&] { return ClimateYear(ground, { 0.0, 1.0 }); }).share();
+		const auto dim = std::async(std::launch::async, [&] { return ClimateYear(ground, { 23.44, 0.80 }); }).share();
+		const ClimateYear year(ground);
+		std::printf("climate: %.2f s, %.3f degrees changed in the last year\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), year.GetLastChange());
+		CHECK(year.GetLastChange() < 0.05);
+
+		constexpr double kJanuary = 9511.0, kMarch = 9570.0, kJuly = 9692.0, kSeptember = 9755.0;   // the middle of these in 2026
+		struct Station { const char* name; LongitudeLatitude place; float height, january, july; };
+		const std::vector<Station> chosen = { { "Seoul", { 127.0, 37.6 }, 86, -2, 25 }, { "Tokyo", { 139.7, 35.7 }, 25, 5, 26 }, { "Beijing", { 116.4, 39.9 }, 50, -3, 27 },
+			{ "Yakutsk", { 129.7, 62.0 }, 100, -37, 20 }, { "Moscow", { 37.6, 55.8 }, 150, -6, 20 }, { "London", { -0.1, 51.5 }, 20, 6, 19 }, { "Cairo", { 31.2, 30.0 }, 70, 14, 28 },
+			{ "Delhi", { 77.2, 28.6 }, 216, 14, 31 }, { "Singapore", { 103.8, 1.3 }, 15, 27, 28 }, { "Nairobi", { 36.8, -1.3 }, 1700, 19, 17 }, { "Winnipeg", { -97.1, 49.9 }, 240, -16, 20 },
+			{ "Chicago", { -87.6, 41.9 }, 180, -4, 24 }, { "Manaus", { -60.0, -3.1 }, 70, 27, 27 }, { "Buenos Aires", { -58.4, -34.6 }, 25, 25, 11 }, { "Cape Town", { 18.4, -33.9 }, 40, 21, 13 },
+			{ "Alice Springs", { 133.9, -23.7 }, 545, 29, 12 }, { "Sydney", { 151.2, -33.9 }, 40, 23, 13 }, { "McMurdo", { 166.7, -77.8 }, 10, -3, -26 }, { "Reykjavik", { -21.9, 64.1 }, 50, 1, 12 } };
+		const std::vector<Station> others = { { "Paris", { 2.3, 48.9 }, 75, 5, 21 }, { "Madrid", { -3.7, 40.4 }, 650, 6, 26 }, { "Istanbul", { 29.0, 41.0 }, 40, 6, 24 },
+			{ "Novosibirsk", { 82.9, 55.0 }, 150, -17, 19 }, { "Mumbai", { 72.9, 19.1 }, 15, 25, 28 }, { "Jakarta", { 106.8, -6.2 }, 10, 27, 28 }, { "Lima", { -77.0, -12.0 }, 30, 23, 17 },
+			{ "New York", { -74.0, 40.7 }, 10, 1, 25 }, { "Vancouver", { -123.1, 49.2 }, 5, 4, 18 }, { "Anchorage", { -149.9, 61.2 }, 40, -8, 15 }, { "Dakar", { -17.4, 14.7 }, 25, 21, 27 },
+			{ "Johannesburg", { 28.0, -26.1 }, 1700, 20, 10 }, { "Perth", { 115.9, -31.9 }, 20, 25, 13 }, { "Santiago", { -70.7, -33.4 }, 520, 21, 9 }, { "Oslo", { 10.7, 59.9 }, 95, -4, 18 },
+			{ "Churchill", { -94.0, 58.7 }, 30, -25, 13 } };
+		const auto off = [&](const std::vector<Station>& stations) {
+			double squares = 0.0;
+			for (const Station& station : stations)
+				squares += std::pow(year.At(station.place, kJanuary).LandAt(station.height) - station.january, 2.0)
+				         + std::pow(year.At(station.place, kJuly).LandAt(station.height) - station.july, 2.0);
+			return std::sqrt(squares / (2.0 * stations.size()));
+		};
+		std::printf("climate: off by %.1f degrees, %.1f in the other cities\n", off(chosen), off(others));
+		CHECK(off(chosen) < 6.2);
+		CHECK(off(others) < 5.6);
+
+		// Real: 14 degrees in all, 46 and 4 million km2 of snow, 15 and 5 of ice in the north, 3 and 18 in the south.
+		const ClimateYear::Whole january = year.Sum(kJanuary), march = year.Sum(kMarch), july = year.Sum(kJuly), september = year.Sum(kSeptember);
+		for (const ClimateYear::Whole& whole : { january, march, july, september })
+			std::printf("climate: %.1f degrees, north %.1f, south %.1f; million km2: snow %.1f, ice north %.1f, south %.1f\n", whole.temperature, whole.north, whole.south,
+			            whole.snowNorth * 1e-6, whole.iceNorth * 1e-6, whole.iceSouth * 1e-6);
+		CHECK(std::fabs(0.5 * (january.temperature + july.temperature) - 14.0) < 2.0);
+		CHECK(std::fabs(january.snowNorth * 1e-6 - 46.0) < 8.0);
+		CHECK(july.snowNorth < 0.2 * january.snowNorth);
+		CHECK(std::fabs(march.iceNorth * 1e-6 - 15.0) < 4.0);
+		CHECK(std::fabs(september.iceNorth * 1e-6 - 5.0) < 3.0);
+		CHECK(std::fabs(march.iceSouth * 1e-6 - 3.0) < 3.0);
+		CHECK(std::fabs(september.iceSouth * 1e-6 - 18.0) < 4.0);
+
+		// The hottest day comes weeks after the longest one (21 June), and later over the sea.
+		const auto hottest = [&](const LongitudeLatitude& place, bool sea) {
+			double best = 0.0;
+			float most = -100.0f;
+			for (double day = 0.0; day < 365.0; day += 1.0)
+				if (const ClimateCell cell = year.At(place, 9496.5 + day); (sea ? cell.sea : cell.land) > most)
+				{
+					most = sea ? cell.sea : cell.land;
+					best = day;
+				}
+			return best;
+		};
+		const double onLand = hottest({ 100.0, 50.0 }, false), atSea = hottest({ 180.0, 40.0 }, true);
+		std::printf("climate: hottest %.0f days after the solstice on land, %.0f at sea\n", onLand - 171.0, atSea - 171.0);
+		CHECK(onLand > 171.0 + 14.0 && onLand < 171.0 + 50.0);
+		CHECK(atSea > onLand + 14.0 && atSea < 171.0 + 100.0);
+
+		// Without a tilt there are no seasons but the little that the way around the sun makes.
+		const LongitudeLatitude seoul = { 127.0, 37.6 };
+		CHECK(std::fabs(upright.get().At(seoul, kJuly).land - upright.get().At(seoul, kJanuary).land) < 4.0f);
+		CHECK(year.At(seoul, kJuly).land - year.At(seoul, kJanuary).land > 20.0f);
+		// With much less sunlight ice comes from the poles.
+		CHECK(dim.get().Sum(kJuly).temperature < 0.0);
+		CHECK(dim.get().Sum(kMarch).iceNorth > 1.5 * march.iceNorth);
+	}
+
+	// Nothing in the calculation says where the wind blows to. The belts of wind and pressure that are known from
+	// the real Earth have to come out by themselves.
+	void TestWeather(const std::filesystem::path& resources)
+	{
+		using namespace ZNFramework;
+		const GroundMap ground = GroundMap::Read(resources / "Globe" / "ground.json");
+		const ClimateYear year(ground);
+		constexpr double kJanuary = 9511.0, kJuly = 9692.0;
+		constexpr int kDays = 44, kFirst = 20;   // of which the last ones are counted
+
+		struct Run { std::vector<Weather::Mean> mean; double least = 1e9, most = 0.0; };
+		const auto run = [&](double day, double turns) {
+			Weather weather(ground, { turns, true });
+			weather.SetClimate(year.All(day));
+			Run result{ std::vector<Weather::Mean>(Weather::kDown) };
+			for (int i = 1; i <= kDays; ++i)
+			{
+				for (double until = i * 86400.0; weather.GetSeconds() < until;)
+					weather.Step();
+				if (i <= kFirst)
+					continue;
+				result.least = std::min(result.least, weather.Energy());
+				result.most = std::max(result.most, weather.Energy());
+				const std::vector<Weather::Mean> now = weather.Means();
+				for (uint32 j = 0; j < Weather::kDown; ++j)
+				{
+					for (uint32 k = 0; k < Weather::kLayers; ++k)
+					{
+						result.mean[j].east[k] += now[j].east[k] / (kDays - kFirst);
+						result.mean[j].north[k] += now[j].north[k] / (kDays - kFirst);
+					}
+					result.mean[j].pressure += now[j].pressure / (kDays - kFirst);
+				}
+			}
+			return result;
+		};
+		const auto began = std::chrono::steady_clock::now();
+		std::future<Run> runs[] = { std::async(std::launch::async, run, kJanuary, 1.0), std::async(std::launch::async, run, kJuly, 1.0), std::async(std::launch::async, run, kJanuary, 0.25) };
+		std::future<double> calm = std::async(std::launch::async, [&] {
+			Weather weather(ground, { 1.0, false });
+			std::vector<ClimateCell> cells = year.All(kJanuary);
+			for (ClimateCell& cell : cells)
+				cell.land = cell.sea = cell.air = 14.0f;
+			weather.SetClimate(cells);
+			while (weather.GetSeconds() < 20 * 86400.0)
+				weather.Step();
+			return weather.Energy();
+		});
+		const Run january = runs[0].get(), july = runs[1].get(), slow = runs[2].get();
+		std::printf("weather: %d days three times in %.1f s\n", kDays, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+
+		// The mean between two latitudes, and where the most is.
+		constexpr uint32 kBottom = Weather::kLayers - 1;
+		using Value = std::function<double(const Weather::Mean&)>;
+		const Value east = [](const Weather::Mean& at) { return at.east[kBottom]; }, north = [](const Weather::Mean& at) { return at.north[kBottom]; };
+		const Value high = [](const Weather::Mean& at) { return at.east[1]; }, pressure = [](const Weather::Mean& at) { return at.pressure; };
+		const auto between = [](const Run& of, const Value& value, double south, double to) {
+			double sum = 0.0;
+			int count = 0;
+			for (uint32 j = 0; j < Weather::kDown; ++j)
+				if (const double latitude = Weather::LatitudeOf(j); latitude > south && latitude < to)
+				{
+					sum += value(of.mean[j]);
+					++count;
+				}
+			return sum / count;
+		};
+		const auto most = [](const Run& of, const Value& value, double south, double to) {
+			double best = -1e9, at = 0.0;
+			for (uint32 j = 0; j < Weather::kDown; ++j)
+				if (const double latitude = Weather::LatitudeOf(j); latitude > south && latitude < to && value(of.mean[j]) > best)
+				{
+					best = value(of.mean[j]);
+					at = latitude;
+				}
+			return std::pair(at, best);
+		};
+		for (const auto& [name, of] : { std::pair("january", &january), std::pair("july", &july), std::pair("slow", &slow) })
+		{
+			const auto jet = most(*of, high, 15.0, 80.0), ridge = most(*of, pressure, 10.0, 50.0);
+			std::printf("weather: %s: energy %.0f to %.0f, trades %.1f and %.1f, westerlies %.1f and %.1f, jet %.0f m/s at %.0f, high %.0f hPa at %.0f, south of it %.0f, at 55 to 65 S %.0f\n", name, of->least, of->most,
+			            between(*of, east, 8, 22), between(*of, east, -22, -8), between(*of, east, 38, 55), between(*of, east, -58, -38), jet.second, jet.first, ridge.second, ridge.first,
+			            between(*of, pressure, -5, 5), between(*of, pressure, -65, -55));
+		}
+
+		for (const Run* of : { &january, &july })
+		{
+			// It blows on and on, and never faster and faster.
+			CHECK(of->least > 40.0 && of->most < 250.0);
+			// Trade winds from the east, towards the equator. Further away from it wind from the west.
+			CHECK(between(*of, east, 8, 22) < -0.5 && between(*of, east, -22, -8) < -0.5);
+			CHECK(between(*of, east, 38, 55) > 1.0 && between(*of, east, -58, -38) > 3.0);
+			// High pressure where the deserts are, low at the equator and around the Antarctic.
+			CHECK(between(*of, pressure, -38, -25) > between(*of, pressure, -5, 5) + 3.0);
+			CHECK(between(*of, pressure, -38, -25) > between(*of, pressure, -65, -55) + 8.0);
+		}
+		CHECK(between(january, north, 5, 18) < -0.5 && between(july, north, -18, -5) > 0.5);
+		// The jet stream: faster in winter.
+		const auto jet = most(january, high, 15.0, 80.0);
+		CHECK(jet.first > 25.0 && jet.first < 50.0 && jet.second > 20.0 && jet.second < 60.0);
+		CHECK(jet.second > most(july, high, 15.0, 80.0).second + 5.0);
+		// On an Earth that turns slowly the air gets further before it is turned aside.
+		CHECK(most(slow, high, 15.0, 80.0).first > jet.first + 4.0);
+
+		// As warm everywhere: the little push at the start is over soon, and next to no wind is left. (Not none: it
+		// gets cold more slowly with the height near the equator, and that is written in.)
+		const double still = calm.get();
+		std::printf("weather: energy %.1f when it is as warm everywhere\n", still);
+		CHECK(still < 0.06 * january.least);
+
+		// Lines that go with a wind that blows around the equator to the east, 10 m/s, and nowhere else to.
+		std::vector<AirCell> hour(static_cast<size_t>(Weather::kAcross) * Weather::kDown);
+		for (uint32 j = 0; j < Weather::kDown; ++j)
+			for (uint32 i = 0; i < Weather::kAcross; ++i)
+			{
+				const double longitude = i * 2.0 * 3.14159265358979 / Weather::kAcross, wide = std::cos(Weather::LatitudeOf(j) * 3.14159265358979 / 180.0);
+				hour[j * Weather::kAcross + i].below = { static_cast<float>(-10.0 * wide * std::sin(longitude)), 0.0f, static_cast<float>(10.0 * wide * std::cos(longitude)) };
+			}
+		bool isRight = true;
+		for (const LongitudeLatitude place : { LongitudeLatitude{ 0.0, 0.0 }, { 179.9, 45.0 }, { -179.9, 45.0 }, { -90.0, -70.0 }, { 33.0, 12.0 } })
+		{
+			const Double3 at = ToPosition(place).Normalized(), expected = { -10.0 * at.z, 0.0, 10.0 * at.x };
+			const ZNVector3 found = WindLines::WindAt(hour, at);
+			isRight = isRight && Near({ found.x, found.y, found.z }, expected, 0.1);
+		}
+		CHECK(isRight);
+		GlobeView view;
+		view.LookAt({ 0.0, 0.0 }, 1.9e7);
+		WindLines lines;
+		for (int i = 0; i < 120; ++i)
+			lines.Update(hour, view, 1.0 / 60.0);
+		const std::vector<WindLines::Point> points = lines.GetPoints();
+		CHECK(points.size() == static_cast<size_t>(WindLines::kLines) * WindLines::kPoints);
+		bool onBall = true, toEast = true;
+		for (size_t i = 0; i + 1 < points.size(); ++i)
+		{
+			onBall = onBall && std::fabs(points[i].at.Length() - 1.0) < 1e-6;
+			if (i % WindLines::kPoints + 1 < WindLines::kPoints)
+				toEast = toEast && Double3::Dot(Double3::Cross(points[i].at, points[i + 1].at), { 0.0, -1.0, 0.0 }) > -1e-12;
+		}
+		CHECK(onBall && toEast);
+
+		// It can be stopped at any time, also before there is any weather.
+		WeatherAhead ahead(year, kJanuary);
+		std::vector<AirCell> none;
+		CHECK(!ahead.Take(none));
+	}
+
+	void TestSpaceView()
+	{
+		using namespace ZNFramework;
+		constexpr double kDays = 9850.0, dt = 1.0 / 60.0;
+		GlobeView globe;
+		globe.LookAt({ 127.0, 20.0 }, 6.0e7);
+		globe.Turn(30.0, 0.0);
+		SpaceView view;
+		const auto fixed = [&](const Double3& of) { return TurnFromEarth(of, kDays); };
+		view.Start(fixed(globe.GetEye()), fixed(globe.GetUp()), kDays);
+		// The same picture as before.
+		const Double3 earth = PositionOf(Body::Earth, kDays);
+		CHECK(Near(view.GetEye() - earth, fixed(globe.GetEye()), 1.0));
+		CHECK(Near(view.GetForward(), fixed(globe.GetForward()), 1e-9) && Near(view.GetUp(), fixed(globe.GetUp()), 1e-6));
+
+		// Out to see everything, without a jump. Then the Sun is in the middle.
+		double worstTurn = 0.0, worstStep = 0.0;
+		const auto step = [&](double notches) {
+			const Double3 up = view.GetUp(), eye = view.GetEye();
+			const double from = view.GetDistance();
+			if (notches != 0.0)
+				view.Zoom(notches);
+			view.Update(dt, kDays);
+			worstTurn = std::max(worstTurn, (view.GetUp() - up).Length());
+			worstStep = std::max(worstStep, (view.GetEye() - eye).Length() / std::max(from, view.GetDistance()));
+		};
+		for (int i = 0; i < 900; ++i)
+			step(-0.3);
+		CHECK(view.GetDistance() == SpaceView::kFarthest);
+		CHECK(Near(view.GetMiddle(), {}, 1.0));
+		for (int i = 0; i < 1200; ++i)
+			step(0.3);
+		std::printf("space view: at most %.3f turned in a frame, %.3f of the distance\n", worstTurn, worstStep);
+		CHECK(worstTurn < 0.05 && worstStep < 0.25);
+		CHECK(view.IsBackAtEarth() && view.GetDistance() < 7.0e7);
+
+		// To Saturn and back. It comes into the middle and stays there.
+		view.GoTo(Body::Saturn, 4.0e8, kDays);
+		worstTurn = 0.0;
+		bool wasFar = false;
+		for (int i = 0; i < 900; ++i)
+		{
+			step(0.0);
+			wasFar = wasFar || view.GetDistance() > 1.0e11;
+			CHECK(!view.IsBackAtEarth());
+		}
+		std::printf("space view: at most %.3f turned in a frame of a flight\n", worstTurn);
+		CHECK(wasFar && worstTurn < 0.05);
+		CHECK(!view.IsFlying() && Near(view.GetMiddle(), PositionOf(Body::Saturn, kDays), 1.0) && std::fabs(view.GetDistance() / 4.0e8 - 1.0) < 1e-9);
+		view.Zoom(100.0);
+		for (int i = 0; i < 600; ++i)
+			step(0.0);
+		CHECK(view.GetDistance() > InfoOf(Body::Saturn).radius);
+		view.GoTo(Body::Earth, SpaceView::kBackAt * 0.9, kDays);
+		for (int i = 0; i < 900; ++i)
+			step(0.0);
+		CHECK(view.IsBackAtEarth());
+	}
+
+	void TestSun()
+	{
+		using namespace ZNFramework;
+		const auto below = [](double unix) { return ToLongitudeLatitude(SunDirection(DaysFromUnix(unix))); };
+		// Equinox on 20 March 2026 at 14:46 UTC, solstices on 21 June at 08:25 and 21 December at 20:50.
+		CHECK(std::fabs(below(1774017960.0).latitude) < 0.02);
+		CHECK(std::fabs(below(1782030300.0).latitude - 23.44) < 0.01);
+		CHECK(std::fabs(below(1797886200.0).latitude + 23.44) < 0.01);
+		// At noon in Greenwich it is about there: up to 16 minutes early or late over the year.
+		double most = 0.0;
+		for (int day = 0; day < 365; ++day)
+			most = std::max(most, std::fabs(below(1767268800.0 + day * 86400.0).longitude));
+		CHECK(most > 3.9 && most < 4.2);
+		// Later the sun is further west.
+		CHECK(below(1767268800.0 + 3600.0).longitude < below(1767268800.0).longitude - 14.9);
+	}
+
+	void TestGlobeView()
+	{
+		using namespace ZNFramework;
+		GlobeView view;
+		view.LookAt({ 127.0, 37.5 }, 1.0e6);
+		CHECK(std::fabs(view.GetAltitude() - 1.0e6) < 1.0);
+		Double3 ground;
+		CHECK(view.FindGround(0.5, 0.5, ground) && Near(ground, ToPosition({ 127.0, 37.5 }), 0.01));
+		CHECK(view.FindGround(0.7, 0.5, ground) && ToLongitudeLatitude(ground).longitude > 127.5);   // east is right
+		CHECK(view.FindGround(0.5, 0.3, ground) && ToLongitudeLatitude(ground).latitude > 38.0);     // north is up
+
+		// What was grabbed stays below the mouse, also slanted and turned, and close to the ground.
+		std::mt19937 random(7);
+		std::uniform_real_distribution<double> place(0.25, 0.75), turn(-180.0, 180.0), slant(0.0, 50.0), where(-70.0, 70.0), far(2.4, 6.9);
+		int slipped = 0;   // happens when it is dragged along the horizon
+		for (int i = 0; i < 300; ++i)
+		{
+			GlobeView hand;
+			hand.LookAt({ turn(random), where(random) }, std::pow(10.0, far(random)));
+			hand.Turn(turn(random), slant(random));
+			const double x = place(random), y = place(random), toX = place(random), toY = place(random);
+			Double3 before, after;
+			if (!hand.FindGround(x, y, before) || !hand.FindGround(toX, toY, after))
+				continue;
+			hand.Grab(x, y);
+			for (int step = 1; step <= 10; ++step)
+				hand.Drag(x + (toX - x) * step / 10.0, y + (toY - y) * step / 10.0);
+			if (hand.FindGround(toX, toY, after))
+				slipped += (after - before).Length() > 1e-3 * hand.GetDistance();
+		}
+		CHECK(slipped <= 2);
+
+		// The same for the wheel.
+		view.LookAt({ 127.0, 37.5 }, 1.0e6);
+		view.FindGround(0.7, 0.3, ground);
+		view.Zoom(12.0, 0.7, 0.3);
+		for (int i = 0; i < 200; ++i)
+			view.Update(1.0 / 60.0);
+		Double3 now;
+		CHECK(view.FindGround(0.7, 0.3, now) && Near(ground, now, 100.0));
+		CHECK(std::fabs(view.GetDistance() - 1.0e6 * std::pow(0.8, 12.0)) < 1.0);
+
+		view.FlyTo({ -74.0, 40.7 }, 5.0e4);
+		for (int i = 0; i < 1200; ++i)
+			view.Update(1.0 / 60.0);
+		CHECK(Near(ToPosition(view.GetPlace()), ToPosition({ -74.0, 40.7 }), 1.0) && std::fabs(view.GetDistance() - 5.0e4) < 1.0);
+	}
+
+	// Moves the eye a little, puts the ground on the screen the way the graphics card does, in floats, and
+	// compares with doubles. In pixels of a screen 1080 high.
+	void TestGlobeIsSteady()
+	{
+		using namespace ZNFramework;
+		std::mt19937 random(3);
+		std::uniform_real_distribution<double> step(-0.01, 0.01);
+		const double pixels = 1080.0 / (2.0 * GlobeView().GetHalfHeight());
+		for (const double distance : { 200.0, 2000.0, 1.0e5, 1.0e7 })
+		{
+			GlobeView view;
+			view.LookAt({ 126.978, 37.5665 }, distance);
+			view.Turn(20.0, 45.0);
+			double worst = 0.0, worstInFloats = 0.0;
+			size_t most = 0;
+			for (int i = 0; i < 20; ++i)
+			{
+				view.Move(step(random), step(random));
+				const ZNVector3 right = view.GetRight().ToFloat(), up = view.GetUp().ToFloat(), forward = view.GetForward().ToFloat();
+				const std::vector<TileKey> patches = SelectPatches(view, 1080.0);
+				most = std::max(most, patches.size());
+				for (const TileKey& key : patches)
+				{
+					const PatchShape shape = MakePatch(key);
+					const ZNVector3 offset = (shape.middle - view.GetEye()).ToFloat();
+					for (size_t p = 0; p < shape.points.size(); p += 7)
+					{
+						const Double3 exact = shape.middle + Double3{ shape.points[p].position.x, shape.points[p].position.y, shape.points[p].position.z } - view.GetEye();
+						const double depth = Double3::Dot(exact, view.GetForward());
+						const double x = Double3::Dot(exact, view.GetRight()) / depth, y = Double3::Dot(exact, view.GetUp()) / depth;
+						if (depth <= 0.0 || std::fabs(x) > view.GetHalfWidth() || std::fabs(y) > view.GetHalfHeight())
+							continue;
+						const ZNVector3 seen = offset + shape.points[p].position;
+						worst = std::max(worst, pixels * std::fabs(ZNVector3::Dot(seen, right) / ZNVector3::Dot(seen, forward) - x));
+						worst = std::max(worst, pixels * std::fabs(ZNVector3::Dot(seen, up) / ZNVector3::Dot(seen, forward) - y));
+						// The ordinary way: places in floats, minus the eye in floats.
+						const ZNVector3 plain = (shape.middle + exact - (shape.middle - view.GetEye())).ToFloat() - view.GetEye().ToFloat();
+						worstInFloats = std::max(worstInFloats, pixels * std::fabs(ZNVector3::Dot(plain, right) / ZNVector3::Dot(plain, forward) - x));
+					}
+				}
+			}
+			std::printf("globe: %.0f m away: off by %.4f pixels (in floats all the way %.2f), %zu patches\n", distance, worst, worstInFloats, most);
+			CHECK(worst < 0.05);
+			CHECK(most > 4 && most < 400);
+		}
+	}
+
+	void TestGlobePatches()
+	{
+		using namespace ZNFramework;
+		// Everything seen is covered, by one patch only.
+		std::mt19937 random(11);
+		std::uniform_real_distribution<double> screen(0.0, 1.0), turn(-180.0, 180.0), where(-60.0, 60.0), far(2.4, 7.7), slant(0.0, 75.0);
+		int missing = 0, twice = 0, looked = 0;
+		for (int i = 0; i < 60; ++i)
+		{
+			GlobeView view;
+			view.LookAt({ turn(random), where(random) }, std::pow(10.0, far(random)));
+			view.Turn(turn(random), slant(random));
+			const std::vector<TileKey> patches = SelectPatches(view, 1080.0);
+			for (int j = 0; j < 40; ++j)
+			{
+				Double3 ground;
+				if (!view.FindGround(screen(random), screen(random), ground))
+					continue;
+				const LongitudeLatitude place = ToLongitudeLatitude(ground);
+				if (std::fabs(place.latitude) > 85.0)
+					continue;
+				int found = 0;
+				for (const TileKey& key : patches)
+				{
+					const LongitudeLatitude low = PlaceIn(key, 0.0, 1.0), high = PlaceIn(key, 1.0, 0.0);
+					found += place.longitude >= low.longitude && place.longitude < high.longitude && place.latitude >= low.latitude && place.latitude < high.latitude;
+				}
+				++looked;
+				missing += found == 0;
+				twice += found > 1;
+			}
+		}
+		CHECK(looked > 1000 && missing == 0 && twice == 0);
+
+		// All corners of a patch are on the ground, and its rim is below.
+		const PatchShape shape = MakePatch({ 14, 13970, 6344 });
+		for (const PatchShape::Point& point : shape.points)
+		{
+			const double height = (shape.middle + Double3{ point.position.x, point.position.y, point.position.z }).Length() - kEarthRadius;
+			CHECK(std::fabs(height) < 0.01 || (height < -10.0 && height > -100.0));
+		}
+	}
+
+	// Hills that are easy to calculate, as if they came from a server: only up to one zoom.
+	class MadeUpHeights final : public ZNFramework::Heights
+	{
+	public:
+		explicit MadeUpHeights(uint32 finest) : finest(finest) {}
+		static double At(const ZNFramework::LongitudeLatitude& place)
+		{
+			if (place.longitude < 0.0)   // a sea, 100 to 4100 m deep
+				return -2100.0 + 2000.0 * std::sin(place.longitude * 6.0) * std::cos(place.latitude * 5.0);
+			return 1500.0 + 1500.0 * std::sin(place.longitude * 6.0) * std::cos(place.latitude * 5.0);
+		}
+		// As the real ones: the finest do not know how deep the sea is.
+		static double AtLand(const ZNFramework::LongitudeLatitude& place) { return std::max(At(place), 0.0); }
+		const ZNFramework::HeightTile* FindBest(const ZNFramework::TileKey& tile) override
+		{
+			using namespace ZNFramework;
+			TileKey key = tile;
+			while (key.zoom > finest)
+				key = key.Parent();
+			std::unique_ptr<HeightTile>& made = tiles[key];
+			if (!made)
+			{
+				made = std::make_unique<HeightTile>(HeightTile{ key, {} });
+				for (uint32 i = 0; i < HeightTile::kSize * HeightTile::kSize; ++i)
+					made->values.push_back(static_cast<float>((key.zoom > kSeaZoom ? AtLand : At)(PlaceIn(key, (i % HeightTile::kSize + 0.5) / HeightTile::kSize, (i / HeightTile::kSize + 0.5) / HeightTile::kSize))));
+			}
+			return made.get();
+		}
+	private:
+		uint32 finest;
+		std::map<ZNFramework::TileKey, std::unique_ptr<ZNFramework::HeightTile>> tiles;
+	};
+
+	void TestHeights()
+	{
+		using namespace ZNFramework;
+		// Sea level is 128, 0, 0 in this encoding.
+		std::vector<uint8> pixels(HeightTile::kSize * HeightTile::kSize * 4, 0);
+		pixels[0] = 128; pixels[1] = 100; pixels[2] = 128;   // 100.5 m
+		pixels[4] = 127; pixels[5] = 156;                    // -100 m
+		const HeightTile read = ReadHeights({ 0, 0, 0 }, pixels);
+		CHECK(read.values[0] == 100.5f && read.values[1] == -100.0f && read.values[2] == -32768.0f);
+
+		double x = 0.0, y = 0.0;
+		const TileKey seoul = TileAt({ 126.978, 37.5665 }, 14, x, y);
+		const LongitudeLatitude back = PlaceIn(seoul, x, y);
+		CHECK(std::fabs(back.longitude - 126.978) < 1e-9 && std::fabs(back.latitude - 37.5665) < 1e-9);
+
+		// Points of a patch are where the hills are, also with the heights of a larger square, and the
+		// normals are as steep as the ground.
+		MadeUpHeights hills(11);
+		const TileKey key = seoul.Parent();
+		const PatchShape shape = MakePatch(key, hills.FindBest(key));
+		double worst = 0.0, worstNormal = 0.0;
+		for (const PatchShape::Point& point : shape.points)
+		{
+			const Double3 position = shape.middle + Double3{ point.position.x, point.position.y, point.position.z };
+			const LongitudeLatitude place = PlaceIn(key, point.u, point.v);
+			if (position.Length() - kEarthRadius < point.height - 1.0)   // the rim
+				continue;
+			worst = std::max(worst, std::fabs(position.Length() - kEarthRadius - MadeUpHeights::At(place)));
+			const double metres = 111195.0, small = 1e-4;
+			const double east = (MadeUpHeights::At({ place.longitude + small, place.latitude }) - MadeUpHeights::At(place)) / (small * metres * std::cos(place.latitude * 0.0174533));
+			const double north = (MadeUpHeights::At({ place.longitude, place.latitude + small }) - MadeUpHeights::At(place)) / (small * metres);
+			const Double3 normal = { point.normal.x, point.normal.y, point.normal.z };
+			worstNormal = std::max(worstNormal, std::fabs(Double3::Dot(normal, position.Normalized()) - 1.0 / std::sqrt(1.0 + east * east + north * north)));
+		}
+		std::printf("globe: hills are off by at most %.2f m, their slope by %.4f\n", worst, worstNormal);
+		CHECK(worst < 1.0 && worstNormal < 0.01);
+
+		// Two patches side by side, whose heights come from different squares, meet.
+		const PatchShape west = MakePatch({ 13, 7 * 4 + 3, 3000 }, hills.FindBest({ 13, 7 * 4 + 3, 3000 })), east = MakePatch({ 13, 8 * 4, 3000 }, hills.FindBest({ 13, 8 * 4, 3000 }));
+		double gap = 0.0;
+		for (const PatchShape::Point& a : west.points)
+			for (const PatchShape::Point& b : east.points)
+				if (a.u == 1.0f && b.u == 0.0f && a.v == b.v)
+				{
+					const Double3 between = west.middle + Double3{ a.position.x, a.position.y, a.position.z } - east.middle - Double3{ b.position.x, b.position.y, b.position.z };
+					if (between.Length() < 200.0)   // not the rim of one with the edge of the other
+						gap = std::max(gap, between.Length());
+				}
+		CHECK(gap < 0.5);
+
+		// The eye never goes into a hill, however it is moved.
+		std::mt19937 random(5);
+		std::uniform_real_distribution<double> step(-1.0, 1.0);
+		GlobeView view;
+		view.SetHeights(&hills);
+		view.LookAt({ 127.0, 37.5 }, 3000.0);
+		double lowest = 1e9;
+		for (int i = 0; i < 3000; ++i)
+		{
+			view.Turn(step(random) * 10.0, step(random) * 20.0);
+			view.Move(step(random) * 0.3, step(random) * 0.3);
+			view.Zoom(step(random));
+			view.Update(1.0 / 60.0);
+			lowest = std::min(lowest, view.GetAltitude() - hills.Surface(ToLongitudeLatitude(view.GetEye()), 12));
+		}
+		CHECK(lowest > 15.0);
+		// Standing still it looks at the ground itself.
+		view.LookAt({ 127.3, 37.5 }, 3000.0);
+		for (int i = 0; i < 300; ++i)
+			view.Update(1.0 / 60.0);
+		CHECK(std::fabs(view.GetGroundHeight() - MadeUpHeights::At({ 127.3, 37.5 })) < 1.0);
+	}
+
+	void TestDiving()
+	{
+		using namespace ZNFramework;
+		MadeUpHeights sea(11);
+		GlobeView view;
+		view.SetHeights(&sea);
+		view.LookAt({ -20.0, 10.0 }, 1000.0);
+		view.Turn(30.0, 20.0);
+		for (int i = 0; i < 120; ++i)
+			view.Update(1.0 / 60.0);
+
+		// Down to the bottom and up again, without a jump of the eye or of where it looks.
+		constexpr double dt = 1.0 / 60.0;
+		double worstTurn = 0.0, atSurface = 0.0, worstJump = 0.0, lowest = 0.0, least = 1e9;
+		int steps = 0;
+		const auto step = [&](double notches) {
+			const Double3 eye = view.GetEye(), forward = view.GetForward();
+			const double before = view.GetAltitude();
+			view.Zoom(notches);
+			view.Update(dt);
+			const double after = view.GetAltitude();
+			worstTurn = std::max(worstTurn, (view.GetForward() - forward).Length());
+			worstJump = std::max(worstJump, (view.GetEye() - eye).Length() / (std::fabs(before) + 10.0));
+			if (std::fabs(after) < 1.0)
+				atSurface = std::max(atSurface, std::fabs(after - before) / dt);
+			lowest = std::min(lowest, after);
+			least = std::min(least, view.GetClearance());
+			++steps;
+		};
+		while (steps < 3000 && view.GetAltitude() > -500.0)
+			step(0.15);
+		CHECK(view.IsDiving() && view.GetAltitude() <= -500.0);
+		std::printf("globe: under water after %.1f s, through the surface at %.1f m/s\n", steps * dt, atSurface);
+		CHECK(atSurface > 0.5 && atSurface < 6.0);
+		for (int i = 0; i < 600; ++i)
+			step(0.2);
+		CHECK(least > 4.99 && least < 5.5);   // on the bottom
+		CHECK(std::fabs(lowest - MadeUpHeights::At(ToLongitudeLatitude(view.GetEye()))) < 10.0);
+		view.Turn(0.0, 80.0);                 // and look up
+		CHECK(Double3::Dot(view.GetForward(), view.GetEye().Normalized()) > 0.5);
+		for (steps = 0; steps < 3000 && view.IsDiving();)
+			step(-0.2);
+		CHECK(!view.IsDiving() && view.GetAltitude() > 350.0);
+		std::printf("globe: at most %.3f of its height in a frame, and %.3f turned\n", worstJump, worstTurn);
+		CHECK(worstJump < 0.12 && worstTurn < 0.08);
+
+		// Along the bottom, up and down with it.
+		view.LookAt({ -20.0, 10.0 }, 250.0);
+		for (int i = 0; i < 1200; ++i)
+		{
+			view.Zoom(0.2);
+			view.Move(0.0, 0.05);
+			view.Update(dt);
+		}
+		CHECK(view.IsDiving() && view.GetClearance() > 4.99);
+
+		// From down there to another place.
+		view.FlyTo({ 30.0, 40.0 }, 1.0e5);
+		for (int i = 0; i < 2400; ++i)
+			view.Update(dt);
+		CHECK(!view.IsDiving() && Near(ToPosition(view.GetPlace()), ToPosition({ 30.0, 40.0 }), 1.0));
+
+		// Not where there is land.
+		view.LookAt({ 30.0, 40.0 }, 250.0);
+		for (int i = 0; i < 300; ++i)
+		{
+			view.Zoom(0.2);
+			view.Update(dt);
+		}
+		CHECK(!view.IsDiving());
+
+		// The bottom instead of the flat sea.
+		const TileKey key = { 12, 1800, 1900 };
+		const PatchShape flat = MakePatch(key, sea.FindBest(key)), bottom = MakePatch(key, sea.FindBest(key), true, sea.FindBest(key.Above(kSeaZoom)));
+		CHECK(std::fabs(flat.middle.Length() - kEarthRadius) < 0.01);
+		CHECK(std::fabs(bottom.middle.Length() - kEarthRadius - MadeUpHeights::At(PlaceIn(key, 0.5, 0.5))) < 1.0);
+	}
 }
 
 // Tests [Resources folder] [part]: without a part, everything runs. The parts do not depend on
@@ -3285,6 +4141,7 @@ int main(int argc, char** argv)
 		TestClock();
 		TestBlend();
 		TestReset();
+		TestSoundMixer();
 		TestBounce();
 		TestFastBallHitsThinWall();
 		TestRolling();
@@ -3315,6 +4172,7 @@ int main(int argc, char** argv)
 		TestWorldFile(resources);
 		TestMeshFile(resources);
 		TestQuaternion();
+		TestMeshCut();
 	}
 	if (part.empty() || part == "house")
 	{
@@ -3322,6 +4180,20 @@ int main(int argc, char** argv)
 		TestHouseCircuit(resources);
 		TestWarmWater();
 		TestHouseBoilers(resources);
+	}
+	if (part.empty() || part == "globe")
+	{
+		TestEarth();
+		TestSun();
+		TestSolarSystem();
+		TestSpaceView();
+		TestClimate(resources);
+		TestWeather(resources);
+		TestGlobeView();
+		TestGlobeIsSteady();
+		TestGlobePatches();
+		TestHeights();
+		TestDiving();
 	}
 	if (part.empty() || part == "walk")
 	{
@@ -3332,6 +4204,7 @@ int main(int argc, char** argv)
 	}
 	if (part.empty() || part == "clinic")
 	{
+		TestRooms(resources);
 		TestClinic(resources);
 		TestClinicElevator(resources);
 	}

@@ -15,36 +15,12 @@ cbuffer cbMaterial : register(b1)
     float padding;
 };
 
-cbuffer cbLight : register(b2)
+cbuffer cbForwardLight : register(b2)   // the start of ForwardLight
 {
-    // Primary light (can be any type)
-    float3 gLightPosition;
-    int gLightType; // 0=Directional, 1=Point, 2=Spot
-
-    float3 gLightDirection;
-    float gLightIntensity;
-
-    float3 gLightColor;
-    float gAmbientIntensity;
-
-    float3 gCameraPos;
-    float gCutoffAngle; // Spot light inner cutoff (cosine)
-
-    float gConstant;
-    float gLinear;
-    float gQuadratic;
-    float gOuterCutoffAngle; // Spot light outer cutoff (cosine)
-
-    // Secondary directional light (always active)
-    float3 gDirLightDirection;
-    float gDirLightIntensity;
-
-    float3 gDirLightColor;
-    float gDirLightPadding;
+    float3 gSunDirection; float gSunIntensity;
+    float3 gSunColor;     float gAmbient;
+    float3 gCameraPos;    int   gSpotCount;
 };
-
-Texture2D tex_0 : register(t0);
-SamplerState sam_0 : register(s0);
 
 struct VS_IN
 {

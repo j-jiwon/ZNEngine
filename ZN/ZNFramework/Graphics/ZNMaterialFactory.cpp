@@ -12,8 +12,7 @@ namespace ZNFramework
 	ZNMaterial* ZNMaterialFactory::CreatePBR(ZNShader* shader, const ZNVector4& albedoColor,
 		float metallic, float roughness, float ao)
 	{
-		std::unique_ptr<ZNMaterial> material(Platform::CreateMaterial());
-		material->Init();
+		auto material = std::make_unique<ZNMaterial>();
 		material->SetShader(shader);
 
 		MaterialParams params;
@@ -28,8 +27,7 @@ namespace ZNFramework
 
 	ZNMaterial* ZNMaterialFactory::CreatePBRFromData(ZNShader* shader, const MaterialData& matData)
 	{
-		std::unique_ptr<ZNMaterial> material(Platform::CreateMaterial());
-		material->Init();
+		auto material = std::make_unique<ZNMaterial>();
 		material->SetShader(shader);
 		material->SetParams(matData.params);
 

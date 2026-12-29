@@ -53,6 +53,14 @@ void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, uint32 mip)
 	Start(static_cast<CubeTexture&>(target).BeginPass(side, mip));
 }
 
+void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth)
+{
+	MTLRenderPassDescriptor* desc = static_cast<CubeTexture&>(target).BeginPass(side, 0);
+	desc.colorAttachments[0].loadAction = MTLLoadActionLoad;
+	static_cast<RenderTexture&>(depth).AddDepth(desc, true);
+	Start(desc);
+}
+
 void RenderCommands::Start(MTLRenderPassDescriptor* desc)
 {
 	pass = [frame renderCommandEncoderWithDescriptor:desc];
@@ -87,6 +95,7 @@ void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 	[pass setDepthStencilState:own.GetDepth()];
 	[pass setFrontFacingWinding:MTLWindingCounterClockwise];
 	[pass setCullMode:own.HidesBackFaces() ? MTLCullModeBack : MTLCullModeNone];
+	[pass setTriangleFillMode:own.IsWireframe() ? MTLTriangleFillModeLines : MTLTriangleFillModeFill];
 }
 
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)

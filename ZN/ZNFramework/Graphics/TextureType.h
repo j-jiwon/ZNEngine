@@ -9,7 +9,7 @@ namespace ZNFramework
 		Albedo = 0,   // t0: Base color
 		Normal = 1,   // t1: Normal map
 		ARM = 2,      // t2: AO(R), Roughness(G), Metallic(B)
-		Emissive = 3, // t4, not t3 (see Material::Bind's register table)
+		Emissive = 3, // t4, not t3 (see ZNSceneDrawer)
 		Count = 4
 	};
 }

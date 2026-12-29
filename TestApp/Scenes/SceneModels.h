@@ -22,7 +22,7 @@ namespace SceneModels
     ZNFramework::ZNMaterial* MaterialFor(const ZNFramework::MeshData& mesh,
                                          const std::vector<ZNFramework::ZNMaterial*>& materials);
 
-    ZNFramework::ZNMesh* CreateMesh(const ZNFramework::MeshData& data, ZNFramework::ZNMaterial* material);
+    ZNFramework::ZNMesh* CreateMesh(const ZNFramework::MeshData& data);
 
     // Mesh + object. The caller places it and adds it to a scene.
     ZNFramework::ZNGameObject* CreateObject(const ZNFramework::MeshData& data, ZNFramework::ZNMaterial* material,

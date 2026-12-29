@@ -1,5 +1,6 @@
 #include "BuildingScene.h"
 #include "TestApp/UI/UILayout.h"
+#include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Simulation/Rules/CircuitRule.h"
 #include "ZNFramework/Simulation/Rules/ElevatorRule.h"
 #include "ZNFramework/Simulation/Rules/HeatRule.h"
@@ -25,6 +26,18 @@ namespace
 {
     // The building itself: in the way when the pipes are what matters.
     constexpr const char* kWallLooks[] = { "brick", "wall", "floor", "ceiling", "roof", "concrete", "beam", "stairs", "door", "window" };
+
+    // A floor plan is cut through these. Pipes, wires and lamps stay whole.
+    constexpr const char* kCutLooks[] = { "brick", "wall", "floor", "ceiling", "roof", "concrete", "beam", "stairs", "door", "window", "glass",
+                                          "shower", "steel", "device", "cabinet", "counter", "cloth", "table", "appliance", "machine", "panel" };
+    constexpr float kCutHeight = 1.2f;   // m above the floor
+    constexpr float kPlanPitch = 66.0f;  // degrees down
+
+    // Of the parts of a building. More of them start again with the first.
+    const ZNVector3 kZoneColors[] = {
+        { 0.36f, 0.58f, 0.80f }, { 0.86f, 0.58f, 0.30f }, { 0.45f, 0.70f, 0.42f }, { 0.80f, 0.45f, 0.50f }, { 0.62f, 0.50f, 0.78f },
+        { 0.84f, 0.74f, 0.34f }, { 0.36f, 0.68f, 0.66f }, { 0.64f, 0.56f, 0.46f },
+    };
 
     struct Part
     {
@@ -135,6 +148,24 @@ namespace
 
     constexpr size_t kMostColumns = 3;   // of a table in the panel
 
+    // In rooms like "Consult. 2C03" the last word is a number: storey, part of the building, room.
+    bool IsRoomNumber(const std::string& word)
+    {
+        return word.size() > 2 && std::isdigit(static_cast<unsigned char>(word[0])) && std::isupper(static_cast<unsigned char>(word[1]));
+    }
+
+    bool IsInside(const std::vector<ZNVector3>& outline, float x, float z)
+    {
+        bool inside = false;
+        for (size_t i = 0, k = outline.size() - 1; i < outline.size(); k = i++)
+        {
+            const ZNVector3 a = outline[i], b = outline[k];
+            if ((a.z > z) != (b.z > z) && x < a.x + (z - a.z) / (b.z - a.z) * (b.x - a.x))
+                inside = !inside;
+        }
+        return inside;
+    }
+
     // Of the names of its parts: "main_breaker_ms2_a" is of the panel "ms2".
     std::string PanelIn(const std::string& name, const char* before)
     {
@@ -151,6 +182,7 @@ BuildingScene::BuildingScene(std::string worldFile)
 void BuildingScene::Initialize()
 {
     ZNCamera* cam = new ZNCamera();
+    cam->SetRange(0.1f, 400.0f);
     SetCamera(cam);
 
     ZNDirectionalLight* light = Platform::CreateDirectionalLight();
@@ -187,6 +219,10 @@ void BuildingScene::Initialize()
     AddLook("cloth",     ZNVector4(0.28f, 0.36f, 0.48f, 1.0f), 0.95f, 0.0f, SurfacePattern::Fabric);
     AddLook("table",     ZNVector4(0.34f, 0.22f, 0.13f, 1.0f), 0.50f, 0.0f, SurfacePattern::Wood);
 
+    AddLook("cut",       ZNVector4(0.07f, 0.07f, 0.08f, 1.0f), 0.95f);
+    for (size_t i = 0; i < std::size(kZoneColors); ++i)
+        AddLook(("zone_" + std::to_string(i)).c_str(), ZNVector4(kZoneColors[i].x, kZoneColors[i].y, kZoneColors[i].z, 1.0f), 0.90f);
+
     AddWireLook("cable", ZNVector4(0.16f, 0.16f, 0.18f, 1.0f), false);
     AddLampLook("lamp",      ZNVector4(0.86f, 0.84f, 0.78f, 1.0f), ZNVector3(3.0f, 2.2f, 1.2f), 6.0f, 9.0f, true);
     SetLamps(16);
@@ -202,6 +238,12 @@ void BuildingScene::Initialize()
     MergeFixedMeshes(true);
     ShowWalls(walls);
     ShowPart(std::size(kParts) - 1, false);   // furniture stands in front of the pipes
+    whole = plan = { walls, partsShown };
+    plan.walls = Showing::Solid;
+    plan.parts[std::size(kParts) - 1] = true;
+    for (size_t i = 0; i < std::size(kParts); ++i)   // pipes and wires would cover the rooms
+        if (kParts[i].color.w > 0.0f)
+            plan.parts[i] = false;
     SetViews({ View::Free, View::Walk });
     SetWalkingYaw(180.0f);   // from the window into the room
 }
@@ -230,7 +272,7 @@ void BuildingScene::Open()
     // The drawings are moved so that their middle is at 0. All of this fits a house, and grows with the building.
     const float size = (std::max)(1.0f, 0.5f * (high.x - low.x + high.z - low.z) / 18.0f);
     ZNCamera* cam = GetCamera();
-    cam->SetPosition(ZNVector3(-10.5f, 7.0f, -10.0f) * size);
+    cam->SetPosition((size > 1.5f ? ZNVector3(-14.0f, 15.0f, -15.0f) : ZNVector3(-10.5f, 7.0f, -10.0f)) * size);   // a wide one from higher up
     cam->SetTarget(ZNVector3(0.0f, 2.2f, 0.0f));
     cam->SetMoveSpeed(5.0f * size);
     SetComparison(ZNVector3((std::max)(12.0f, high.x - low.x + 3.0f), 0.0f, 0.0f), ZNVector3(0.5f, 3.5f, -5.5f) * size, "Left", "Right");
@@ -248,6 +290,237 @@ void BuildingScene::Open()
         storeys.push_back({ levels.size() == 2 ? (level == levels[0] ? "Upper floor" : "Lower floor") : "Floor " + level.substr(6), level });
     if (groups.count("ground"))
         storeys.push_back({ "Foundation", "ground" });
+    FindRooms();
+    if (size > 1.5f)   // too much to see through
+    {
+        ceilings = false;
+        ShowWalls(whole.walls = Showing::Solid);
+    }
+}
+
+void BuildingScene::FindRooms()
+{
+    const std::vector<ZNSim::Room>& found = simulation->GetWorld().GetRooms();
+    rooms.clear();
+    zones.clear();
+    std::set<std::string> names;
+    const auto zoneOf = [](const RoomShown& room) { return room.number.empty() ? UILayout::Readable(room.name, false) : "Part " + room.number.substr(1, 1); };
+    for (const ZNSim::Room& room : found)
+    {
+        if (room.name.starts_with("Roof"))   // of a lower part
+        {
+            rooms.push_back({ .name = room.name });
+            continue;
+        }
+        RoomShown shown = { .name = room.name, .group = room.group, .outline = room.outline };
+        if (const size_t space = room.name.rfind(' '); space != std::string::npos && IsRoomNumber(room.name.substr(space + 1)))
+        {
+            shown.name = room.name.substr(0, space);
+            shown.number = room.name.substr(space + 1);
+        }
+        // Its name stands in the largest rectangle that filling it gives: the middle of a corner room is not in it.
+        Outline around;
+        for (size_t i = 0; i < room.outline.size(); ++i)
+            around.push_back({ room.outline[i], room.outline[(i + 1) % room.outline.size()] });
+        std::vector<ZNVector3> corners;
+        FillOutline(around, room.floor, corners);
+        float most = 0.0f;
+        for (size_t i = 0; i + 5 < corners.size(); i += 6)
+        {
+            const float left = (std::max)(corners[i].x, corners[i + 1].x), right = (std::min)(corners[i + 2].x, corners[i + 5].x);
+            const float depth = corners[i + 1].z - corners[i].z;
+            if ((right - left) * depth <= most)
+                continue;
+            most = (right - left) * depth;
+            shown.middle = ZNVector3(0.5f * (left + right), room.floor, corners[i].z + 0.5f * depth);
+            shown.width = right - left;
+            shown.depth = depth;
+        }
+        names.insert(zoneOf(shown));
+        rooms.push_back(std::move(shown));
+    }
+    for (Storey& storey : storeys)
+    {
+        std::vector<float> floors;   // most are at the same height; a ramp or a gallery is not
+        for (const ZNSim::Room& room : found)
+            if (room.group == storey.group)
+                floors.push_back(room.floor);
+        storey.rooms = !floors.empty() && storey.group != "roof";
+        std::sort(floors.begin(), floors.end());
+        storey.floor = floors.empty() ? 0.0f : floors[floors.size() / 2];
+    }
+    zones.assign(names.begin(), names.end());
+    for (RoomShown& room : rooms)
+        if (!room.outline.empty())
+            room.zone = static_cast<int>(std::find(zones.begin(), zones.end(), zoneOf(room)) - zones.begin());
+}
+
+bool BuildingScene::IsShown(const std::string& group) const
+{
+    if (shownStorey >= 0)
+        return group == storeys[shownStorey].group;
+    const auto storey = std::find_if(storeys.begin(), storeys.end(), [&](const Storey& one) { return one.group == group; });
+    return storey == storeys.end() || storey->shown;
+}
+
+void BuildingScene::ShowStorey(int index)
+{
+    if (GetView() != View::Free)
+        ShowView(View::Free);
+    if (index == shownStorey)
+        return;
+    ZNCamera* cam = GetCamera();
+    const int before = shownStorey;
+    if (before < 0)
+    {
+        wholePosition = cam->GetPosition();
+        wholePitch = cam->GetPitch();
+        wholeYaw = cam->GetYaw();
+        wholeSpeed = cam->GetMoveSpeed();
+    }
+    ApplyStorey(index);
+    if (index >= 0)
+        LookAtStorey(before);
+    else
+    {
+        cam->SetPosition(wholePosition);
+        cam->SetRotation(wholePitch * 57.29578f, wholeYaw * 57.29578f);
+        cam->SetMoveSpeed(wholeSpeed);
+    }
+    cam->SetLevel(index >= 0);
+}
+
+// From high above, north up. From one storey to the next it only moves up or down.
+void BuildingScene::LookAtStorey(int before)
+{
+    ZNCamera* cam = GetCamera();
+    const Storey& storey = storeys[shownStorey];
+    if (before >= 0)
+    {
+        cam->SetPosition(cam->GetPosition() + ZNVector3(0.0f, storey.floor - storeys[before].floor, 0.0f));
+        return;
+    }
+    ZNVector3 low(FLT_MAX, 0.0f, FLT_MAX), high(-FLT_MAX, 0.0f, -FLT_MAX);
+    for (const RoomShown& room : rooms)   // of all storeys: the same place for each
+        for (const ZNVector3& corner : room.outline)
+        {
+            low = ZNVector3((std::min)(low.x, corner.x), 0.0f, (std::min)(low.z, corner.z));
+            high = ZNVector3((std::max)(high.x, corner.x), 0.0f, (std::max)(high.z, corner.z));
+        }
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float free = (std::max)(200.0f, screen.x - UILayout::PanelWidth - 2.0f * UILayout::Margin);   // beside the panel
+    const float tall = 2.0f * std::tan(0.5f * cam->GetFieldOfView());   // seen at a distance of 1
+    const float pitch = kPlanPitch / 57.29578f;
+    // The near edge looks larger than the far one: some more room for it.
+    const float away = 1.04f * (std::max)((high.z - low.z) * std::sin(pitch) / tall, (high.x - low.x) / (tall * free / (std::max)(1.0f, screen.y)))
+                     + 0.5f * (high.z - low.z) * std::cos(pitch);
+    const ZNVector3 middle(0.5f * (low.x + high.x) + 0.5f * (screen.x - free) / (std::max)(1.0f, screen.y) * tall * away, storey.floor, 0.5f * (low.z + high.z));
+    cam->SetRotation(-kPlanPitch, 0.0f);
+    cam->SetPosition(middle - cam->GetForward() * away);
+    cam->SetMoveSpeed((std::max)(5.0f, 0.35f * away));
+}
+
+void BuildingScene::ApplyStorey(int index)
+{
+    Setting& old = shownStorey < 0 ? whole : plan;
+    old = { walls, partsShown };
+    shownStorey = index;
+    for (const Storey& storey : storeys)
+        SetGroupShown(storey.group, IsShown(storey.group));
+    if (index < 0)
+        SetCut(std::nullopt);
+    else
+        SetCut(ZNWorldView::Cut{ storeys[index].floor + kCutHeight, { std::begin(kCutLooks), std::end(kCutLooks) }, "cut" });
+    const Setting next = index < 0 ? whole : plan;
+    ShowWalls(next.walls);
+    for (size_t i = 0; i < next.parts.size(); ++i)
+        ShowPart(i, next.parts[i]);
+}
+
+// On a plan, and wherever the ceilings are taken off to look in from above. Whoever walks sees the floor itself.
+void BuildingScene::ColorRooms()
+{
+    if (shownStorey < 0 && (ceilings || !doors || walls != Showing::Solid))
+    {
+        SetRoomLooks(nullptr);
+        return;
+    }
+    std::unordered_map<std::string, std::string> lookOf;
+    const std::vector<ZNSim::Room>& found = simulation->GetWorld().GetRooms();
+    for (size_t i = 0; i < found.size(); ++i)
+        if (!rooms[i].outline.empty())
+            lookOf[found[i].name + "/" + found[i].group] = "zone_" + std::to_string(rooms[i].zone % std::size(kZoneColors));
+    SetRoomLooks([this, lookOf](const ZNSim::Room& room) {
+        const auto own = lookOf.find(room.name + "/" + room.group);
+        return own != lookOf.end() && IsShown(room.group) ? own->second : std::string();
+    });
+}
+
+void BuildingScene::RenderUI()
+{
+    WorldScene::RenderUI();
+    if (shownStorey >= 0 && simulation)
+        RenderRooms();
+}
+
+// The names in the rooms, as far as they fit. The one under the mouse is told in full.
+void BuildingScene::RenderRooms()
+{
+    const ZNCamera* cam = GetCamera();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const ZNMatrix4 project = cam->ProjectionMatrix();
+    const auto onScreen = [&](const ZNVector3& place, ImVec2& at) {
+        const ZNVector3 to = place - cam->GetPosition();
+        const auto along = [&](const ZNVector3& way) { return to.x * way.x + to.y * way.y + to.z * way.z; };
+        const float deep = along(cam->GetForward());
+        if (deep < 0.5f)
+            return false;
+        at = ImVec2((0.5f + 0.5f * along(cam->GetRight()) * project._11 / deep) * screen.x, (0.5f - 0.5f * along(cam->GetUp()) * project._22 / deep) * screen.y);
+        return true;
+    };
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    const std::string& group = storeys[shownStorey].group;
+    for (const RoomShown& room : rooms)
+    {
+        ImVec2 middle, left, right, front, back;
+        const ZNVector3 x(0.5f * room.width, 0.0f, 0.0f), z(0.0f, 0.0f, 0.5f * room.depth);
+        if (room.group != group || !onScreen(room.middle, middle) || !onScreen(room.middle - x, left) || !onScreen(room.middle + x, right)
+            || !onScreen(room.middle - z, front) || !onScreen(room.middle + z, back))
+            continue;
+        const float width = std::hypot(right.x - left.x, right.y - left.y) - 6.0f, height = std::hypot(front.x - back.x, front.y - back.y) - 2.0f;
+        const float size = std::clamp(0.30f * height, 12.0f, 19.0f);
+        const auto wide = [&](const std::string& text) { return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x; };
+        const auto write = [&](const std::string& text, float line) {
+            const ImVec2 place(std::round(middle.x - 0.5f * wide(text)), std::round(middle.y + line * size));
+            draw->AddText(font, size, place, night ? IM_COL32(236, 236, 240, 255) : IM_COL32(16, 16, 20, 255), text.c_str());
+        };
+        const bool name = wide(room.name) <= width, number = !room.number.empty() && wide(room.number) <= width;
+        if (name && number && height >= 2.0f * size)
+        {
+            write(room.name, -1.0f);
+            write(room.number, 0.0f);
+        }
+        else if (height >= 0.8f * size && (number || name))
+            write(name ? room.name : room.number, -0.5f);
+    }
+
+    if (ImGui::GetIO().WantCaptureMouse || GetView() != View::Free)
+        return;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    if (mouse.x < 0.0f || mouse.y < 0.0f || mouse.x >= screen.x || mouse.y >= screen.y)
+        return;
+    const ZNVector3 way = cam->GetRayThrough(mouse.x / screen.x, mouse.y / screen.y);
+    if (way.y > -0.01f)
+        return;
+    const ZNVector3 at = cam->GetPosition() + way * ((storeys[shownStorey].floor - cam->GetPosition().y) / way.y);
+    for (const RoomShown& room : rooms)
+        if (room.group == group && IsInside(room.outline, at.x, at.z))
+        {
+            ImGui::SetTooltip("%s%s%s", room.name.c_str(), room.number.empty() ? "" : "\n", room.number.c_str());
+            break;
+        }
 }
 
 void BuildingScene::AddRules(ZNSim::Simulation& sim)
@@ -413,10 +686,7 @@ void BuildingScene::Update(float deltaTime)
     if (!opened)
         Open();
     if (wantsDaylight)
-    {
         ApplyDaylight();
-        ApplySkybox();
-    }
     wantsDaylight = false;
     WorldScene::Update(deltaTime);
 }
@@ -512,7 +782,7 @@ void BuildingScene::FindFixtures(const ZNSim::World& world)
 // The thing closest to the line, and of those behind each other the nearest. Walls are no obstacle unless they are solid; then only what is near counts.
 bool BuildingScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, const ZNVector3& way)
 {
-    const float reach = walls == Showing::Solid ? 4.0f : 100.0f;
+    const float reach = shownStorey >= 0 ? 1000.0f : walls == Showing::Solid ? 4.0f : 100.0f;   // nothing is in the way of a plan
     std::function<void()> act;   // what a click on the best one so far does
     float best = 0.0f;
     const auto offer = [&](const ZNVector3& place, float wide, std::function<void()> does) {
@@ -531,6 +801,8 @@ bool BuildingScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, 
     const std::vector<ZNSim::PipePart>& pipes = world.GetPlumbing();
     for (const Fixture& fixture : fixtures)
     {
+        if (const ZNSim::Object* object = world.Find(fixture.name); object && !IsShown(object->group))
+            continue;
         if (fixture.cistern >= 0)
             offer(fixture.position, 0.12f, [this, control = pipes[fixture.cistern].control] { SetControl(control, true); });
         else if (fixture.cold >= 0 && fixture.hot >= 0)
@@ -554,7 +826,7 @@ bool BuildingScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, 
 
     for (const ZNSim::Elevator& elevator : world.GetElevators())
         for (const ZNSim::Elevator::Button& button : elevator.buttons)
-            if (const ZNSim::Object* object = world.Find(button.object))
+            if (const ZNSim::Object* object = world.Find(button.object); object && IsShown(object->group))
                 offer(MiddleOf(*object), 0.08f, [this, call = elevator.CallOf(button.stop)] { SetControl(call, true); });
 
     // Everything on a switch, and the switches.
@@ -564,6 +836,8 @@ bool BuildingScene::OnClickRay(const ZNSim::World& world, const ZNVector3& eye, 
             switches[part.name] = part.control;
     for (const ZNSim::Object& object : world.GetObjects())
     {
+        if (!IsShown(object.group))
+            continue;
         if (object.look == "panel")
             offer(MiddleOf(object), 0.3f, [this, &world, panel = object.name.substr(object.name.rfind('_') + 1)] { ClickPanel(world, panel); });
         else if (automatic.count(object.name))
@@ -609,6 +883,10 @@ void BuildingScene::ShowWalls(Showing showing)
         SetShowing(look, showing);
     if (!doors)
         SetShowing("door", Showing::Hidden);
+    if (!ceilings && doors)   // whoever walks sees them
+        SetShowing("ceiling", Showing::Hidden);
+    if (simulation)
+        ColorRooms();
 }
 
 // Nobody should walk into furniture they cannot see, or wonder which doors are open.
@@ -617,6 +895,12 @@ void BuildingScene::OnView(View view)
     const bool walks = view == View::Walk;
     const size_t furniture = std::size(kParts) - 1;
     doors = !walks;
+    if (walks && shownStorey >= 0)   // through all of the building
+    {
+        planBefore = shownStorey;
+        ApplyStorey(-1);
+    }
+    GetCamera()->SetLevel(!walks && planBefore >= 0);
     if (walks)
     {
         before = { walls, partsShown[furniture] };
@@ -624,6 +908,11 @@ void BuildingScene::OnView(View view)
     }
     ShowWalls(walks ? Showing::Solid : before.walls);
     ShowPart(furniture, walks || before.furniture);
+    if (!walks && planBefore >= 0)
+    {
+        ApplyStorey(planBefore);
+        planBefore = -1;
+    }
 }
 
 void BuildingScene::ShowPart(size_t index, bool shown)
@@ -637,6 +926,13 @@ void BuildingScene::OnKeyboardEvent(const KeyboardEvent& event)
 {
     if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_X)
         ShowWalls(walls == Showing::Solid ? Showing::SeeThrough : Showing::Solid);
+    else if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_F)
+    {
+        int next = shownStorey + 1;
+        while (next < static_cast<int>(storeys.size()) && !storeys[next].rooms)
+            ++next;
+        ShowStorey(next < static_cast<int>(storeys.size()) ? next : -1);
+    }
     else if (event.state == KEY_STATE::DOWN && event.type == KEY_TYPE::KEY_L)
     {
         night = !night;
@@ -648,6 +944,21 @@ void BuildingScene::OnKeyboardEvent(const KeyboardEvent& event)
 
 void BuildingScene::RenderBarExtras()
 {
+    if (!rooms.empty())
+    {
+        const bool walks = GetView() == View::Walk;
+        ImGui::SameLine(0.0f, 24.0f);
+        if (UILayout::Toggle("Whole", !walks && shownStorey < 0))
+            ShowStorey(-1);
+        ImGui::SetItemTooltip("F: the next one");
+        for (size_t i = storeys.size(); i-- > 0;)
+            if (storeys[i].rooms)
+            {
+                ImGui::SameLine();
+                if (UILayout::Toggle(storeys[i].name.c_str(), !walks && shownStorey == static_cast<int>(i)))
+                    ShowStorey(static_cast<int>(i));
+            }
+    }
     ImGui::SameLine();
     if (UILayout::Toggle("Night", night))
     {
@@ -1034,6 +1345,29 @@ void BuildingScene::RenderElevators(ZNSim::Simulation& sim, bool& changed)
     UILayout::Hint("In the building: click a button beside the doors or in the cab. Its pump: a click on it turns its breaker off.");
 }
 
+// What the colors of the plan mean.
+void BuildingScene::RenderZones()
+{
+    if (!ImGui::BeginTable("zones", 2, ImGuiTableFlags_SizingStretchSame))
+        return;
+    const float size = ImGui::GetFrameHeight();
+    for (size_t i = 0; i < zones.size(); ++i)
+    {
+        const std::string& group = storeys[shownStorey].group;
+        if (std::none_of(rooms.begin(), rooms.end(), [&](const RoomShown& room) { return room.group == group && room.zone == static_cast<int>(i); }))
+            continue;
+        const ZNVector3 color = kZoneColors[i % std::size(kZoneColors)];
+        ImGui::TableNextColumn();
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::ColorButton("##color", ImVec4(color.x, color.y, color.z, 1.0f), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop, ImVec2(size, size));
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(zones[i].c_str());
+        ImGui::PopID();
+    }
+    ImGui::EndTable();
+}
+
 // What is shown, not a condition: the same for both worlds.
 void BuildingScene::RenderView()
 {
@@ -1047,8 +1381,10 @@ void BuildingScene::RenderView()
         SetSeeThroughOpacity(percent / 100.0f);
     ImGui::EndDisabled();
 
-    UILayout::Section("Storeys");
-    if (ImGui::BeginTable("storeys", 2, ImGuiTableFlags_SizingStretchSame))
+    UILayout::Section(shownStorey < 0 ? "Storeys" : "Colors");
+    if (shownStorey >= 0)
+        RenderZones();
+    else if (ImGui::BeginTable("storeys", 2, ImGuiTableFlags_SizingStretchSame))
     {
         for (Storey& storey : storeys)
         {
@@ -1058,6 +1394,9 @@ void BuildingScene::RenderView()
         }
         ImGui::EndTable();
     }
+
+    if (shownStorey < 0 && UILayout::Checkbox("Ceilings", &ceilings))
+        ShowWalls(walls);
 
     UILayout::Section("Parts");
     const float size = ImGui::GetFrameHeight();

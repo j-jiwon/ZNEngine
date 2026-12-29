@@ -1,6 +1,7 @@
 #include "CubeTexture.h"
 #import <ImageIO/ImageIO.h>
 #include "ZNFramework/Graphics/Panorama.h"
+#include "ZNFramework/Graphics/ZNPicture.h"
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -36,26 +37,22 @@ namespace ZNFramework::Platform::Metal
 
 namespace
 {
-	struct Picture { std::vector<uint8> pixels; uint32 width, height; };
-
 	// The bytes of the file as they are, without matching colors. Only a picture that says it is sRGB is made
 	// linear, which is what the D3D12 side gets from DirectXTex.
-	Picture ReadPicture(const std::filesystem::path& path)
+	ZNPicture ReadPicture(CGImageSourceRef source, const std::string& name)
 	{
-		NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.string().c_str()]];
-		CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, nullptr);
 		CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, nullptr) : nullptr;
 		if (!image)
 		{
 			if (source)
 				CFRelease(source);
-			throw std::runtime_error("cannot load " + path.string());
+			throw std::runtime_error("cannot load " + name);
 		}
 		NSDictionary* about = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr));
 		NSDictionary* exif = about[(__bridge NSString*)kCGImagePropertyExifDictionary];
 		const bool isSRGB = [exif[(__bridge NSString*)kCGImagePropertyExifColorSpace] intValue] == 1;
 
-		Picture picture;
+		ZNPicture picture;
 		picture.width = static_cast<uint32>(CGImageGetWidth(image));
 		picture.height = static_cast<uint32>(CGImageGetHeight(image));
 		picture.pixels.resize(static_cast<size_t>(picture.width) * picture.height * 4);
@@ -73,11 +70,20 @@ namespace
 		CGImageRelease(image);
 		CFRelease(source);
 		if (!drawn)
-			throw std::runtime_error("cannot read the pixels of " + path.string());
+			throw std::runtime_error("cannot read the pixels of " + name);
 
 		if (isSRGB)
 			LinearFromSRGB(picture.pixels);
 		return picture;
+	}
+}
+
+namespace ZNFramework::Platform::Metal
+{
+	ZNPicture ReadPicture(const std::vector<uint8>& file)
+	{
+		NSData* data = [NSData dataWithBytes:file.data() length:file.size()];
+		return ::ReadPicture(CGImageSourceCreateWithData((__bridge CFDataRef)data, nullptr), "a picture in memory");
 	}
 }
 
@@ -99,7 +105,8 @@ void CubeTexture::Init(uint32 size, uint32 mips, TextureFormat format, uint32 co
 
 void CubeTexture::Load(const std::filesystem::path& path, uint32 sideSize, bool srgb)
 {
-	const Picture panorama = ReadPicture(path);
+	NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.string().c_str()]];
+	const ZNPicture panorama = ::ReadPicture(CGImageSourceCreateWithURL((__bridge CFURLRef)url, nullptr), path.string());
 	const std::vector<uint8> sides = PanoramaToCube(panorama.pixels, panorama.width, panorama.height, sideSize);
 
 	MTLTextureDescriptor* desc = [MTLTextureDescriptor

@@ -37,9 +37,6 @@
     <Filter Include="Graphics\Platform\Direct3D12">
       <UniqueIdentifier>{e393a1d7-0d36-5ccd-9e72-55db86754f7e}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Graphics\Platform\Direct3D12\Passes">
-      <UniqueIdentifier>{c519f744-e83c-51f8-bfb3-d456d4192b4b}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Math">
       <UniqueIdentifier>{abe875dc-4448-576c-846f-49def2fe68b2}</UniqueIdentifier>
     </Filter>
@@ -103,6 +100,9 @@
     </ClCompile>
     <ClInclude Include="ZNFramework\Audio\Platform\Win32\Audio.h">
       <Filter>Audio\Platform\Win32</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Audio\SoundMixer.h">
+      <Filter>Audio</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Audio\ZNAudio.h">
       <Filter>Audio</Filter>
@@ -173,6 +173,51 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLighting.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="ZNFramework\Core\ZNDownload.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Core\Platform\Win32\Download.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\TileStore.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\EarthTiles.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\TileLoader.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNPicture.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\EarthTiles.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\TileLoader.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNPlanets.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNWeather.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\GlobeConstants.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNGlobe.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNPlanets.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNWeather.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
@@ -251,22 +296,10 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\DepthStencilBuffer.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.cpp">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\EquirectCubeTexture.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GBufferManager.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.cpp">
@@ -275,58 +308,28 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\GraphicsDevice.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Material.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Material.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.cpp">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Mesh.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\CubeCapturePass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\EffectPass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ForwardRenderPass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\GBufferPass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\ImGuiRenderPass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Passes\OffscreenCameraPass.h">
-      <Filter>Graphics\Platform\Direct3D12\Passes</Filter>
-    </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.cpp">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\ShaderCompiler.cpp">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Pipeline.h">
+      <Filter>Graphics\Platform\Direct3D12</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\ShaderCompiler.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.cpp">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderCommands.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RendererSetup.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RenderGraph.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\RenderTexture.cpp">
@@ -339,12 +342,6 @@
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\RootSignature.h">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.cpp">
-      <Filter>Graphics\Platform\Direct3D12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Shader.h">
       <Filter>Graphics\Platform\Direct3D12</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp">
@@ -377,9 +374,6 @@
     <ClInclude Include="ZNFramework\Graphics\Vertex.h">
       <Filter>Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\ViewMode.h">
-      <Filter>Graphics</Filter>
-    </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h">
       <Filter>Graphics</Filter>
     </ClInclude>
@@ -387,9 +381,6 @@
       <Filter>Graphics</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\ZNCubeTexture.h">
-      <Filter>Graphics</Filter>
-    </ClInclude>
-    <ClInclude Include="ZNFramework\Graphics\ZNDepthStencilBuffer.h">
       <Filter>Graphics</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\ZNGraphicsContext.h">
@@ -539,7 +530,13 @@
     <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Scene\ZNFrameDrawer.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Scene\ZNFrameDrawer.h">
       <Filter>Scene</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp">
@@ -605,14 +602,14 @@
     <ClCompile Include="ZNFramework\UI\ImGuiSetup.cpp">
       <Filter>UI</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\UI\GBufferPreview.cpp">
+      <Filter>UI</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\UI\ImGuiSetup.h">
       <Filter>UI</Filter>
     </ClInclude>
-    <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.cpp">
-      <Filter>UI\Platform\Win32_DX12</Filter>
-    </ClCompile>
-    <ClInclude Include="ZNFramework\UI\Platform\Win32_DX12\GBufferPreview.h">
-      <Filter>UI\Platform\Win32_DX12</Filter>
+    <ClInclude Include="ZNFramework\UI\GBufferPreview.h">
+      <Filter>UI</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\UI\Platform\Win32_DX12\ImGuiLayer.cpp">
       <Filter>UI\Platform\Win32_DX12</Filter>

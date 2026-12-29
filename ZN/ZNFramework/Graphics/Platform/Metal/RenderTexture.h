@@ -17,6 +17,7 @@ namespace ZNFramework
 		void   SetClearColor(float r, float g, float b, float a = 1.0f) override { clearColor = MTLClearColorMake(r, g, b, a); }
 
 		id<MTLTexture> GetTexture() const { return texture; }
+		id<MTLTexture> GetGray();   // to look at: the same texture, but with one number per pixel it is gray, not red
 		// It was copied into: there is something to draw over.
 		void SetFilled() { empty = false; }
 		// To draw over what is there, or over the clear color the first time and when asked to.
@@ -27,6 +28,7 @@ namespace ZNFramework
 
 	private:
 		id<MTLTexture> texture = nil;
+		id<MTLTexture> gray = nil;
 		id<MTLTexture> depth = nil;   // may stay nil; the same as texture with the format Depth
 		MTLClearColor  clearColor = { 0.0, 0.0, 0.0, 1.0 };
 		bool           empty = true, depthEmpty = true;
