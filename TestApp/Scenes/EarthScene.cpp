@@ -111,6 +111,7 @@ void EarthScene::Update(float deltaTime)
     waiting -= step;
     days = std::clamp(days + step, kFirstDay, kLastDay);
     UpdateClimate();
+    UpdateWeather(deltaTime);
 
     if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow(); window && window->Height() > 0)
     {
@@ -153,6 +154,8 @@ void EarthScene::Update(float deltaTime)
             LeaveEarth();
     }
     FindBalls();
+    if (showWind && !inSpace)
+        wind.Update(air, view, deltaTime);
 }
 
 void EarthScene::UpdateClimate()
@@ -173,6 +176,38 @@ void EarthScene::UpdateClimate()
         today = climate->All(days);
         todayDays = days;
     }
+}
+
+void EarthScene::UpdateWeather(float deltaTime)
+{
+    newHours.clear();
+    if (!climate || !globe)
+        return;
+    if (!weather)
+        weather = std::make_unique<WeatherAhead>(*climate, days);
+    weather->SetDay(days);
+
+    const auto take = [&] {
+        std::vector<AirCell> hour;
+        if (!weather->Take(hour))
+            return false;
+        air = hour;
+        newHours.push_back(std::move(hour));
+        ++hoursTaken;
+        return true;
+    };
+    constexpr int kMostInFrame = 8;
+    if (hoursTaken < WeatherAhead::kHoursFirst)
+    {
+        for (int i = 0; i < kMostInFrame && hoursTaken < WeatherAhead::kHoursFirst && take(); ++i) {}
+        return;
+    }
+    weatherShown = std::clamp(weatherShown + (clouds == 2 ? 0.5f : -1.0f) * deltaTime, 0.0f, 1.0f);
+    // At most a day in a second: faster it would only flicker.
+    hourShare += std::min(kPaces[pace].seconds, 86400.0) * deltaTime / WeatherAhead::kHour;
+    for (int i = 0; hourShare >= 1.0 && i < kMostInFrame && take(); ++i)
+        hourShare -= 1.0;
+    hourShare = std::min(hourShare, 1.0);   // waits for the next hour
 }
 
 // From here on around the whole solar system.
@@ -302,8 +337,15 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
         look.moon = TurnToEarth(PositionOf(Body::Moon, days) - earth, days);
         look.moonRadius = InfoOf(Body::Moon).radius;
     }
-    if (climate && (showSeasons || (showWarmth && !inSpace)))
+    look.hours = &newHours;
+    look.firstHour = hoursTaken - newHours.size();
+    look.weather = weatherShown;
+    look.hourShare = static_cast<float>(hourShare);
+    look.wind = showWind && !inSpace && !air.empty() ? &wind : nullptr;
+    if (climate)
     {
+        look.showSeasons = showSeasons;
+        look.land = &climate->GetGround().land;
         look.climate = &today;
         look.climateAcross = climate->GetGround().across;
         look.climateDays = todayDays;
@@ -317,7 +359,9 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     look.showPatches = showPatches;
     look.seconds = wavesFor;
     // One picture of them is too coarse from close by.
-    look.clouds = showClouds && !(showWarmth && !inSpace) ? static_cast<float>(std::clamp((eye.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
+    look.clouds = clouds > 0 && !(showWarmth && !inSpace) ? static_cast<float>(std::clamp((eye.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
+    if (look.wind)   // or it could not be seen in front of them
+        look.clouds *= 0.3f;
     const double height = std::max(eye.GetAltitude(), 1.0);
     // From close by a town is many pixels and needs less.
     look.closeness = static_cast<float>(1.0 - std::clamp(std::log(height / 3e4) / std::log(30.0), 0.0, 1.0));
@@ -438,6 +482,8 @@ void EarthScene::RenderUI()
         RenderTime();
         if (!inSpace && climate)
             RenderClimate();
+        if (!inSpace && !air.empty())
+            RenderAir();
     }
     else
         RenderView();
@@ -528,15 +574,18 @@ void EarthScene::RenderView()
         UILayout::Checkbox("Nice sizes", &niceSizes);
         UILayout::Checkbox("Paths", &showOrbits);
         UILayout::Checkbox("Names", &showNames);
-        UILayout::Checkbox("Clouds", &showClouds);
+        UILayout::Section("Clouds");
+        UILayout::Choose("clouds", { "None", "Picture", "Weather" }, clouds);
         UILayout::Hint("Click a planet: go there. Drag: around it.\nWheel, Q and E: closer or further.\nNice sizes: from far away larger than they are.");
         return;
     }
     UILayout::Checkbox("Day and night (L)", &dayAndNight);
-    UILayout::Checkbox("Clouds (from far away)", &showClouds);
     UILayout::Checkbox("Snow, ice and leaves", &showSeasons);
     UILayout::Checkbox("Temperature", &showWarmth);
+    UILayout::Checkbox("Wind", &showWind);
     UILayout::Checkbox("Edges of the pieces", &showPatches);
+    UILayout::Section("Clouds, from far away");
+    UILayout::Choose("clouds", { "None", "Picture", "Weather" }, clouds);
     if (globe)
         UILayout::Value("Pieces", "%zu", globe->CountPatches());
     if (pictures)
@@ -621,6 +670,19 @@ void EarthScene::RenderClimate()
     ImGui::Dummy(size);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("January to December, %.0f to %.0f \xC2\xB0""C", *std::min_element(values, values + kPoints), *std::max_element(values, values + kPoints));
+}
+
+void EarthScene::RenderAir()
+{
+    const Double3 at = ToPosition(view.GetPlace()).Normalized();
+    const ZNVector3 flow = WindLines::WindAt(air, at);
+    const Double3 east = Double3{ -at.z, 0.0, at.x }.Normalized(), north = Double3::Cross(east, at), blows = { flow.x, flow.y, flow.z };
+    const double toEast = Double3::Dot(blows, east), toNorth = Double3::Dot(blows, north);
+    constexpr const char* kFrom[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+    const double turn = std::atan2(-toEast, -toNorth) / (2.0 * 3.14159265358979) * 8.0;
+    UILayout::Section("Wind here, calculated");
+    UILayout::Value("From", "%s, %.0f m/s", kFrom[static_cast<int>(std::floor(turn + 8.5)) % 8], std::hypot(toEast, toNorth));
+    UILayout::Hint("A weather like it could be on this day,\nnot that of the real one.");
 }
 
 void EarthScene::RenderWarmth()

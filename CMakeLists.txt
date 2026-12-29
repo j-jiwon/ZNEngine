@@ -51,7 +51,7 @@ file(GLOB GLOBE_FILES CONFIGURE_DEPENDS ZN/ZNFramework/Globe/*.cpp ZN/ZNFramewor
 add_library(ZNSim STATIC ${SIM_FILES} ${MATH_FILES} ${GLOBE_FILES})
 target_include_directories(ZNSim PUBLIC ZN ZN/ZNFramework/ThirdParty)
 target_link_libraries(ZNSim PRIVATE Jolt)
-optimize_always(${SIM_FILES} ZN/ZNFramework/Globe/Climate.cpp ZN/ZNFramework/Globe/Earth.cpp ZN/ZNFramework/Globe/GlobePatches.cpp ZN/ZNFramework/Globe/Heights.cpp ZN/ZNFramework/Math/ZNMeshCut.cpp ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework/Math/ZNVector3.cpp)
+optimize_always(${SIM_FILES} ZN/ZNFramework/Globe/Climate.cpp ZN/ZNFramework/Globe/Earth.cpp ZN/ZNFramework/Globe/GlobePatches.cpp ZN/ZNFramework/Globe/Heights.cpp ZN/ZNFramework/Globe/Weather.cpp ZN/ZNFramework/Globe/WindLines.cpp ZN/ZNFramework/Math/ZNMeshCut.cpp ZN/ZNFramework/Math/ZNQuaternion.cpp ZN/ZNFramework/Math/ZNVector3.cpp)
 
 # ---- Tests: checks the world without a window.
 add_executable(Tests Tests/main.cpp)
@@ -81,7 +81,7 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias globe globe_sky globe_sea season planet orbit
+			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines
 			forward_pbr_instanced forward_lit screen_unlit grid)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})

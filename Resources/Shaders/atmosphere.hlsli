@@ -14,6 +14,8 @@ cbuffer cbGlobe : register(b0)
     float3 moon; float moonRadius;       // from the middle of the Earth, both in radii of the Earth
     float sunRadius, sunDisc;            // as an angle; 1: the sky draws it
     float seasons, showWarmth;           // 1: snow, ice and bare trees; 1: colors for the temperature instead
+    float weather, hourShare;            // 1: the clouds are the calculated ones; how much of the hour between them is over
+    float weatherHours, padding9;        // for their edges
 };
 
 static const float kEarth   = 6371.f;            // km

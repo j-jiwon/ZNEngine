@@ -1,6 +1,6 @@
 // The climate of one day (Globe/Climate) as a picture: longitude across, latitude down, and smooth between the
 // squares it was calculated for. Upper half: snow at four heights. Lower half: temperature of the land and
-// of the sea, how much of it is ice.
+// of the sea, how much of it is ice, and how much is land.
 #include "fullscreen.hlsli"
 
 struct Cell { float4 snow, rest; };

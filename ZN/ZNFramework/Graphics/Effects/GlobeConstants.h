@@ -17,8 +17,9 @@ namespace ZNFramework
 		ZNVector3 waveEye; float sinceUnder;
 		ZNVector3 moon; float moonRadius;
 		float sunRadius, sunDisc, seasons, showWarmth;
+		float weather, hourShare, weatherHours, padding;
 	};
-	static_assert(sizeof(GlobeConstants) == 176);
+	static_assert(sizeof(GlobeConstants) == 192);
 
 	// Must match space.hlsli.
 	struct SkyConstants

@@ -1,6 +1,7 @@
 // The ground of the Earth, one patch at a time (Graphics/Effects/ZNGlobe). Places are relative to the eye:
 // on the scale of the Earth floats are too coarse for anything else.
 #include "sea.hlsli"
+#include "weather.hlsli"
 
 cbuffer cbPatch : register(b1)
 {
@@ -14,6 +15,9 @@ TextureCube night   : register(t1);
 Texture2D   coarse  : register(t2);      // shown until the picture has faded in
 TextureCube clouds  : register(t3);
 Texture2D   climate : register(t4);      // see season.hlsli
+Texture2D   cloudsBefore : register(t5); // see weather_step.hlsli
+Texture2D   cloudsAfter  : register(t6);
+Texture2D   air          : register(t7); // see weather_air.hlsli
 SamplerState sampler0 : register(s0);
 SamplerState clamped  : register(s2);
 
@@ -56,10 +60,44 @@ float DistanceToBall(float3 from, float3 way, float above)
     return inside < 0.f ? -1.f : -along - sqrt(inside);
 }
 
-float Cloud(float3 at)
+// The calculated ones are carried on from the hour before and back from the hour after, so that they move
+// evenly. What is smaller than their picture is made up, and goes with the wind for a while.
+float CloudOfWeather(float3 up, float pixel)
 {
+    const float2 uv = OnPicture(up);
+    const float3 wind = air.SampleLevel(sampler0, InHalf(uv, false), 0).xyz * kHourInRadii;
+    const float4 water = lerp(cloudsBefore.SampleLevel(sampler0, OnPicture(normalize(up - wind * hourShare)), 0),
+                              cloudsAfter.SampleLevel(sampler0, OnPicture(normalize(up + wind * (1.f - hourShare))), 0), hourShare);
+    float small = 0.f;
+    [unroll] for (int i = 0; i < 2; ++i)
+    {
+        const float turn = weatherHours / 8.f + 0.5f * i, share = frac(turn);
+        const float3 at = up - wind * 8.f * (share - 0.5f) + 0.37f * i;
+        float sum = 0.f, strength = 0.42f, size = 420.f;   // km
+        [unroll] for (int k = 0; k < 5; ++k)
+        {
+            sum += strength * lerp(0.5f, Lumps(at * kEarth / size + 5.1f * k), saturate(1.5f - 3.f * pixel / (1000.f * size)));
+            size *= 0.45f;
+            strength *= 0.72f;
+        }
+        small += (1.f - abs(2.f * share - 1.f)) * sum / 1.2098f;
+    }
+    small = saturate(0.5f + 1.7f * (small - 0.5f));
+    const float high = 1.f - exp(-2.1f * water.y * (0.12f + 2.6f * small * small));
+    const float veil = 0.42f * smoothstep(0.78f, 1.06f, water.x + 0.45f * (small - 0.5f)) * (0.4f + 0.9f * small);
+    const float low = 0.62f * smoothstep(0.35f, 0.85f, water.z + 0.9f * (small - 0.5f));
+    return 1.f - (1.f - high) * (1.f - veil) * (1.f - low);
+}
+
+float Cloud(float3 at, float pixel)
+{
+    float cover = 0.f;
     // The picture is of no use at the poles.
-    return smoothstep(0.05f, 0.75f, clouds.Sample(sampler0, at).r) * (1.f - smoothstep(0.93f, 0.98f, abs(normalize(at).y))) * cloudiness;
+    if (weather < 1.f)
+        cover = smoothstep(0.05f, 0.75f, clouds.SampleLevel(sampler0, at, 0).r) * (1.f - smoothstep(0.93f, 0.98f, abs(normalize(at).y)));
+    [branch] if (weather > 0.f)
+        cover = lerp(cover, CloudOfWeather(normalize(at), pixel), weather);
+    return cover * cloudiness;
 }
 
 // Seen from the side a pixel covers a long strip of the ground: the mean of a few places in it.
@@ -189,7 +227,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
     // The sun, and the sky, which still shines a little after sunset.
     // The picture has shadows of its own: only a part of what the slopes would do.
     const float slope = lerp(height, dot(normal, sun), 0.75f * (1.f - sea));
-    const float cloudShadow = 1.f - 0.6f * Cloud(up + sun * 0.004f);
+    const float cloudShadow = 1.f - 0.6f * (cloudiness > 0.f ? Cloud(up + sun * 0.004f, pixel) : 0.f);
     const float3 sunlight = day.beam * saturate(slope) * cloudShadow;
     // The deep sea has no color of its own to show, only the seams between pictures of different days.
     color = lerp(color, kDeepSea, max(0.85f * closeness, saturate((300.f - altitude) / 150.f) * diving) * sea * smoothstep(-15.f, -60.f, input.height));
@@ -234,9 +272,11 @@ float4 PS_Main(VS_OUT input) : SV_Target
         if (there > 0.f)
         {
             const float3 at = eye + way * there;
-            const float cover = 0.92f * Cloud(at);
+            const float cover = 0.92f * Cloud(at, pixel);
+            // Thicker ones towards the sun throw a shadow on it.
+            const float shade = weather > 0.f ? 1.f - 0.45f * weather * saturate(1.5f * (Cloud(at + 0.0045f * (sun - at * dot(at, sun)), pixel) - cover)) : 1.f;
             const float sunHeight = dot(normalize(at), sun);
-            const float3 lit = 0.75f * (3.0f * saturate(sunHeight * 1.1f + 0.05f) * SunlightAt(at, sun) + day.sky) + 0.3f * day.night;
+            const float3 lit = 0.75f * (3.0f * shade * saturate(sunHeight * 1.1f + 0.05f) * SunlightAt(at, sun) + day.sky) + 0.3f * day.night;
             color = lerp(color, lit, cover);
         }
     }

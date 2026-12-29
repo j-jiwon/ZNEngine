@@ -2,6 +2,7 @@
 #include "ZNFramework/Globe/Climate.h"
 #include "ZNFramework/Globe/GlobeView.h"
 #include "ZNPlanets.h"
+#include "ZNWeather.h"
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -49,13 +50,23 @@ namespace ZNFramework
 			double  moonRadius = 0.0;    // 0: without
 			// Of this day, and its number: the picture of it is only made again when that changes. Null: without.
 			const std::vector<ClimateCell>* climate = nullptr;
+			const std::vector<float>* land = nullptr;   // how much of each square of it is land
 			uint32  climateAcross = 0;
 			double  climateDays = 0.0;
+			bool    showSeasons = true;
+			// Hours of the weather that are new, and the number of the first. Those with a number that was given
+			// before are left out.
+			const std::vector<std::vector<AirCell>>* hours = nullptr;
+			uint64  firstHour = 0;
+			float   weather = 0.0f;      // 1: clouds of the weather, 0: those of the picture
+			float   hourShare = 0.0f;    // how much of the last hour is over
+			const WindLines* wind = nullptr;   // null: not shown
 			bool    showWarmth = false;  // colors for the temperature, in place of the snow
 			double  earthSize = 1.0;     // how much larger the Earth is shown. The view is then as much closer to it
 		};
 		void Draw(ZNRenderCommands& commands, const GlobeView& view, const Look& look, GroundPictures& pictures, GroundHeights& heights, ZNRenderTexture& target);
 
+		uint32 CountHours() const { return weather.CountHours(); }   // of the weather, so far
 		size_t CountPatches() const { return drawn; }   // in the last picture
 
 	private:
@@ -73,6 +84,8 @@ namespace ZNFramework
 
 		std::unique_ptr<ZNPipeline>      surface, sky, sea, season;
 		ZNPlanets                        planets;
+		ZNWeather                        weather;
+		uint64                           nextHour = 0;
 		std::shared_ptr<ZNCubeTexture>   night, clouds, stars;
 		std::unique_ptr<ZNRenderTexture> depth, climate;
 		double                           climateDays = -1e9;   // of what is in it

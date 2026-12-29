@@ -203,6 +203,9 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNPlanets.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNWeather.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\Effects\GlobeConstants.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
@@ -210,6 +213,9 @@
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNPlanets.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNWeather.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp">

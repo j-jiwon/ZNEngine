@@ -188,6 +188,21 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="ZNFramework\Globe\SpaceView.cpp" />
+    <ClCompile Include="ZNFramework\Globe\WeatherAhead.cpp" />
+    <ClCompile Include="ZNFramework\Globe\Weather.cpp">
+      <!-- All of the air, 48 times a day -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\WindLines.cpp">
+      <!-- Thousands of them in every frame -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Simulation\WorldFile.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform2.cpp" />
     <ClCompile Include="ZNFramework\Math\ZNAffineTransform3.cpp" />
@@ -228,6 +243,9 @@
     <ClInclude Include="ZNFramework\Globe\Heights.h" />
     <ClInclude Include="ZNFramework\Globe\SolarSystem.h" />
     <ClInclude Include="ZNFramework\Globe\Climate.h" />
+    <ClInclude Include="ZNFramework\Globe\Weather.h" />
+    <ClInclude Include="ZNFramework\Globe\WeatherAhead.h" />
+    <ClInclude Include="ZNFramework\Globe\WindLines.h" />
     <ClInclude Include="ZNFramework\Globe\SpaceView.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\DriveRule.h" />
     <ClInclude Include="ZNFramework\Simulation\Rules\HitRule.h" />

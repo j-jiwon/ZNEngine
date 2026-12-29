@@ -36,6 +36,24 @@
     <ClInclude Include="ZNFramework\Globe\Climate.h">
       <Filter>Globe</Filter>
     </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\Weather.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\Weather.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\WeatherAhead.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\WeatherAhead.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Globe\WindLines.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\WindLines.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
     <ClCompile Include="ZNFramework\Globe\SpaceView.cpp">
       <Filter>Globe</Filter>
     </ClCompile>

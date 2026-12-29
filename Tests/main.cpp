@@ -21,6 +21,8 @@
 #include "ZNFramework/Globe/Climate.h"
 #include "ZNFramework/Globe/GlobePatches.h"
 #include "ZNFramework/Globe/SpaceView.h"
+#include "ZNFramework/Globe/WeatherAhead.h"
+#include "ZNFramework/Globe/WindLines.h"
 #include "ZNFramework/Graphics/StyleDoors.h"   // only a header
 #include "ZNFramework/Math/ZNMeshCut.h"
 #include "ZNFramework/Math/ZNTransform.h"
@@ -30,6 +32,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <fstream>
 #include <map>
@@ -3528,6 +3531,154 @@ namespace
 		CHECK(dim.get().Sum(kMarch).iceNorth > 1.5 * march.iceNorth);
 	}
 
+	// Nothing in the calculation says where the wind blows to. The belts of wind and pressure that are known from
+	// the real Earth have to come out by themselves.
+	void TestWeather(const std::filesystem::path& resources)
+	{
+		using namespace ZNFramework;
+		const GroundMap ground = GroundMap::Read(resources / "Globe" / "ground.json");
+		const ClimateYear year(ground);
+		constexpr double kJanuary = 9511.0, kJuly = 9692.0;
+		constexpr int kDays = 44, kFirst = 20;   // of which the last ones are counted
+
+		struct Run { std::vector<Weather::Mean> mean; double least = 1e9, most = 0.0; };
+		const auto run = [&](double day, double turns) {
+			Weather weather(ground, { turns, true });
+			weather.SetClimate(year.All(day));
+			Run result{ std::vector<Weather::Mean>(Weather::kDown) };
+			for (int i = 1; i <= kDays; ++i)
+			{
+				for (double until = i * 86400.0; weather.GetSeconds() < until;)
+					weather.Step();
+				if (i <= kFirst)
+					continue;
+				result.least = std::min(result.least, weather.Energy());
+				result.most = std::max(result.most, weather.Energy());
+				const std::vector<Weather::Mean> now = weather.Means();
+				for (uint32 j = 0; j < Weather::kDown; ++j)
+				{
+					for (uint32 k = 0; k < Weather::kLayers; ++k)
+					{
+						result.mean[j].east[k] += now[j].east[k] / (kDays - kFirst);
+						result.mean[j].north[k] += now[j].north[k] / (kDays - kFirst);
+					}
+					result.mean[j].pressure += now[j].pressure / (kDays - kFirst);
+				}
+			}
+			return result;
+		};
+		const auto began = std::chrono::steady_clock::now();
+		std::future<Run> runs[] = { std::async(std::launch::async, run, kJanuary, 1.0), std::async(std::launch::async, run, kJuly, 1.0), std::async(std::launch::async, run, kJanuary, 0.25) };
+		std::future<double> calm = std::async(std::launch::async, [&] {
+			Weather weather(ground, { 1.0, false });
+			std::vector<ClimateCell> cells = year.All(kJanuary);
+			for (ClimateCell& cell : cells)
+				cell.land = cell.sea = cell.air = 14.0f;
+			weather.SetClimate(cells);
+			while (weather.GetSeconds() < 20 * 86400.0)
+				weather.Step();
+			return weather.Energy();
+		});
+		const Run january = runs[0].get(), july = runs[1].get(), slow = runs[2].get();
+		std::printf("weather: %d days three times in %.1f s\n", kDays, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+
+		// The mean between two latitudes, and where the most is.
+		constexpr uint32 kBottom = Weather::kLayers - 1;
+		using Value = std::function<double(const Weather::Mean&)>;
+		const Value east = [](const Weather::Mean& at) { return at.east[kBottom]; }, north = [](const Weather::Mean& at) { return at.north[kBottom]; };
+		const Value high = [](const Weather::Mean& at) { return at.east[1]; }, pressure = [](const Weather::Mean& at) { return at.pressure; };
+		const auto between = [](const Run& of, const Value& value, double south, double to) {
+			double sum = 0.0;
+			int count = 0;
+			for (uint32 j = 0; j < Weather::kDown; ++j)
+				if (const double latitude = Weather::LatitudeOf(j); latitude > south && latitude < to)
+				{
+					sum += value(of.mean[j]);
+					++count;
+				}
+			return sum / count;
+		};
+		const auto most = [](const Run& of, const Value& value, double south, double to) {
+			double best = -1e9, at = 0.0;
+			for (uint32 j = 0; j < Weather::kDown; ++j)
+				if (const double latitude = Weather::LatitudeOf(j); latitude > south && latitude < to && value(of.mean[j]) > best)
+				{
+					best = value(of.mean[j]);
+					at = latitude;
+				}
+			return std::pair(at, best);
+		};
+		for (const auto& [name, of] : { std::pair("january", &january), std::pair("july", &july), std::pair("slow", &slow) })
+		{
+			const auto jet = most(*of, high, 15.0, 80.0), ridge = most(*of, pressure, 10.0, 50.0);
+			std::printf("weather: %s: energy %.0f to %.0f, trades %.1f and %.1f, westerlies %.1f and %.1f, jet %.0f m/s at %.0f, high %.0f hPa at %.0f, south of it %.0f, at 55 to 65 S %.0f\n", name, of->least, of->most,
+			            between(*of, east, 8, 22), between(*of, east, -22, -8), between(*of, east, 38, 55), between(*of, east, -58, -38), jet.second, jet.first, ridge.second, ridge.first,
+			            between(*of, pressure, -5, 5), between(*of, pressure, -65, -55));
+		}
+
+		for (const Run* of : { &january, &july })
+		{
+			// It blows on and on, and never faster and faster.
+			CHECK(of->least > 40.0 && of->most < 250.0);
+			// Trade winds from the east, towards the equator. Further away from it wind from the west.
+			CHECK(between(*of, east, 8, 22) < -0.5 && between(*of, east, -22, -8) < -0.5);
+			CHECK(between(*of, east, 38, 55) > 1.0 && between(*of, east, -58, -38) > 3.0);
+			// High pressure where the deserts are, low at the equator and around the Antarctic.
+			CHECK(between(*of, pressure, -38, -25) > between(*of, pressure, -5, 5) + 3.0);
+			CHECK(between(*of, pressure, -38, -25) > between(*of, pressure, -65, -55) + 8.0);
+		}
+		CHECK(between(january, north, 5, 18) < -0.5 && between(july, north, -18, -5) > 0.5);
+		// The jet stream: faster in winter.
+		const auto jet = most(january, high, 15.0, 80.0);
+		CHECK(jet.first > 25.0 && jet.first < 50.0 && jet.second > 20.0 && jet.second < 60.0);
+		CHECK(jet.second > most(july, high, 15.0, 80.0).second + 5.0);
+		// On an Earth that turns slowly the air gets further before it is turned aside.
+		CHECK(most(slow, high, 15.0, 80.0).first > jet.first + 4.0);
+
+		// As warm everywhere: the little push at the start is over soon, and next to no wind is left. (Not none: it
+		// gets cold more slowly with the height near the equator, and that is written in.)
+		const double still = calm.get();
+		std::printf("weather: energy %.1f when it is as warm everywhere\n", still);
+		CHECK(still < 0.06 * january.least);
+
+		// Lines that go with a wind that blows around the equator to the east, 10 m/s, and nowhere else to.
+		std::vector<AirCell> hour(static_cast<size_t>(Weather::kAcross) * Weather::kDown);
+		for (uint32 j = 0; j < Weather::kDown; ++j)
+			for (uint32 i = 0; i < Weather::kAcross; ++i)
+			{
+				const double longitude = i * 2.0 * 3.14159265358979 / Weather::kAcross, wide = std::cos(Weather::LatitudeOf(j) * 3.14159265358979 / 180.0);
+				hour[j * Weather::kAcross + i].below = { static_cast<float>(-10.0 * wide * std::sin(longitude)), 0.0f, static_cast<float>(10.0 * wide * std::cos(longitude)) };
+			}
+		bool isRight = true;
+		for (const LongitudeLatitude place : { LongitudeLatitude{ 0.0, 0.0 }, { 179.9, 45.0 }, { -179.9, 45.0 }, { -90.0, -70.0 }, { 33.0, 12.0 } })
+		{
+			const Double3 at = ToPosition(place).Normalized(), expected = { -10.0 * at.z, 0.0, 10.0 * at.x };
+			const ZNVector3 found = WindLines::WindAt(hour, at);
+			isRight = isRight && Near({ found.x, found.y, found.z }, expected, 0.1);
+		}
+		CHECK(isRight);
+		GlobeView view;
+		view.LookAt({ 0.0, 0.0 }, 1.9e7);
+		WindLines lines;
+		for (int i = 0; i < 120; ++i)
+			lines.Update(hour, view, 1.0 / 60.0);
+		const std::vector<WindLines::Point> points = lines.GetPoints();
+		CHECK(points.size() == static_cast<size_t>(WindLines::kLines) * WindLines::kPoints);
+		bool onBall = true, toEast = true;
+		for (size_t i = 0; i + 1 < points.size(); ++i)
+		{
+			onBall = onBall && std::fabs(points[i].at.Length() - 1.0) < 1e-6;
+			if (i % WindLines::kPoints + 1 < WindLines::kPoints)
+				toEast = toEast && Double3::Dot(Double3::Cross(points[i].at, points[i + 1].at), { 0.0, -1.0, 0.0 }) > -1e-12;
+		}
+		CHECK(onBall && toEast);
+
+		// It can be stopped at any time, also before there is any weather.
+		WeatherAhead ahead(year, kJanuary);
+		std::vector<AirCell> none;
+		CHECK(!ahead.Take(none));
+	}
+
 	void TestSpaceView()
 	{
 		using namespace ZNFramework;
@@ -3987,6 +4138,7 @@ int main(int argc, char** argv)
 		TestSolarSystem();
 		TestSpaceView();
 		TestClimate(resources);
+		TestWeather(resources);
 		TestGlobeView();
 		TestGlobeIsSteady();
 		TestGlobePatches();
