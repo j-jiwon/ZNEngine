@@ -28,7 +28,9 @@ namespace
     constexpr Goal kGoals[] = {
         { "Whole Earth", { 127.0, 20.0 }, 1.9e7 }, { "Korea", { 127.5, 36.3 }, 1.4e6 }, { "Seoul", { 126.985, 37.54 }, 2.4e4 },
         { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Mt. Fuji", { 138.73, 35.36 }, 2.5e4 }, { "Everest", { 86.925, 27.988 }, 3.0e4 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
-        { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 } };
+        { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 },
+        // To go under water.
+        { "Hawaii", { -156.75, 20.84 }, 7.0e4 }, { "Coral reef", { 145.95, -16.75 }, 1.2e4 }, { "Mariana Trench", { 142.2, 11.36 }, 2.0e3 } };
 
     double Now()
     {
@@ -41,7 +43,7 @@ namespace
     {
         const Double3 out = view.GetEye().Normalized();
         const Double3 east = Double3{ -out.z, 0.0, out.x }.Normalized(), north = Double3::Cross(east, out);
-        const double close = 1.0 - std::clamp(std::log(view.GetAltitude() / 3e5) / std::log(30.0), 0.0, 1.0);
+        const double close = 1.0 - std::clamp(std::log(std::max(view.GetAltitude(), 1.0) / 3e5) / std::log(30.0), 0.0, 1.0);
         return (out + east * (0.45 + 0.15 * close) + north * (0.35 - 0.85 * close)).Normalized();
     }
 
@@ -105,11 +107,12 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     look.seconds = wavesFor;
     // One picture of them is too coarse from close by.
     look.clouds = showClouds ? static_cast<float>(std::clamp((view.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
+    const double height = std::max(view.GetAltitude(), 1.0);
     // From close by a town is many pixels and needs less.
-    look.closeness = static_cast<float>(1.0 - std::clamp(std::log(view.GetAltitude() / 3e4) / std::log(30.0), 0.0, 1.0));
+    look.closeness = static_cast<float>(1.0 - std::clamp(std::log(height / 3e4) / std::log(30.0), 0.0, 1.0));
     // No stars by day, as soon as there is air above the eye.
     const double daylight = std::clamp(0.5 + 4.0 * Double3::Dot(look.sun, view.GetEye().Normalized()), 0.0, 1.0);
-    look.starlight *= static_cast<float>(1.0 - daylight * std::clamp(1.0 - std::log(view.GetAltitude() / 3e4) / std::log(10.0), 0.0, 1.0));
+    look.starlight *= static_cast<float>(1.0 - daylight * std::clamp(1.0 - std::log(height / 3e4) / std::log(10.0), 0.0, 1.0));
     look.nightLights *= static_cast<float>(std::clamp(view.GetAltitude() / 8e6, 0.2, 1.0));
     globe->Draw(commands, view, look, *pictures, *heights, target);
 }
@@ -176,10 +179,14 @@ void EarthScene::RenderPlace()
     const LongitudeLatitude place = view.GetPlace();
     UILayout::Value("Place", "%.3f %c, %.3f %c", std::fabs(place.latitude), place.latitude < 0.0 ? 'S' : 'N',
                     std::fabs(place.longitude), place.longitude < 0.0 ? 'W' : 'E');
-    const double height = view.GetAltitude() / 1000.0;
-    UILayout::Value("Height", height < 100.0 ? "%.1f km" : "%.0f km", height);
-
-    UILayout::Value("Ground", "%.0f m", view.GetGroundHeight());
+    const double height = view.GetAltitude();
+    if (height < 0.0)
+        UILayout::Value("Depth", "%.0f m", -height);
+    else if (view.IsDiving())
+        UILayout::Value("Height", "%.0f m", height);
+    else
+        UILayout::Value("Height", height < 1e5 ? "%.1f km" : "%.0f km", height / 1000.0);
+    UILayout::Value("Ground", "%.0f m", view.IsDiving() ? height - view.GetClearance() : view.GetGroundHeight());
 
     UILayout::Section("Go to");
     for (int i = 0; i < IM_ARRAYSIZE(kGoals); ++i)
@@ -201,7 +208,7 @@ void EarthScene::RenderPlace()
         UILayout::Value("Pieces", "%zu", globe->CountPatches());
     if (pictures)
         UILayout::Value("Pictures", pictures->IsOffline() ? "%zu, no connection" : pictures->CountWaiting() > 0 ? "%zu, loading" : "%zu", pictures->CountReady());
-    UILayout::Hint("Drag: turn the globe. Wheel, Q and E: closer or further.\nRight button: turn and slant the view. R: north is up.");
+    UILayout::Hint("Drag: turn the globe. Wheel, Q and E: closer or further.\nRight button: turn and slant the view. R: north is up.\nCloser to the sea, and on through it: down to the bottom.");
 }
 
 void EarthScene::RenderTime()

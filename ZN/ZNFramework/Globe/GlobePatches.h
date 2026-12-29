@@ -23,7 +23,8 @@ namespace ZNFramework
 		std::vector<uint32> indices;
 	};
 	// With a rim that hangs down, which hides gaps between patches of different size.
-	PatchShape MakePatch(const TileKey& tile, const HeightTile* heights = nullptr);
+	// `sea`: where the depth of the sea is, when the heights are finer than kSeaZoom.
+	PatchShape MakePatch(const TileKey& tile, const HeightTile* heights = nullptr, bool bottomOfSea = false, const HeightTile* sea = nullptr);
 	// From the end of the map to the pole. Its picture is the edge of the whole map.
 	PatchShape MakeCap(bool north, Heights* heights = nullptr);
 }

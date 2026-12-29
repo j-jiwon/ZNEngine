@@ -3540,14 +3540,18 @@ namespace
 	}
 
 	// Hills that are easy to calculate, as if they came from a server: only up to one zoom.
-	class MadeUpHeights : public ZNFramework::Heights
+	class MadeUpHeights final : public ZNFramework::Heights
 	{
 	public:
 		explicit MadeUpHeights(uint32 finest) : finest(finest) {}
 		static double At(const ZNFramework::LongitudeLatitude& place)
 		{
+			if (place.longitude < 0.0)   // a sea, 100 to 4100 m deep
+				return -2100.0 + 2000.0 * std::sin(place.longitude * 6.0) * std::cos(place.latitude * 5.0);
 			return 1500.0 + 1500.0 * std::sin(place.longitude * 6.0) * std::cos(place.latitude * 5.0);
 		}
+		// As the real ones: the finest do not know how deep the sea is.
+		static double AtLand(const ZNFramework::LongitudeLatitude& place) { return std::max(At(place), 0.0); }
 		const ZNFramework::HeightTile* FindBest(const ZNFramework::TileKey& tile) override
 		{
 			using namespace ZNFramework;
@@ -3559,7 +3563,7 @@ namespace
 			{
 				made = std::make_unique<HeightTile>(HeightTile{ key, {} });
 				for (uint32 i = 0; i < HeightTile::kSize * HeightTile::kSize; ++i)
-					made->values.push_back(static_cast<float>(At(PlaceIn(key, (i % HeightTile::kSize + 0.5) / HeightTile::kSize, (i / HeightTile::kSize + 0.5) / HeightTile::kSize))));
+					made->values.push_back(static_cast<float>((key.zoom > kSeaZoom ? AtLand : At)(PlaceIn(key, (i % HeightTile::kSize + 0.5) / HeightTile::kSize, (i / HeightTile::kSize + 0.5) / HeightTile::kSize))));
 			}
 			return made.get();
 		}
@@ -3640,6 +3644,84 @@ namespace
 			view.Update(1.0 / 60.0);
 		CHECK(std::fabs(view.GetGroundHeight() - MadeUpHeights::At({ 127.3, 37.5 })) < 1.0);
 	}
+
+	void TestDiving()
+	{
+		using namespace ZNFramework;
+		MadeUpHeights sea(11);
+		GlobeView view;
+		view.SetHeights(&sea);
+		view.LookAt({ -20.0, 10.0 }, 1000.0);
+		view.Turn(30.0, 20.0);
+		for (int i = 0; i < 120; ++i)
+			view.Update(1.0 / 60.0);
+
+		// Down to the bottom and up again, without a jump of the eye or of where it looks.
+		constexpr double dt = 1.0 / 60.0;
+		double worstTurn = 0.0, atSurface = 0.0, worstJump = 0.0, lowest = 0.0, least = 1e9;
+		int steps = 0;
+		const auto step = [&](double notches) {
+			const Double3 eye = view.GetEye(), forward = view.GetForward();
+			const double before = view.GetAltitude();
+			view.Zoom(notches);
+			view.Update(dt);
+			const double after = view.GetAltitude();
+			worstTurn = std::max(worstTurn, (view.GetForward() - forward).Length());
+			worstJump = std::max(worstJump, (view.GetEye() - eye).Length() / (std::fabs(before) + 10.0));
+			if (std::fabs(after) < 1.0)
+				atSurface = std::max(atSurface, std::fabs(after - before) / dt);
+			lowest = std::min(lowest, after);
+			least = std::min(least, view.GetClearance());
+			++steps;
+		};
+		while (steps < 3000 && view.GetAltitude() > -500.0)
+			step(0.15);
+		CHECK(view.IsDiving() && view.GetAltitude() <= -500.0);
+		std::printf("globe: under water after %.1f s, through the surface at %.1f m/s\n", steps * dt, atSurface);
+		CHECK(atSurface > 0.5 && atSurface < 6.0);
+		for (int i = 0; i < 600; ++i)
+			step(0.2);
+		CHECK(least > 4.99 && least < 5.5);   // on the bottom
+		CHECK(std::fabs(lowest - MadeUpHeights::At(ToLongitudeLatitude(view.GetEye()))) < 10.0);
+		view.Turn(0.0, 80.0);                 // and look up
+		CHECK(Double3::Dot(view.GetForward(), view.GetEye().Normalized()) > 0.5);
+		for (steps = 0; steps < 3000 && view.IsDiving();)
+			step(-0.2);
+		CHECK(!view.IsDiving() && view.GetAltitude() > 350.0);
+		std::printf("globe: at most %.3f of its height in a frame, and %.3f turned\n", worstJump, worstTurn);
+		CHECK(worstJump < 0.12 && worstTurn < 0.08);
+
+		// Along the bottom, up and down with it.
+		view.LookAt({ -20.0, 10.0 }, 250.0);
+		for (int i = 0; i < 1200; ++i)
+		{
+			view.Zoom(0.2);
+			view.Move(0.0, 0.05);
+			view.Update(dt);
+		}
+		CHECK(view.IsDiving() && view.GetClearance() > 4.99);
+
+		// From down there to another place.
+		view.FlyTo({ 30.0, 40.0 }, 1.0e5);
+		for (int i = 0; i < 2400; ++i)
+			view.Update(dt);
+		CHECK(!view.IsDiving() && Near(ToPosition(view.GetPlace()), ToPosition({ 30.0, 40.0 }), 1.0));
+
+		// Not where there is land.
+		view.LookAt({ 30.0, 40.0 }, 250.0);
+		for (int i = 0; i < 300; ++i)
+		{
+			view.Zoom(0.2);
+			view.Update(dt);
+		}
+		CHECK(!view.IsDiving());
+
+		// The bottom instead of the flat sea.
+		const TileKey key = { 12, 1800, 1900 };
+		const PatchShape flat = MakePatch(key, sea.FindBest(key)), bottom = MakePatch(key, sea.FindBest(key), true, sea.FindBest(key.Above(kSeaZoom)));
+		CHECK(std::fabs(flat.middle.Length() - kEarthRadius) < 0.01);
+		CHECK(std::fabs(bottom.middle.Length() - kEarthRadius - MadeUpHeights::At(PlaceIn(key, 0.5, 0.5))) < 1.0);
+	}
 }
 
 // Tests [Resources folder] [part]: without a part, everything runs. The parts do not depend on
@@ -3703,6 +3785,7 @@ int main(int argc, char** argv)
 		TestGlobeIsSteady();
 		TestGlobePatches();
 		TestHeights();
+		TestDiving();
 	}
 	if (part.empty() || part == "walk")
 	{

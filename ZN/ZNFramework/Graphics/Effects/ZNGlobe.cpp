@@ -12,6 +12,18 @@
 
 using namespace ZNFramework;
 
+// Must match sea.hlsli.
+struct ZNFramework::GlobeConstants
+{
+	ZNMatrix4 viewProjection;
+	ZNVector3 eye; float nightLights;
+	ZNVector3 sun; float showPatches;
+	float closeness, seconds, clouds, diving;
+	ZNVector3 above; float altitude;
+	ZNVector3 waveEye; float sinceUnder;
+};
+static_assert(sizeof(ZNFramework::GlobeConstants) == 144);
+
 namespace
 {
 	constexpr size_t kMostPatches = 800;
@@ -24,14 +36,7 @@ namespace
 	constexpr double kWavePeriod = 4096.0, kWaveSeconds = 600.0;
 	constexpr double kFadeSeconds = 0.35;   // from a coarse picture to a finer one
 
-	// These must match globe.hlsli and globe_sky.hlsli.
-	struct GlobeConstants
-	{
-		ZNMatrix4 viewProjection;
-		ZNVector3 eye; float nightLights;
-		ZNVector3 sun; float showPatches;
-		float closeness, seconds, clouds, padding;
-	};
+	// These must match globe.hlsli and space.hlsli.
 	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float padding; };
 	struct SkyConstants
 	{
@@ -42,14 +47,20 @@ namespace
 		ZNVector3 sun;     float padding1;
 		float toStars[3][4];
 	};
-	static_assert(sizeof(GlobeConstants) == 112 && sizeof(PatchConstants) == 64 && sizeof(SkyConstants) == 128);
+	static_assert(sizeof(PatchConstants) == 64 && sizeof(SkyConstants) == 128);
+
+	// For the waves: a place in metres that a float can hold.
+	ZNVector3 InWaves(const Double3& place)
+	{
+		return Double3{ std::fmod(place.x, kWavePeriod), std::fmod(place.y, kWavePeriod), std::fmod(place.z, kWavePeriod) }.ToFloat();
+	}
 
 	// An eye at (0, 0, 0). It sees from a part of its height above the ground to the horizon, no further.
 	ZNMatrix4 ViewProjection(const GlobeView& view)
 	{
 		const Double3 &r = view.GetRight(), &u = view.GetUp(), &f = view.GetForward();
-		const double height = view.GetAltitude();
-		const double nearest = 0.1 * view.GetClearance();
+		const double height = std::max(view.GetAltitude(), 0.0);
+		const double nearest = 0.1 * view.GetClearance();   // the surface of the sea is not a mesh while it dives
 		const double farthest = 1.05 * std::sqrt(height * (2.0 * kEarthRadius + height)) + height + std::sqrt(2.0 * kEarthRadius * kHighest);
 		const double x = 1.0 / view.GetHalfWidth(), y = 1.0 / view.GetHalfHeight(), z = farthest / (farthest - nearest);
 		const auto row = [&](double right, double up, double forward, double depth, double w) {
@@ -61,6 +72,7 @@ namespace
 ZNGlobe::ZNGlobe(const std::filesystem::path& nightPicture, const std::filesystem::path& cloudPicture, const std::filesystem::path& starPicture)
 	: surface(Platform::CreatePipeline({ L"globe.hlsli", TextureFormat::RGBA16F, BlendMode::None, DepthMode::Write }))
 	, sky(Platform::CreatePipeline({ L"globe_sky.hlsli", TextureFormat::RGBA16F }))
+	, sea(Platform::CreatePipeline({ L"globe_sea.hlsli", TextureFormat::RGBA16F }))
 	, night(Platform::LoadCubeTexture(nightPicture, 1024, true))
 	, clouds(Platform::LoadCubeTexture(cloudPicture, 1024, true))
 	, stars(Platform::LoadCubeTexture(starPicture, 2048, true))
@@ -79,11 +91,18 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	else if (depth->GetWidth() != target.GetWidth() || depth->GetHeight() != target.GetHeight())
 		depth->Resize(target.GetWidth(), target.GetHeight());
 
-	DrawSky(commands, view, look, target);
-
+	if (const bool under = view.GetAltitude() < 0.0; under != isUnder)
+	{
+		isUnder = under;
+		wentUnder = look.seconds;
+	}
 	const GlobeConstants globe = { ViewProjection(view), (view.GetEye() * (1.0 / kEarthRadius)).ToFloat(), look.nightLights,
 	                               look.sun.ToFloat(), look.showPatches ? 1.0f : 0.0f, look.closeness,
-	                               static_cast<float>(std::fmod(look.seconds, kWaveSeconds)), look.clouds, 0.0f };
+	                               static_cast<float>(std::fmod(look.seconds, kWaveSeconds)), look.clouds, view.IsDiving() ? 1.0f : 0.0f,
+	                               view.GetEye().Normalized().ToFloat(), static_cast<float>(view.GetAltitude()),
+	                               InWaves(view.GetEye()), static_cast<float>(look.seconds - wentUnder) };
+	DrawSky(commands, view, look, globe, target);
+
 	commands.Begin({}, depth.get(), true);
 	commands.End();
 	commands.Begin({ &target }, depth.get());
@@ -91,7 +110,7 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	const auto draw = [&](const Patch& patch, const TileKey& tile) {
 		// The finest picture that is there, over the next coarser one while it is new.
 		PatchConstants constants = { (patch.middle - view.GetEye()).ToFloat(), 1.0f, { 0.0f, 0.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f },
-		                             Double3{ std::fmod(patch.middle.x, kWavePeriod), std::fmod(patch.middle.y, kWavePeriod), std::fmod(patch.middle.z, kWavePeriod) }.ToFloat(), 0.0f };
+		                             InWaves(patch.middle), 0.0f };
 		const ZNTexture *picture = nullptr, *coarse = nullptr;
 		uint32 shown = 0;   // zoom
 		for (TileKey key = tile;; key = key.Parent())
@@ -137,12 +156,19 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	std::vector<Shown> shown;
 	for (const TileKey& tile : seen)
 	{
-		const Patch& patch = Find(tile, heights);
+		const Patch& patch = Find(tile, heights, view.IsDiving());
 		shown.push_back({ &patch, tile, (patch.middle - view.GetEye()).Length() });
 	}
 	std::sort(shown.begin(), shown.end(), [](const Shown& a, const Shown& b) { return a.away < b.away; });
+	// Close to the sea its surface is drawn already, and through it only the bottom nearby can be seen.
+	const double farthest = !view.IsDiving() || view.GetAltitude() > 150.0 ? 1e9 : view.GetAltitude() > 2.5 ? 0.0 : 1500.0;
+	drawn = 0;
 	for (const Shown& one : shown)
-		draw(*one.patch, one.tile);
+		if (one.patch->highest > -60.0f || one.away - std::ldexp(4.1e7, -static_cast<int>(one.tile.zoom)) < farthest)
+		{
+			draw(*one.patch, one.tile);
+			++drawn;
+		}
 	for (int i = 0; i < 2 && patches.size() + spare.size() < kReady; ++i)
 		spare.push_back(Make(MakePatch({ 0, 0, 0 })).mesh);
 	for (int i = 0; i < 2; ++i)
@@ -157,11 +183,10 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 		draw(cap, { 0, 0, 0 });
 	}
 	commands.End();
-	drawn = seen.size();
 	Forget();
 }
 
-void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const Look& look, ZNRenderTexture& target)
+void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const Look& look, const GlobeConstants& globe, ZNRenderTexture& target)
 {
 	SkyConstants constants = {
 		view.GetForward().ToFloat(), static_cast<float>(view.GetHalfWidth()),
@@ -189,8 +214,9 @@ void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const L
 	}
 
 	commands.Begin({ &target }, nullptr);
-	commands.SetPipeline(*sky);
-	commands.SetConstants(0, &constants, sizeof(constants));
+	commands.SetPipeline(view.IsDiving() ? *sea : *sky);
+	commands.SetConstants(0, &globe, sizeof(globe));
+	commands.SetConstants(1, &constants, sizeof(constants));
 	commands.SetTexture(0, *stars);
 	commands.Draw(3);
 	commands.End();
@@ -212,20 +238,27 @@ ZNGlobe::Patch ZNGlobe::Make(const PatchShape& shape, std::unique_ptr<ZNMesh> me
 		patch.mesh->Init(vertices, shape.indices);
 	}
 	patch.middle = shape.middle;
+	patch.highest = std::max_element(shape.points.begin(), shape.points.end(), [](const auto& a, const auto& b) { return a.height < b.height; })->height;
 	return patch;
 }
 
-const ZNGlobe::Patch& ZNGlobe::Find(const TileKey& tile, GroundHeights& heights)
+const ZNGlobe::Patch& ZNGlobe::Find(const TileKey& tile, GroundHeights& heights, bool bottomOfSea)
 {
 	TileKey of = tile;
 	for (uint32 i = 0; (i < kHeightsAbove || of.zoom > heights.GetFinest()) && of.zoom > 0; ++i)
 		of = of.Parent();
 	const HeightTile* best = heights.FindBest(of);
-	const int zoom = best ? static_cast<int>(best->key.zoom) : -1;
 	heights.AskFor(of, best != nullptr, best ? best->key.zoom : 0);
+	const HeightTile* depths = nullptr;
+	if (best && best->key.zoom > kSeaZoom)
+	{
+		depths = heights.FindBest(of.Above(kSeaZoom));
+		heights.AskFor(of.Above(kSeaZoom), depths != nullptr, depths ? depths->key.zoom : 0);
+	}
+	const int zoom = best ? static_cast<int>(best->key.zoom * 100 + (depths ? depths->key.zoom : 0)) : -1;
 
 	Patch& patch = patches[tile];
-	const bool isBetter = patch.mesh && zoom > patch.heights && madeAgain < kMostMadeAgain;
+	const bool isBetter = patch.mesh && (zoom > patch.heights || bottomOfSea != patch.bottomOfSea) && madeAgain < kMostMadeAgain;
 	if (!patch.mesh || isBetter)
 	{
 		std::unique_ptr<ZNMesh> mesh = std::move(patch.mesh);
@@ -236,8 +269,9 @@ const ZNGlobe::Patch& ZNGlobe::Find(const TileKey& tile, GroundHeights& heights)
 			mesh = std::move(spare.back());
 			spare.pop_back();
 		}
-		patch = Make(MakePatch(tile, best), std::move(mesh));
+		patch = Make(MakePatch(tile, best, bottomOfSea, depths), std::move(mesh));
 		patch.heights = zoom;
+		patch.bottomOfSea = bottomOfSea;
 	}
 	patch.used = frame;
 	return patch;

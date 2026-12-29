@@ -19,6 +19,7 @@ namespace ZNFramework
 	{
 		uint32 zoom = 0, x = 0, y = 0;
 
+		TileKey Above(uint32 to) const { return zoom <= to ? *this : TileKey{ to, x >> (zoom - to), y >> (zoom - to) }; }
 		TileKey Parent() const { return { zoom - 1, x / 2, y / 2 }; }
 		bool operator == (const TileKey& other) const { return zoom == other.zoom && x == other.x && y == other.y; }
 		bool operator < (const TileKey& other) const

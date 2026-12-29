@@ -16,6 +16,19 @@ double HeightTile::At(double x, double y) const
 	return (at[0] * (1.0 - right) + at[1] * right) * (1.0 - down) + (at[kSize] * (1.0 - right) + at[kSize + 1] * right) * down;
 }
 
+double HeightTile::AtPart(const TileKey& part, double x, double y) const
+{
+	const uint32 above = part.zoom - key.zoom;
+	const double share = std::ldexp(1.0, -static_cast<int>(above));
+	return At((part.x - (static_cast<double>(key.x) * (1u << above)) + x) * share, (part.y - (static_cast<double>(key.y) * (1u << above)) + y) * share);
+}
+
+double ZNFramework::JoinHeights(double fine, double coarse)
+{
+	// Near a coast the coarse one can be on land already.
+	return std::fabs(fine) < 0.5 && coarse < 3.0 ? std::min(coarse, -1.0) : fine;
+}
+
 HeightTile ZNFramework::ReadHeights(const TileKey& key, const std::vector<uint8>& pixels)
 {
 	HeightTile tile = { key, std::vector<float>(HeightTile::kSize * HeightTile::kSize, 0.0f) };
@@ -24,12 +37,16 @@ HeightTile ZNFramework::ReadHeights(const TileKey& key, const std::vector<uint8>
 	return tile;
 }
 
-double Heights::Surface(const LongitudeLatitude& place, uint32 zoom)
+double Heights::Ground(const LongitudeLatitude& place, uint32 zoom)
 {
 	double x = 0.0, y = 0.0;
-	const HeightTile* tile = FindBest(TileAt(place, zoom, x, y));
+	const TileKey at = TileAt(place, zoom, x, y);
+	const HeightTile* tile = FindBest(at);
 	if (!tile)
 		return 0.0;
-	TileAt(place, tile->key.zoom, x, y);
-	return std::max(tile->At(x, y), 0.0);
+	const double height = tile->AtPart(at, x, y);
+	if (tile->key.zoom <= kSeaZoom || std::fabs(height) >= 0.5)
+		return height;
+	const HeightTile* sea = FindBest(at.Above(kSeaZoom));
+	return sea ? JoinHeights(height, sea->AtPart(at, x, y)) : height;
 }

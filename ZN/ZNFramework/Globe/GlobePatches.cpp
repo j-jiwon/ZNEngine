@@ -15,12 +15,13 @@ namespace
 		double pixels;                  // of something as large as it is far away
 		double horizon;                 // angle from below the eye to where the ground ends
 		uint32 deepest;
+		double farthest;                // metres
 		Double3 sides[4];               // pointing into the view
 		std::vector<TileKey> found;
 
 		void Add(const TileKey& tile)
 		{
-			const double height = view.GetHeights() ? view.GetHeights()->Surface(PlaceIn(tile, 0.5, 0.5), tile.zoom) : 0.0;
+			const double height = view.GetGround(PlaceIn(tile, 0.5, 0.5), tile.zoom);
 			const Double3 middle = ToPosition(PlaceIn(tile, 0.5, 0.5), height);
 			double radius = 0.0;
 			for (const auto& [x, y] : { std::pair(0.0, 0.0), std::pair(1.0, 0.0), std::pair(0.0, 1.0), std::pair(1.0, 1.0) })
@@ -30,6 +31,8 @@ namespace
 				radius += std::min(0.5 * radius, kHighest);
 
 			const Double3 away = middle - view.GetEye();
+			if (away.Length() > radius + farthest)
+				return;
 			const double angle = std::acos(std::clamp(Double3::Dot(view.GetEye().Normalized(), middle.Normalized()), -1.0, 1.0));
 			if (angle > horizon + 2.0 * std::asin(std::min(radius / (2.0 * kEarthRadius), 1.0)))
 				return;
@@ -53,7 +56,8 @@ namespace
 std::vector<TileKey> ZNFramework::SelectPatches(const GlobeView& view, double screenHeight, uint32 deepest)
 {
 	Selection selection = { view, screenHeight / (2.0 * view.GetHalfHeight()),
-	                        std::acos(std::clamp(kEarthRadius / view.GetEye().Length(), 0.0, 1.0)), deepest };
+	                        std::acos(std::clamp(kEarthRadius / view.GetEye().Length(), 0.0, 1.0)), deepest,
+	                        view.GetAltitude() < -2.5 ? 1500.0 : 1e9 };   // in water there is nothing to see further away
 	if (view.GetHeights())   // mountains stand out behind it
 		selection.horizon += std::acos(kEarthRadius / (kEarthRadius + kHighest));
 	selection.sides[0] = (view.GetForward() * view.GetHalfWidth() + view.GetRight()).Normalized();
@@ -66,18 +70,18 @@ std::vector<TileKey> ZNFramework::SelectPatches(const GlobeView& view, double sc
 	return std::move(selection.found);
 }
 
-PatchShape ZNFramework::MakePatch(const TileKey& tile, const HeightTile* heights)
+PatchShape ZNFramework::MakePatch(const TileKey& tile, const HeightTile* heights, bool bottomOfSea, const HeightTile* sea)
 {
 	PatchShape shape;
 	const double size = (ToPosition(PlaceIn(tile, 1.0, 1.0)) - ToPosition(PlaceIn(tile, 0.0, 0.0))).Length();
 	double drop = size * 0.02;
 
-	// Where the patch is in the heights, which are of the same square or a larger one.
-	const uint32 above = heights ? tile.zoom - heights->key.zoom : 0;
-	const double share = std::ldexp(1.0, -static_cast<int>(above));
 	const auto height = [&](double u, double v) {
-		return heights->At((tile.x - (heights->key.x << above) + u) * share, (tile.y - (heights->key.y << above) + v) * share); };
-	shape.middle = ToPosition(PlaceIn(tile, 0.5, 0.5), heights ? std::max(height(0.5, 0.5), 0.0) : 0.0);
+		const double fine = heights->AtPart(tile, u, v);
+		return sea ? JoinHeights(fine, sea->AtPart(tile, u, v)) : fine;
+	};
+	const double lowest = bottomOfSea ? -kHighest - 3000.0 : 0.0;
+	shape.middle = ToPosition(PlaceIn(tile, 0.5, 0.5), heights ? std::max(height(0.5, 0.5), lowest) : 0.0);
 	if (heights)   // a coarser neighbour can be off by a good part of the mountains
 		drop += 0.1 * std::min(size, kHighest);
 	const double metres = size / std::sqrt(2.0) / kCells;
@@ -87,7 +91,7 @@ PatchShape ZNFramework::MakePatch(const TileKey& tile, const HeightTile* heights
 	for (int i = 0; i < static_cast<int>(ground.size()); ++i)
 		ground[i] = height((i % kAcross - 1) / static_cast<double>(kCells), (i / kAcross - 1) / static_cast<double>(kCells));
 	const auto at = [&](int column, int row) { return ground.empty() ? 1.0 : ground[(row + 1) * kAcross + column + 1]; };
-	const auto above0 = [&](int column, int row) { return std::max(at(column, row), 0.0); };
+	const auto level = [&](int column, int row) { return std::max(at(column, row), lowest); };
 
 	// One more row on every side: the same places as the edge, but lower.
 	constexpr uint32 kRow = kCells + 3;
@@ -98,14 +102,14 @@ PatchShape ZNFramework::MakePatch(const TileKey& tile, const HeightTile* heights
 			const bool rim = row == 0 || column == 0 || row == kRow - 1 || column == kRow - 1;
 			const int i = std::clamp<int>(column, 1, kRow - 2) - 1, j = std::clamp<int>(row, 1, kRow - 2) - 1;
 			const double u = i / static_cast<double>(kCells), v = j / static_cast<double>(kCells);
-			const Double3 position = ToPosition(PlaceIn(tile, u, v), (heights ? above0(i, j) : 0.0) - (rim ? drop : 0.0));
+			const Double3 position = ToPosition(PlaceIn(tile, u, v), (heights ? level(i, j) : 0.0) - (rim ? drop : 0.0));
 			const Double3 out = position.Normalized();
 			Double3 normal = out;
 			if (heights)
 			{
 				const Double3 east = Double3{ -out.z, 0.0, out.x }.Normalized(), north = Double3::Cross(east, out);
-				normal = (out - east * ((above0(i + 1, j) - above0(i - 1, j)) / (2.0 * metres))
-					- north * ((above0(i, j - 1) - above0(i, j + 1)) / (2.0 * metres))).Normalized();
+				normal = (out - east * ((level(i + 1, j) - level(i - 1, j)) / (2.0 * metres))
+					- north * ((level(i, j - 1) - level(i, j + 1)) / (2.0 * metres))).Normalized();
 			}
 			shape.points.push_back({ (position - shape.middle).ToFloat(), normal.ToFloat(), static_cast<float>(u), static_cast<float>(v),
 			                         static_cast<float>(at(i, j)) });
