@@ -65,4 +65,6 @@ imgui.ini
 
 Build/
 nul
+# Worlds that stay on this computer
+Resources/Worlds/Local/
 Resources/Logs/

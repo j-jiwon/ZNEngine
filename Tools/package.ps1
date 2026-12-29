@@ -38,6 +38,9 @@ foreach ($d in @("Shaders", "Models", "Textures", "Worlds")) {
     if (-not (Test-Path $src)) { throw "Missing Resources\$d" }
     Copy-Item $src (Join-Path $stage "Resources\$d") -Recurse
 }
+# Worlds that are not part of the project.
+$local = Join-Path $stage "Resources\Worlds\Local"
+if (Test-Path $local) { Remove-Item $local -Recurse -Force }
 
 # Runtime recordings stay ignored under Resources\Logs. PackageAssets holds a tracked default so
 # every checkout ships the same recording and "Load Log" works on first launch.

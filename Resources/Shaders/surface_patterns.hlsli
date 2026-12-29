@@ -12,6 +12,9 @@
 #define SURFACE_FABRIC   8
 #define SURFACE_BRUSHED  9
 #define SURFACE_SHINGLES 10
+#define SURFACE_CEILING_TILES 11
+#define SURFACE_CARPET   12
+#define SURFACE_LAMINATE 13
 
 struct Pattern
 {
@@ -140,6 +143,28 @@ Pattern PatternAt(int kind, float2 at, float pixel)
         p.height += 0.010f * (0.5f - inside.y / 0.18f);
         p.joint = float3(0.02f, 0.02f, 0.02f);
     }
+    else if (kind == SURFACE_CEILING_TILES)
+    {
+        // Two feet wide, in a grid of white metal, with small holes.
+        p = Pieces(at, float2(0.61f, 0.61f), 0.f, 0.011f, pixel, id, inside);
+        const float holes = Fbm(at * 90.f, pixel * 90.f), stains = Fbm(at * 1.5f, pixel * 1.5f);
+        p.tint = lerp(0.96f, 1.02f, Hash(id)) * (1.f - 0.5f * saturate(holes - 0.1f) + 0.04f * stains);
+        p.height = -p.height;   // the grid hangs a little lower
+        p.joint = 0.80f;
+    }
+    else if (kind == SURFACE_CARPET)
+    {
+        // Short loops in two colors.
+        const float loops = Fbm(at * 170.f, pixel * 170.f), specks = Fbm(at * 45.f + 7.f, pixel * 45.f), worn = Fbm(at * 0.9f, pixel * 0.9f);
+        p.tint = 1.f + 0.9f * loops + 0.5f * specks + 0.10f * worn;
+        p.height = 0.0010f * loops;
+    }
+    else if (kind == SURFACE_LAMINATE)
+    {
+        // Printed wood: fine straight grain, smooth.
+        const float grain = Fbm(float2(at.x * 1.6f, at.y * 70.f), pixel * 70.f), wide = Fbm(float2(at.x * 0.7f, at.y * 11.f), pixel * 11.f);
+        p.tint = 1.f + 0.16f * grain + 0.12f * wide;
+    }
     return p;
 }
 
@@ -161,8 +186,8 @@ void ApplyPattern(int kind, float3 at, float3 facing, float3 size, float3x3 axes
     if (a.y >= a.x && a.y >= a.z) { u = 0; v = 2; }
     else if (a.x >= a.z)          { u = 2; v = 1; }
     else                          { u = 0; v = 1; }
-    const bool grained = kind == SURFACE_WOOD || kind == SURFACE_PLANKS || kind == SURFACE_BRUSHED;
-    const bool upright = kind == SURFACE_WOOD && v == 1 && size[u] < 1.3f * size[v];
+    const bool grained = kind == SURFACE_WOOD || kind == SURFACE_PLANKS || kind == SURFACE_BRUSHED || kind == SURFACE_LAMINATE;
+    const bool upright = (kind == SURFACE_WOOD || kind == SURFACE_LAMINATE) && v == 1 && size[u] < 1.3f * size[v];
     if (grained && (upright || size[v] > 1.3f * size[u]))
     {
         const int other = u;
