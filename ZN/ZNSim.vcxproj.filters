@@ -24,6 +24,12 @@
     <ClCompile Include="ZNFramework\Globe\GlobeView.cpp">
       <Filter>Globe</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\Heights.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
+    <ClInclude Include="ZNFramework\Globe\Heights.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Globe\Double3.h">
       <Filter>Globe</Filter>
     </ClInclude>

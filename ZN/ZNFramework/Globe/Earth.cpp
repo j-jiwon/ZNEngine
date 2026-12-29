@@ -28,6 +28,18 @@ LongitudeLatitude ZNFramework::PlaceIn(const TileKey& tile, double x, double y)
 	         std::atan(std::sinh(kPi * (1.0 - 2.0 * (tile.y + y) / count))) / kDegree };
 }
 
+TileKey ZNFramework::TileAt(const LongitudeLatitude& place, uint32 zoom, double& x, double& y)
+{
+	const double count = static_cast<double>(1u << zoom);
+	const double latitude = std::clamp(place.latitude, -kMapEnd, kMapEnd) * kPi / 180.0;
+	const double across = std::clamp((place.longitude + 180.0) / 360.0, 0.0, 1.0) * count;
+	const double down = std::clamp(0.5 - std::asinh(std::tan(latitude)) / (2.0 * kPi), 0.0, 1.0) * count;
+	const TileKey tile = { zoom, static_cast<uint32>(std::min(std::floor(across), count - 1.0)), static_cast<uint32>(std::min(std::floor(down), count - 1.0)) };
+	x = across - tile.x;
+	y = down - tile.y;
+	return tile;
+}
+
 double ZNFramework::DaysFromUnix(double seconds)
 {
 	return seconds / 86400.0 - 10957.5;

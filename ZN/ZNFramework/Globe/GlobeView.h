@@ -1,5 +1,5 @@
 #pragma once
-#include "Earth.h"
+#include "Heights.h"
 
 namespace ZNFramework
 {
@@ -11,6 +11,9 @@ namespace ZNFramework
 		static constexpr double kNearest = 200.0, kFarthest = 6.0e7;   // metres from the ground
 
 		void SetAspect(double widthByHeight) { aspect = widthByHeight; }
+		// Then it looks at the ground instead of the level of the sea, and the eye stays above it.
+		void     SetHeights(Heights* found) { heights = found; }
+		Heights* GetHeights() const { return heights; }
 		void LookAt(const LongitudeLatitude& place, double distance);
 		// Goes there over a few seconds, higher in between when it is far.
 		void FlyTo(const LongitudeLatitude& place, double distance);
@@ -30,26 +33,34 @@ namespace ZNFramework
 		const Double3& GetRight() const   { return right; }
 		const Double3& GetUp() const      { return up; }
 		const Double3& GetForward() const { return forward; }
-		double GetAltitude() const        { return eye.Length() - kEarthRadius; }
+		double GetAltitude() const        { return eye.Length() - kEarthRadius; }   // above the sea
+		double GetClearance() const       { return clearance; }                    // above the ground below it
+		double GetGroundHeight() const    { return level; }                        // where it looks
 		double GetDistance() const        { return distance; }
 		double GetHeading() const         { return heading; }
 		LongitudeLatitude GetPlace() const { return ToLongitudeLatitude(focus); }
 		double GetHalfHeight() const      { return kHalfHeight; }   // tangents of half the view
 		double GetHalfWidth() const       { return kHalfHeight * aspect; }
 
-		// The ground that is shown there. False: only sky.
+		// The ground that is shown there, as if all of it were as high as where it looks. Given at the
+		// level of the sea. False: only sky.
 		bool FindGround(double x, double y, Double3& ground) const;
 
 	private:
 		static constexpr double kHalfHeight = 0.41421356237;   // 45 degrees from top to bottom
 
 		void Place();
+		double HeightBelow(const Double3& position) const;
 		void Keep(const Double3& ground, double x, double y);
 
 		Double3 focus = { kEarthRadius, 0.0, 0.0 };
 		double  distance = 2.0e7, wanted = 2.0e7;
 		double  heading = 0.0, tilt = 0.0;
 		double  aspect = 16.0 / 9.0;
+
+		Heights* heights = nullptr;
+		double   level = 0.0;               // of the ground where it looks, follows slowly
+		double   clearance = 0.0;
 
 		Double3 eye, right, up, forward;
 		Double3 held;                       // what is grabbed, or stays while zooming

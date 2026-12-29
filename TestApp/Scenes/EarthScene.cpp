@@ -1,7 +1,7 @@
 #include "EarthScene.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Graphics/Effects/ZNGlobe.h"
-#include "ZNFramework/Graphics/TileStore.h"
+#include "ZNFramework/Graphics/EarthTiles.h"
 #include "ZNFramework/Graphics/ZNRenderTexture.h"
 #include <imgui.h>
 #include <algorithm>
@@ -13,9 +13,13 @@ using namespace ZNFramework;
 
 namespace
 {
-    // Free for anything but business, with the credit on the screen (see RenderSources).
+    // Free for anything but business, with the credit on the screen (see RenderSources). About 10 m a pixel
+    // at zoom 14, as fine as the satellite sees.
     constexpr const char* kPictures = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg";
-    constexpr uint32 kFinest = 14;   // the zoom of the pictures: about 10 m a pixel, as fine as the satellite sees
+    constexpr uint32 kFinestPicture = 14;
+    // Of the ground and of the bottom of the sea. In most countries 30 m a value, which is zoom 12.
+    constexpr const char* kHeights = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+    constexpr uint32 kFinestHeights = 12;
 
     struct Pace { const char* name; double seconds; };   // of the world in one second
     constexpr Pace kPaces[] = { { "Stop", 0.0 }, { "x1", 1.0 }, { "10m", 600.0 }, { "3h", 10800.0 }, { "5d", 432000.0 } };
@@ -23,12 +27,22 @@ namespace
     struct Goal { const char* name; LongitudeLatitude place; double distance; };
     constexpr Goal kGoals[] = {
         { "Whole Earth", { 127.0, 20.0 }, 1.9e7 }, { "Korea", { 127.5, 36.3 }, 1.4e6 }, { "Seoul", { 126.985, 37.54 }, 2.4e4 },
-        { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Himalaya", { 86.9, 28.0 }, 1.8e6 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
-        { "Nile", { 31.2, 30.0 }, 6.0e4 }, { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 } };
+        { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Mt. Fuji", { 138.73, 35.36 }, 2.5e4 }, { "Everest", { 86.925, 27.988 }, 3.0e4 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
+        { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 } };
 
     double Now()
     {
         return DaysFromUnix(std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
+    // Almost behind the eye when it is far. Close to the ground from the south-east, where it was when the
+    // pictures were taken, so that the shadows in them fit.
+    Double3 AlwaysDay(const GlobeView& view)
+    {
+        const Double3 out = view.GetEye().Normalized();
+        const Double3 east = Double3{ -out.z, 0.0, out.x }.Normalized(), north = Double3::Cross(east, out);
+        const double close = 1.0 - std::clamp(std::log(view.GetAltitude() / 3e5) / std::log(30.0), 0.0, 1.0);
+        return (out + east * (0.45 + 0.15 * close) + north * (0.35 - 0.85 * close)).Normalized();
     }
 
     bool IsDown(KEY_TYPE key)
@@ -52,8 +66,11 @@ void EarthScene::Initialize()
 void EarthScene::Open()
 {
     const std::filesystem::path textures = GetResourcePath() / L"Textures";
-    globe = std::make_unique<ZNGlobe>(textures / L"earth_night.jpg", textures / L"milky_way.jpg");
-    pictures = std::make_unique<TileStore>(kPictures, GetResourcePath() / L"Downloads" / L"s2cloudless-2025");
+    globe = std::make_unique<ZNGlobe>(textures / L"earth_night.jpg", textures / L"earth_clouds.jpg", textures / L"milky_way.jpg");
+    const std::filesystem::path downloads = GetResourcePath() / L"Downloads";
+    pictures = std::make_unique<GroundPictures>(GroundPictures::Options{ kPictures, downloads / L"s2cloudless-2025", kFinestPicture, 1200 });
+    heights = std::make_unique<GroundHeights>(GroundHeights::Options{ kHeights, downloads / L"terrarium", kFinestHeights, 300 });
+    view.SetHeights(heights.get());
 }
 
 void EarthScene::Update(float deltaTime)
@@ -61,6 +78,8 @@ void EarthScene::Update(float deltaTime)
     if (!globe)
         Open();
     pictures->Update(deltaTime);
+    heights->Update(deltaTime);
+    wavesFor += deltaTime;
     days += kPaces[pace].seconds * deltaTime / 86400.0;
 
     if (const ZNWindow* window = ZNWindowContext::GetInstance().GetWindow(); window && window->Height() > 0)
@@ -80,13 +99,19 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     if (!globe)
         return;
     ZNGlobe::Look look;
-    look.sun = dayAndNight ? SunDirection(days) : view.GetEye().Normalized();
+    look.sun = dayAndNight ? SunDirection(days) : AlwaysDay(view);
     look.siderealAngle = SiderealAngle(days);
     look.showPatches = showPatches;
+    look.seconds = wavesFor;
+    // One picture of them is too coarse from close by.
+    look.clouds = showClouds ? static_cast<float>(std::clamp((view.GetAltitude() - 1.5e6) / 3.0e6, 0.0, 1.0)) : 0.0f;
     // From close by a town is many pixels and needs less.
     look.closeness = static_cast<float>(1.0 - std::clamp(std::log(view.GetAltitude() / 3e4) / std::log(30.0), 0.0, 1.0));
+    // No stars by day, as soon as there is air above the eye.
+    const double daylight = std::clamp(0.5 + 4.0 * Double3::Dot(look.sun, view.GetEye().Normalized()), 0.0, 1.0);
+    look.starlight *= static_cast<float>(1.0 - daylight * std::clamp(1.0 - std::log(view.GetAltitude() / 3e4) / std::log(10.0), 0.0, 1.0));
     look.nightLights *= static_cast<float>(std::clamp(view.GetAltitude() / 8e6, 0.2, 1.0));
-    globe->Draw(commands, view, look, *pictures, kFinest, target);
+    globe->Draw(commands, view, look, *pictures, *heights, target);
 }
 
 void EarthScene::OnMouseEvent(const MouseEvent& event)
@@ -154,6 +179,8 @@ void EarthScene::RenderPlace()
     const double height = view.GetAltitude() / 1000.0;
     UILayout::Value("Height", height < 100.0 ? "%.1f km" : "%.0f km", height);
 
+    UILayout::Value("Ground", "%.0f m", view.GetGroundHeight());
+
     UILayout::Section("Go to");
     for (int i = 0; i < IM_ARRAYSIZE(kGoals); ++i)
     {
@@ -168,6 +195,7 @@ void EarthScene::RenderPlace()
 
     UILayout::Section("View");
     UILayout::Checkbox("Day and night (L)", &dayAndNight);
+    UILayout::Checkbox("Clouds (from far away)", &showClouds);
     UILayout::Checkbox("Edges of the pieces", &showPatches);
     if (globe)
         UILayout::Value("Pieces", "%zu", globe->CountPatches());
@@ -211,7 +239,8 @@ void EarthScene::RenderSources()
 {
     constexpr const char* kText =
         "Ground: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), CC BY-NC-SA 4.0\n"
-        "Night lights and stars: Solar System Scope https://www.solarsystemscope.com, CC BY 4.0";
+        "Heights: Mapzen Terrain Tiles (SRTM, GMTED2010, 3DEP: U.S. Geological Survey; ETOPO1: U.S. NOAA; and others, see Docs/THIRD_PARTY_LICENSES.md)\n"
+        "Night lights, clouds and stars: Solar System Scope https://www.solarsystemscope.com, CC BY 4.0";
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImFont* font = ImGui::GetFont();

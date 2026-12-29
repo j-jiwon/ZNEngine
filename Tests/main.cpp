@@ -3538,6 +3538,108 @@ namespace
 			CHECK(std::fabs(height) < 0.01 || (height < -10.0 && height > -100.0));
 		}
 	}
+
+	// Hills that are easy to calculate, as if they came from a server: only up to one zoom.
+	class MadeUpHeights : public ZNFramework::Heights
+	{
+	public:
+		explicit MadeUpHeights(uint32 finest) : finest(finest) {}
+		static double At(const ZNFramework::LongitudeLatitude& place)
+		{
+			return 1500.0 + 1500.0 * std::sin(place.longitude * 6.0) * std::cos(place.latitude * 5.0);
+		}
+		const ZNFramework::HeightTile* FindBest(const ZNFramework::TileKey& tile) override
+		{
+			using namespace ZNFramework;
+			TileKey key = tile;
+			while (key.zoom > finest)
+				key = key.Parent();
+			std::unique_ptr<HeightTile>& made = tiles[key];
+			if (!made)
+			{
+				made = std::make_unique<HeightTile>(HeightTile{ key, {} });
+				for (uint32 i = 0; i < HeightTile::kSize * HeightTile::kSize; ++i)
+					made->values.push_back(static_cast<float>(At(PlaceIn(key, (i % HeightTile::kSize + 0.5) / HeightTile::kSize, (i / HeightTile::kSize + 0.5) / HeightTile::kSize))));
+			}
+			return made.get();
+		}
+	private:
+		uint32 finest;
+		std::map<ZNFramework::TileKey, std::unique_ptr<ZNFramework::HeightTile>> tiles;
+	};
+
+	void TestHeights()
+	{
+		using namespace ZNFramework;
+		// Sea level is 128, 0, 0 in this encoding.
+		std::vector<uint8> pixels(HeightTile::kSize * HeightTile::kSize * 4, 0);
+		pixels[0] = 128; pixels[1] = 100; pixels[2] = 128;   // 100.5 m
+		pixels[4] = 127; pixels[5] = 156;                    // -100 m
+		const HeightTile read = ReadHeights({ 0, 0, 0 }, pixels);
+		CHECK(read.values[0] == 100.5f && read.values[1] == -100.0f && read.values[2] == -32768.0f);
+
+		double x = 0.0, y = 0.0;
+		const TileKey seoul = TileAt({ 126.978, 37.5665 }, 14, x, y);
+		const LongitudeLatitude back = PlaceIn(seoul, x, y);
+		CHECK(std::fabs(back.longitude - 126.978) < 1e-9 && std::fabs(back.latitude - 37.5665) < 1e-9);
+
+		// Points of a patch are where the hills are, also with the heights of a larger square, and the
+		// normals are as steep as the ground.
+		MadeUpHeights hills(11);
+		const TileKey key = seoul.Parent();
+		const PatchShape shape = MakePatch(key, hills.FindBest(key));
+		double worst = 0.0, worstNormal = 0.0;
+		for (const PatchShape::Point& point : shape.points)
+		{
+			const Double3 position = shape.middle + Double3{ point.position.x, point.position.y, point.position.z };
+			const LongitudeLatitude place = PlaceIn(key, point.u, point.v);
+			if (position.Length() - kEarthRadius < point.height - 1.0)   // the rim
+				continue;
+			worst = std::max(worst, std::fabs(position.Length() - kEarthRadius - MadeUpHeights::At(place)));
+			const double metres = 111195.0, small = 1e-4;
+			const double east = (MadeUpHeights::At({ place.longitude + small, place.latitude }) - MadeUpHeights::At(place)) / (small * metres * std::cos(place.latitude * 0.0174533));
+			const double north = (MadeUpHeights::At({ place.longitude, place.latitude + small }) - MadeUpHeights::At(place)) / (small * metres);
+			const Double3 normal = { point.normal.x, point.normal.y, point.normal.z };
+			worstNormal = std::max(worstNormal, std::fabs(Double3::Dot(normal, position.Normalized()) - 1.0 / std::sqrt(1.0 + east * east + north * north)));
+		}
+		std::printf("globe: hills are off by at most %.2f m, their slope by %.4f\n", worst, worstNormal);
+		CHECK(worst < 1.0 && worstNormal < 0.01);
+
+		// Two patches side by side, whose heights come from different squares, meet.
+		const PatchShape west = MakePatch({ 13, 7 * 4 + 3, 3000 }, hills.FindBest({ 13, 7 * 4 + 3, 3000 })), east = MakePatch({ 13, 8 * 4, 3000 }, hills.FindBest({ 13, 8 * 4, 3000 }));
+		double gap = 0.0;
+		for (const PatchShape::Point& a : west.points)
+			for (const PatchShape::Point& b : east.points)
+				if (a.u == 1.0f && b.u == 0.0f && a.v == b.v)
+				{
+					const Double3 between = west.middle + Double3{ a.position.x, a.position.y, a.position.z } - east.middle - Double3{ b.position.x, b.position.y, b.position.z };
+					if (between.Length() < 200.0)   // not the rim of one with the edge of the other
+						gap = std::max(gap, between.Length());
+				}
+		CHECK(gap < 0.5);
+
+		// The eye never goes into a hill, however it is moved.
+		std::mt19937 random(5);
+		std::uniform_real_distribution<double> step(-1.0, 1.0);
+		GlobeView view;
+		view.SetHeights(&hills);
+		view.LookAt({ 127.0, 37.5 }, 3000.0);
+		double lowest = 1e9;
+		for (int i = 0; i < 3000; ++i)
+		{
+			view.Turn(step(random) * 10.0, step(random) * 20.0);
+			view.Move(step(random) * 0.3, step(random) * 0.3);
+			view.Zoom(step(random));
+			view.Update(1.0 / 60.0);
+			lowest = std::min(lowest, view.GetAltitude() - hills.Surface(ToLongitudeLatitude(view.GetEye()), 12));
+		}
+		CHECK(lowest > 15.0);
+		// Standing still it looks at the ground itself.
+		view.LookAt({ 127.3, 37.5 }, 3000.0);
+		for (int i = 0; i < 300; ++i)
+			view.Update(1.0 / 60.0);
+		CHECK(std::fabs(view.GetGroundHeight() - MadeUpHeights::At({ 127.3, 37.5 })) < 1.0);
+	}
 }
 
 // Tests [Resources folder] [part]: without a part, everything runs. The parts do not depend on
@@ -3600,6 +3702,7 @@ int main(int argc, char** argv)
 		TestGlobeView();
 		TestGlobeIsSteady();
 		TestGlobePatches();
+		TestHeights();
 	}
 	if (part.empty() || part == "walk")
 	{

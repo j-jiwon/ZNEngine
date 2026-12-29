@@ -3,7 +3,7 @@
 #include "ZNFramework/Globe/GlobeView.h"
 #include <memory>
 
-namespace ZNFramework { class ZNGlobe; class TileStore; }
+namespace ZNFramework { class ZNGlobe; class GroundPictures; class GroundHeights; }
 
 // The Earth, from space down to the ground, with day and night at any time.
 // Drag turns it, the wheel goes closer, the right button turns and slants the view.
@@ -28,12 +28,15 @@ private:
     void RenderSources();
 
     std::unique_ptr<ZNFramework::ZNGlobe>   globe;     // made when the scene is first shown
-    std::unique_ptr<ZNFramework::TileStore> pictures;
+    std::unique_ptr<ZNFramework::GroundPictures> pictures;
+    std::unique_ptr<ZNFramework::GroundHeights>  heights;
     ZNFramework::GlobeView view;
     double days = 0.0;               // see Earth.h
     int    pace = 1;                 // in kPaces
     bool   dayAndNight = true;
+    bool   showClouds = true;
     bool   showPatches = false;
+    double wavesFor = 0.0;           // for the waves
     bool   dragging = false, turning = false;
     int    lastX = 0, lastY = 0;
 };

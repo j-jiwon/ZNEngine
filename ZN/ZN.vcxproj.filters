@@ -182,7 +182,19 @@
     <ClInclude Include="ZNFramework\Graphics\TileStore.h">
       <Filter>Graphics</Filter>
     </ClInclude>
-    <ClCompile Include="ZNFramework\Graphics\TileStore.cpp">
+    <ClInclude Include="ZNFramework\Graphics\EarthTiles.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\TileLoader.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\ZNPicture.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
+    <ClCompile Include="ZNFramework\Graphics\EarthTiles.cpp">
+      <Filter>Graphics</Filter>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\TileLoader.cpp">
       <Filter>Graphics</Filter>
     </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNGlobe.h">

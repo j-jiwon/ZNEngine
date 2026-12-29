@@ -2,6 +2,7 @@
 #include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Graphics/TextureFormat.h"
 #include <filesystem>
+#include "ZNFramework/Graphics/ZNPicture.h"
 #include <memory>
 #include <string>
 
@@ -44,6 +45,7 @@ namespace ZNFramework::Platform
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
 		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
+		ZNPicture ReadPicture(const std::vector<uint8>& file);
 		ZNConstantBuffer* CreateConstantBuffer();
 		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
 		ZNDepthStencilBuffer* CreateDepthStencilBuffer();
@@ -62,6 +64,7 @@ namespace ZNFramework::Platform
 		ZNMaterial* CreateMaterial();
 		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
+		ZNPicture ReadPicture(const std::vector<uint8>& file);
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
 		ZNPipeline* CreatePipeline(const PipelineDesc& desc);
 		uint64 GetUIImage(const ZNRenderTexture& texture, int slot);
@@ -103,6 +106,12 @@ namespace ZNFramework::Platform
 	inline std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb)
 	{
 		return Native::LoadCubeTexture(path, faceSize, srgb);
+	}
+
+	// The values in a picture file (png, jpg) as they are, without matching colors. Throws when it cannot.
+	inline ZNPicture ReadPicture(const std::vector<uint8>& file)
+	{
+		return Native::ReadPicture(file);
 	}
 
 	inline ZNGraphicsDevice* CreateGraphicsDevice()

@@ -100,6 +100,14 @@ void GlobeView::Move(double toRight, double ahead)
 
 void GlobeView::Update(double seconds)
 {
+	// Not while the ground is held: it would slip.
+	if (const double ground = HeightBelow(focus); level != ground && !holding)
+	{
+		level = ground + (level - ground) * std::exp(-5.0 * seconds);
+		if (std::fabs(level - ground) < 0.01)
+			level = ground;
+		Place();
+	}
 	if (flight.done < 1.0)
 	{
 		flight.done = std::min(flight.done + seconds / flight.seconds, 1.0);
@@ -144,15 +152,29 @@ void GlobeView::Place()
 	forward = ahead * std::sin(slant) - out * std::cos(slant);
 	up = ahead * std::cos(slant) + out * std::sin(slant);
 	right = Double3::Cross(up, forward);
-	eye = focus - forward * distance;
+	eye = focus * (1.0 + level / kEarthRadius) - forward * distance;
+
+	// Over a mountain, not through it.
+	const double ground = HeightBelow(eye), least = std::min(0.1 * distance, 50.0);
+	clearance = eye.Length() - kEarthRadius - ground;
+	if (clearance < least)
+	{
+		eye = eye.Normalized() * (kEarthRadius + ground + least);
+		clearance = least;
+	}
+}
+
+double GlobeView::HeightBelow(const Double3& position) const
+{
+	return heights ? heights->Surface(ToLongitudeLatitude(position), 12) : 0.0;
 }
 
 bool GlobeView::FindGround(double x, double y, Double3& ground) const
 {
 	const Double3 way = (forward + right * ((2.0 * x - 1.0) * GetHalfWidth()) + up * ((1.0 - 2.0 * y) * GetHalfHeight())).Normalized();
 	const double along = Double3::Dot(eye, way);
-	const double height = GetAltitude();
-	const double inside = along * along - height * (2.0 * kEarthRadius + height);
+	const double height = GetAltitude() - level;
+	const double inside = along * along - height * (2.0 * (kEarthRadius + level) + height);
 	if (inside < 0.0 || along > 0.0)
 		return false;
 	ground = (eye + way * (-along - std::sqrt(inside))).Normalized() * kEarthRadius;

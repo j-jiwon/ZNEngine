@@ -30,6 +30,8 @@ namespace ZNFramework
 	constexpr double kMapEnd = 85.0511287798066;
 	// (0, 0) is the north-west corner of the square, (1, 1) the south-east one.
 	LongitudeLatitude PlaceIn(const TileKey& tile, double x, double y);
+	// The other way round: the square of this zoom with the place, and where in it.
+	TileKey TileAt(const LongitudeLatitude& place, uint32 zoom, double& x, double& y);
 
 	// Time is in days since noon on 1 January 2000, in UTC.
 	double DaysFromUnix(double seconds);

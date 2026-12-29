@@ -1,5 +1,6 @@
 #pragma once
 #include "GlobeView.h"
+#include "Heights.h"
 #include <vector>
 
 namespace ZNFramework
@@ -10,14 +11,19 @@ namespace ZNFramework
 
 	struct PatchShape
 	{
-		struct Point { ZNVector3 position, normal; float u, v; };   // from the middle of the patch; u, v as in PlaceIn
+		struct Point
+		{
+			ZNVector3 position, normal;   // from the middle of the patch
+			float     u, v;               // as in PlaceIn
+			float     height;             // of the ground itself, also below the sea
+		};
 
 		Double3             middle;
 		std::vector<Point>  points;
 		std::vector<uint32> indices;
 	};
 	// With a rim that hangs down, which hides gaps between patches of different size.
-	PatchShape MakePatch(const TileKey& tile);
+	PatchShape MakePatch(const TileKey& tile, const HeightTile* heights = nullptr);
 	// From the end of the map to the pole. Its picture is the edge of the whole map.
-	PatchShape MakeCap(bool north);
+	PatchShape MakeCap(bool north, Heights* heights = nullptr);
 }
