@@ -36,8 +36,8 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const float3 here = FromPicture(input.uv);
     // Where this air was an hour ago.
     const float4 wind = air.SampleLevel(sampler0, InHalf(input.uv, false), 0);
-    const float3 half1 = normalize(here - 0.5f * kHourInRadii * wind.xyz);
-    const float3 from = normalize(here - kHourInRadii * air.SampleLevel(sampler0, InHalf(OnPicture(half1), false), 0).xyz);
+    const float3 halfway = normalize(here - 0.5f * kHourInRadii * wind.xyz);
+    const float3 from = normalize(here - kHourInRadii * air.SampleLevel(sampler0, InHalf(OnPicture(halfway), false), 0).xyz);
     float4 water = max(Sharp(OnPicture(from)), 0.f);
 
     const float4 ground = climate.SampleLevel(sampler0, InHalf(input.uv, true), 0);   // land, sea, ice, share of land
