@@ -4,6 +4,7 @@
 #include "ZNFramework/Core/ZNLog.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -12,8 +13,10 @@ using namespace ZNFramework;
 
 namespace
 {
-	constexpr size_t kThreads = 4;          // also how many the server is asked for at once
+	constexpr size_t kThreads = 10;          // also how many the server is asked for at once
 	constexpr double kRetrySeconds = 15.0;
+	constexpr double kSecondsPerFrame = 0.003;   // for making textures
+	constexpr size_t kMostTextures = 1200;       // 256 x 256 each: about 300 MB
 
 	void Replace(std::string& text, const std::string& what, uint32 number)
 	{
@@ -40,10 +43,21 @@ TileStore::~TileStore()
 		thread.join();
 }
 
-const ZNTexture* TileStore::Get(const TileKey& key)
+TileStore::Picture TileStore::Find(const TileKey& key)
+{
+	const auto found = tiles.find(key);
+	if (found == tiles.end() || !found->second.texture)
+		return {};
+	found->second.asked = frame;
+	return { found->second.texture.get(), time - found->second.since };
+}
+
+void TileStore::Ask(const TileKey& key, uint32 urgency)
 {
 	const auto [found, isNew] = tiles.try_emplace(key);
 	Tile& tile = found->second;
+	tile.urgency = tile.asked == frame ? std::max(tile.urgency, urgency) : urgency;
+	tile.asked = frame;
 	if (isNew || (!tile.texture && tile.retry > 0.0 && time >= tile.retry))
 	{
 		tile.retry = 0.0;
@@ -51,35 +65,80 @@ const ZNTexture* TileStore::Get(const TileKey& key)
 		wanted.push_back(key);
 		news.notify_one();
 	}
-	return tile.texture.get();
 }
 
-void TileStore::Update(double seconds, uint32 most)
+void TileStore::Update(double seconds)
 {
+	using Clock = std::chrono::steady_clock;
 	time += seconds;
-	std::vector<Arrival> now;
+	SortWanted();
+	Forget();
+	++frame;
+
+	const Clock::time_point start = Clock::now();
+	while (std::chrono::duration<double>(Clock::now() - start).count() < kSecondsPerFrame)
 	{
-		std::lock_guard lock(mutex);
-		const auto end = arrived.begin() + std::min<size_t>(arrived.size(), most);
-		now.assign(std::make_move_iterator(arrived.begin()), std::make_move_iterator(end));
-		arrived.erase(arrived.begin(), end);
-	}
-	for (const Arrival& arrival : now)
-	{
-		Tile& tile = tiles[arrival.tile];
+		Arrival arrival;
+		{
+			std::lock_guard lock(mutex);
+			if (arrived.empty())
+				return;
+			arrival = std::move(arrived.front());
+			arrived.pop_front();
+		}
+		const auto found = tiles.find(arrival.tile);
+		if (found == tiles.end())
+			continue;
+		Tile& tile = found->second;
 		offline = arrival.bytes.empty();
+		if (!offline && tile.asked + 1 < frame)   // looked past already, but it is in the folder now
+		{
+			tiles.erase(found);
+			continue;
+		}
 		if (!offline)
 			try
 			{
 				std::unique_ptr<ZNTexture> texture(Platform::CreateTexture());
 				texture->InitFromMemory(arrival.bytes.data(), arrival.bytes.size(), true);
 				tile.texture = std::move(texture);
+				tile.since = time;
 				++ready;
 				continue;
 			}
 			catch (const std::exception&) {}   // not a picture
 		tile.retry = time + kRetrySeconds;
 	}
+}
+
+// Also drops what is no longer asked for: on the way down to a town many are only wanted for a moment.
+void TileStore::SortWanted()
+{
+	std::lock_guard lock(mutex);
+	std::erase_if(wanted, [this](const TileKey& key) {
+		const auto found = tiles.find(key);
+		if (found != tiles.end() && found->second.asked == frame)
+			return false;
+		if (found != tiles.end())
+			tiles.erase(found);
+		return true;
+	});
+	std::stable_sort(wanted.begin(), wanted.end(), [this](const TileKey& a, const TileKey& b) { return tiles[a].urgency > tiles[b].urgency; });
+}
+
+void TileStore::Forget()
+{
+	if (ready <= kMostTextures)
+		return;
+	std::vector<uint64> asked;
+	for (const auto& [key, tile] : tiles)
+		if (tile.texture)
+			asked.push_back(tile.asked);
+	// A quarter at once, but nothing that was in the last picture.
+	std::nth_element(asked.begin(), asked.begin() + asked.size() / 4, asked.end());
+	const uint64 oldest = asked[asked.size() / 4];
+	ready -= std::erase_if(tiles, [&](const auto& entry) {
+		return entry.second.texture && entry.second.asked <= oldest && entry.second.asked < frame; });
 }
 
 void TileStore::Work()
@@ -92,10 +151,8 @@ void TileStore::Work()
 			news.wait(lock, [this] { return stop || !wanted.empty(); });
 			if (stop)
 				return;
-			// Coarse ones first: they cover the most.
-			const auto next = std::min_element(wanted.begin(), wanted.end(), [](const TileKey& a, const TileKey& b) { return a.zoom < b.zoom; });
-			tile = *next;
-			wanted.erase(next);
+			tile = wanted.front();
+			wanted.pop_front();
 		}
 		Arrival arrival = { tile, {} };
 		Fetch(tile, arrival.bytes);

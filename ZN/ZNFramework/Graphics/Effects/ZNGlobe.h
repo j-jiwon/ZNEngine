@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <vector>
 
 namespace ZNFramework
 {
@@ -31,6 +32,7 @@ namespace ZNFramework
 			double  siderealAngle = 0.0;
 			float   nightLights = 6.0f, starlight = 1.0f;
 			bool    showPatches = false; // their edges
+			float   closeness = 0.0f;    // 1 near the ground: then the night is bright enough to see it
 		};
 		// The pictures of the ground, and the zoom of the finest.
 		void Draw(ZNRenderCommands& commands, const GlobeView& view, const Look& look, TileStore& ground, uint32 finest, ZNRenderTexture& target);
@@ -41,15 +43,17 @@ namespace ZNFramework
 		struct Patch { std::unique_ptr<ZNMesh> mesh; Double3 middle; uint64 used = 0; };
 
 		void DrawSky(ZNRenderCommands& commands, const GlobeView& view, const Look& look, ZNRenderTexture& target);
-		static Patch Make(const PatchShape& shape);
+		// Into this mesh, if there is one: patches all have the same number of points.
+		static Patch Make(const PatchShape& shape, std::unique_ptr<ZNMesh> mesh = nullptr);
 		const Patch& Find(const TileKey& tile);
-		void Forget();   // patches that were not needed for long
+		void Forget();   // patches that were not needed for long. Their meshes are used again.
 
 		std::unique_ptr<ZNPipeline>      surface, sky;
 		std::shared_ptr<ZNCubeTexture>   night, stars;
 		std::unique_ptr<ZNRenderTexture> depth;
 		std::unique_ptr<ZNTexture>       nothing;   // until the first picture is there
 		std::map<TileKey, Patch>         patches;
+		std::vector<std::unique_ptr<ZNMesh>> spare;
 		Patch                            caps[2];   // north, south
 		uint64                           frame = 0;
 		size_t                           drawn = 0;

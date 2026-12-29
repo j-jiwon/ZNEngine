@@ -15,15 +15,16 @@ namespace
 {
     // Free for anything but business, with the credit on the screen (see RenderSources).
     constexpr const char* kPictures = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg";
-    constexpr uint32 kFinest = 6;   // the zoom of the pictures, for now: about 2 km a pixel
+    constexpr uint32 kFinest = 14;   // the zoom of the pictures: about 10 m a pixel, as fine as the satellite sees
 
     struct Pace { const char* name; double seconds; };   // of the world in one second
     constexpr Pace kPaces[] = { { "Stop", 0.0 }, { "x1", 1.0 }, { "10m", 600.0 }, { "3h", 10800.0 }, { "5d", 432000.0 } };
 
     struct Goal { const char* name; LongitudeLatitude place; double distance; };
     constexpr Goal kGoals[] = {
-        { "Whole Earth", { 127.0, 20.0 }, 1.9e7 }, { "Korea", { 127.5, 36.3 }, 1.4e6 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
-        { "Nile", { 31.2, 27.5 }, 2.2e6 }, { "Florida", { -81.5, 27.5 }, 1.6e6 }, { "Himalaya", { 86.9, 28.0 }, 1.8e6 } };
+        { "Whole Earth", { 127.0, 20.0 }, 1.9e7 }, { "Korea", { 127.5, 36.3 }, 1.4e6 }, { "Seoul", { 126.985, 37.54 }, 2.4e4 },
+        { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Himalaya", { 86.9, 28.0 }, 1.8e6 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
+        { "Nile", { 31.2, 30.0 }, 6.0e4 }, { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 } };
 
     double Now()
     {
@@ -83,6 +84,7 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     look.siderealAngle = SiderealAngle(days);
     look.showPatches = showPatches;
     // From close by a town is many pixels and needs less.
+    look.closeness = static_cast<float>(1.0 - std::clamp(std::log(view.GetAltitude() / 3e4) / std::log(30.0), 0.0, 1.0));
     look.nightLights *= static_cast<float>(std::clamp(view.GetAltitude() / 8e6, 0.2, 1.0));
     globe->Draw(commands, view, look, *pictures, kFinest, target);
 }

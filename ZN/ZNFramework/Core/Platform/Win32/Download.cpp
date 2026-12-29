@@ -17,7 +17,13 @@ bool ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
 {
 	bytes.clear();
 	// Keeps its connections open for the next ones. Many threads may use it.
-	static const Handle session(::WinHttpOpen(L"GlobeViewer/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0));
+	static const Handle session = [] {
+		Handle made(::WinHttpOpen(L"GlobeViewer/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0));
+		DWORD http2 = WINHTTP_PROTOCOL_FLAG_HTTP2;   // many at once over one connection, where the server can
+		if (made)
+			::WinHttpSetOption(made.get(), WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &http2, sizeof(http2));
+		return made;
+	}();
 	if (!session)
 		return false;
 

@@ -15,6 +15,8 @@ using namespace ZNFramework;
 namespace
 {
 	constexpr size_t kMostPatches = 800;
+	constexpr uint64 kFramesToDraw = 4;
+	constexpr double kFadeSeconds = 0.35;   // from a coarse picture to a finer one
 
 	// These must match globe.hlsli and globe_sky.hlsli.
 	struct GlobeConstants
@@ -22,8 +24,9 @@ namespace
 		ZNMatrix4 viewProjection;
 		ZNVector3 eye; float nightLights;
 		ZNVector3 sun; float showPatches;
+		float closeness, padding[3];
 	};
-	struct PatchConstants { ZNVector3 offset; float padding; float part[4]; };
+	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; };
 	struct SkyConstants
 	{
 		ZNVector3 forward; float halfWidth;
@@ -33,7 +36,7 @@ namespace
 		ZNVector3 sun;     float padding1;
 		float toStars[3][4];
 	};
-	static_assert(sizeof(GlobeConstants) == 96 && sizeof(PatchConstants) == 32 && sizeof(SkyConstants) == 128);
+	static_assert(sizeof(GlobeConstants) == 112 && sizeof(PatchConstants) == 48 && sizeof(SkyConstants) == 128);
 
 	// An eye at (0, 0, 0). It sees from a part of its height above the ground to the horizon, no further.
 	ZNMatrix4 ViewProjection(const GlobeView& view)
@@ -71,31 +74,58 @@ void ZNGlobe::Draw(ZNRenderCommands& commands, const GlobeView& view, const Look
 	DrawSky(commands, view, look, target);
 
 	const GlobeConstants globe = { ViewProjection(view), (view.GetEye() * (1.0 / kEarthRadius)).ToFloat(), look.nightLights,
-	                               look.sun.ToFloat(), look.showPatches ? 1.0f : 0.0f };
+	                               look.sun.ToFloat(), look.showPatches ? 1.0f : 0.0f, look.closeness, {} };
 	commands.Begin({}, depth.get(), true);
 	commands.End();
 	commands.Begin({ &target }, depth.get());
 	commands.SetPipeline(*surface);
 	const auto draw = [&](const Patch& patch, const TileKey& tile) {
-		// The finest picture that is there. Asks for the one it should be.
-		PatchConstants constants = { (patch.middle - view.GetEye()).ToFloat(), 0.0f, { 0.0f, 0.0f, 1.0f, 1.0f } };
-		TileKey key = tile;
-		const ZNTexture* picture = nullptr;
-		for (;; key = key.Parent())
+		// The finest picture that is there, over the next coarser one while it is new.
+		PatchConstants constants = { (patch.middle - view.GetEye()).ToFloat(), 1.0f, { 0.0f, 0.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f } };
+		const ZNTexture *picture = nullptr, *coarse = nullptr;
+		uint32 shown = 0;   // zoom
+		for (TileKey key = tile;; key = key.Parent())
 		{
-			picture = key.zoom <= finest ? ground.Get(key) : nullptr;
-			if (picture || key.zoom == 0)
+			const TileStore::Picture here = key.zoom <= finest ? ground.Find(key) : TileStore::Picture{};
+			if (here.texture && !coarse)
+			{
+				const uint32 above = tile.zoom - key.zoom;
+				const float share = std::ldexp(1.0f, -static_cast<int>(above));
+				float* part = picture ? constants.coarsePart : constants.part;
+				part[0] = static_cast<float>(tile.x - (key.x << above)) * share;
+				part[1] = static_cast<float>(tile.y - (key.y << above)) * share;
+				part[2] = part[3] = share;
+				if (picture)
+					coarse = here.texture;
+				else
+				{
+					picture = here.texture;
+					shown = key.zoom;
+					constants.mix = static_cast<float>(std::min(here.age / kFadeSeconds, 1.0));
+				}
+			}
+			if (key.zoom == 0)
 				break;
 		}
-		const float share = std::ldexp(1.0f, -static_cast<int>(tile.zoom - key.zoom));
-		constants.part[0] = static_cast<float>(tile.x - (key.x << (tile.zoom - key.zoom))) * share;
-		constants.part[1] = static_cast<float>(tile.y - (key.y << (tile.zoom - key.zoom))) * share;
-		constants.part[2] = constants.part[3] = share;
+
+		// The one it should be, and some between, so that there is something soon and also when the view
+		// moves away. First where the ground is most blurred.
+		TileKey best = tile;
+		while (best.zoom > finest)
+			best = best.Parent();
+		for (TileKey key = best; !picture || key.zoom > shown; key = key.Parent())
+		{
+			if (key.zoom == best.zoom || key.zoom % 3 == 0)
+				ground.Ask(key, best.zoom - shown + (key.zoom < best.zoom ? 1 : 0));
+			if (key.zoom == 0)
+				break;
+		}
 
 		commands.SetConstants(0, &globe, sizeof(globe));
 		commands.SetConstants(1, &constants, sizeof(constants));
 		commands.SetTexture(0, picture ? *picture : *nothing);
 		commands.SetTexture(1, *night);
+		commands.SetTexture(2, coarse ? *coarse : *nothing);
 		commands.Draw(*patch.mesh);
 		ZNGameObject::RecordDrawCall(patch.mesh->GetIndexCount() / 3, patch.mesh->GetVertexCount());
 	};
@@ -150,15 +180,21 @@ void ZNGlobe::DrawSky(ZNRenderCommands& commands, const GlobeView& view, const L
 	commands.End();
 }
 
-ZNGlobe::Patch ZNGlobe::Make(const PatchShape& shape)
+ZNGlobe::Patch ZNGlobe::Make(const PatchShape& shape, std::unique_ptr<ZNMesh> mesh)
 {
 	std::vector<Vertex> vertices;
 	vertices.reserve(shape.points.size());
 	for (const PatchShape::Point& point : shape.points)
 		vertices.emplace_back(point.position, ZNVector4(1.0f, 1.0f, 1.0f, 1.0f), ZNVector2(point.u, point.v), point.normal);
 	Patch patch;
-	patch.mesh.reset(Platform::CreateMesh());
-	patch.mesh->Init(vertices, shape.indices);
+	patch.mesh = std::move(mesh);
+	if (patch.mesh)
+		patch.mesh->UpdateVertices(vertices);
+	else
+	{
+		patch.mesh.reset(Platform::CreateMesh());
+		patch.mesh->Init(vertices, shape.indices);
+	}
 	patch.middle = shape.middle;
 	return patch;
 }
@@ -167,20 +203,33 @@ const ZNGlobe::Patch& ZNGlobe::Find(const TileKey& tile)
 {
 	Patch& patch = patches[tile];
 	if (!patch.mesh)
-		patch = Make(MakePatch(tile));
+	{
+		std::unique_ptr<ZNMesh> mesh;
+		if (!spare.empty())
+		{
+			mesh = std::move(spare.back());
+			spare.pop_back();
+		}
+		patch = Make(MakePatch(tile), std::move(mesh));
+	}
 	patch.used = frame;
 	return patch;
 }
 
 void ZNGlobe::Forget()
 {
-	if (patches.size() <= kMostPatches)
+	if (patches.size() <= kMostPatches || frame < kFramesToDraw)
 		return;
-	// Not one of this frame: the graphics card has not drawn it yet.
+	// Not one the graphics card may still be drawing.
 	std::vector<uint64> used;
 	for (const auto& [tile, patch] : patches)
 		used.push_back(patch.used);
 	std::nth_element(used.begin(), used.begin() + used.size() / 2, used.end());
-	const uint64 oldest = std::min(used[used.size() / 2], frame - 1);
-	std::erase_if(patches, [&](const auto& entry) { return entry.second.used <= oldest; });
+	const uint64 oldest = std::min(used[used.size() / 2], frame - kFramesToDraw);
+	std::erase_if(patches, [&](auto& entry) {
+		if (entry.second.used > oldest)
+			return false;
+		spare.push_back(std::move(entry.second.mesh));
+		return true;
+	});
 }
