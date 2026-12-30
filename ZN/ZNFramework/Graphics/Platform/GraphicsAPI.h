@@ -9,16 +9,11 @@
 namespace ZNFramework
 {
 	class ZNGraphicsDevice;
-	class ZNCommandQueue;
-	class ZNSwapChain;
-	class ZNRootSignature;
 	class ZNMesh;
 	class ZNTexture;
 	class ZNRenderTexture;
 	class ZNPipeline;
 	class ZNCubeTexture;
-	class ZNConstantBuffer;
-	class ZNTableDescriptorHeap;
 	class ZNModelLoader;
 	class ZNDirectionalLight;
 	class ZNSpotLight;
@@ -32,9 +27,6 @@ namespace ZNFramework::Platform
 	namespace Direct3D
 	{
 		ZNGraphicsDevice* CreateGraphicsDevice();
-		ZNCommandQueue* CreateCommandQueue();
-		ZNSwapChain* CreateSwapChain();
-		ZNRootSignature* CreateRootSignature();
 		ZNMesh* CreateMesh();
 		ZNTexture* CreateTexture();
 		ZNRenderTexture* CreateRenderTexture(uint32 width, uint32 height, TextureFormat format, bool depth);
@@ -42,13 +34,10 @@ namespace ZNFramework::Platform
 		ZNCubeTexture* CreateCubeTexture(uint32 size, uint32 mips, TextureFormat format, uint32 count);
 		std::shared_ptr<ZNCubeTexture> LoadCubeTexture(const std::filesystem::path& path, uint32 faceSize, bool srgb);
 		ZNPicture ReadPicture(const std::vector<uint8>& file);
-		ZNConstantBuffer* CreateConstantBuffer();
-		ZNTableDescriptorHeap* CreateTableDescriptorHeap();
 		uint64 GetUIImage(ZNRenderTexture& texture, int slot);
 	}
 	namespace Native = Direct3D;
 #elif defined(__APPLE__)
-	// What a scene needs. The rest of the list above is only for the D3D12 classes.
 	namespace Metal
 	{
 		ZNGraphicsDevice* CreateGraphicsDevice();
@@ -115,28 +104,4 @@ namespace ZNFramework::Platform
 	ZNDirectionalLight* CreateDirectionalLight();
 	ZNSpotLight* CreateSpotLight();
 	ZNPointLight* CreatePointLight();
-
-#if defined(_WIN32)
-
-	inline ZNCommandQueue* CreateCommandQueue()
-	{
-		return Native::CreateCommandQueue();
-	}
-	inline ZNSwapChain* CreateSwapChain()
-	{
-		return Native::CreateSwapChain();
-	}
-	inline ZNRootSignature* CreateRootSignature()
-	{
-		return Native::CreateRootSignature();
-	}
-	inline ZNConstantBuffer* CreateConstantBuffer()
-	{
-		return Native::CreateConstantBuffer();
-	}
-	inline ZNTableDescriptorHeap* CreateTableDescriptorHeap()
-	{
-		return Native::CreateTableDescriptorHeap();
-	}
-#endif
 }

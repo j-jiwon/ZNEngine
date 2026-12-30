@@ -1,19 +1,10 @@
 #include "TableDescriptorHeap.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h"
 #include "GraphicsDevice.h"
-#include "CommandQueue.h"
 #include "ZNFramework/Core/ZNLog.h"
 #include <iostream>
 
 using namespace ZNFramework;
-
-namespace ZNFramework::Platform::Direct3D
-{
-	ZNTableDescriptorHeap* CreateTableDescriptorHeap()
-	{
-		return new TableDescriptorHeap();
-	}
-}
 
 void TableDescriptorHeap::Init(uint32 inCount)
 {
@@ -54,12 +45,11 @@ void TableDescriptorHeap::SetSRV(D3D12_CPU_DESCRIPTOR_HANDLE srcHandle, SRV_REGI
 	device->Device()->CopyDescriptors(1, &destHandle, &destRange, 1, &srcHandle, &srcRange, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 }
 
-void TableDescriptorHeap::CommitTable()
+void TableDescriptorHeap::CommitTable(ID3D12GraphicsCommandList* commandList)
 {
 	D3D12_GPU_DESCRIPTOR_HANDLE handle = descHeap->GetGPUDescriptorHandleForHeapStart();
 	handle.ptr += currentGroupIndex * groupSize;
-	CommandQueue* queue = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>();
-	queue->CommandList()->SetGraphicsRootDescriptorTable(0, handle);
+	commandList->SetGraphicsRootDescriptorTable(0, handle);
 
 	currentGroupIndex++;
 }

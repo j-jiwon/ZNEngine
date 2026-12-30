@@ -1,6 +1,5 @@
 #pragma once
 #include "ZNFramework/Core/ZNTypes.h"
-#include "ZNSwapChain.h"
 #include <string>
 #include <vector>
 
@@ -13,19 +12,12 @@ namespace ZNFramework
 		float       ms = 0.0f;
 	};
 
-	class ZNSwapChain;
-
+	// What the panels show of it. Only the D3D12 one exists, the Mac has none.
 	class ZNCommandQueue
 	{
 	public:
 		ZNCommandQueue() = default;
 		virtual ~ZNCommandQueue() noexcept = default;
-
-		virtual void Init(ZNSwapChain* inSwapChain) = 0;
-		virtual void RenderBegin() = 0;
-		virtual void RenderEnd() = 0;
-		virtual void FlushResourceQueue() = 0;
-		virtual void WaitSync() = 0;
 
 		virtual float GetGpuFrameTimeMs() const { return 0.0f; }
 		virtual const std::vector<GpuPassTiming>& GetGpuPassTimings() const

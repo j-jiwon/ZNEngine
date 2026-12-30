@@ -1,12 +1,9 @@
 #include "RenderCommands.h"
 #include "CommandQueue.h"
-#include "ConstantBuffer.h"
 #include "CubeRenderTexture.h"
 #include "Mesh.h"
 #include "Pipeline.h"
 #include "RenderTexture.h"
-#include "RootSignature.h"
-#include "TableDescriptorHeap.h"
 #include "Texture.h"
 #include "ZNFramework.h"
 
@@ -17,9 +14,15 @@ namespace
 	SRV_REGISTER ToRegister(uint32 slot) { return static_cast<SRV_REGISTER>(static_cast<uint32>(SRV_REGISTER::t0) + slot); }
 }
 
+void RenderCommands::Init(CommandQueue& owner)
+{
+	queue = &owner;
+	cmd = owner.CommandList();
+}
+
 void RenderCommands::StartPart(const char* name)
 {
-	ZNGraphicsContext::GetInstance().GetAs<CommandQueue>()->StartPart(name);
+	queue->StartPart(name);
 }
 
 void RenderCommands::Begin(ZNRenderTexture& target, bool clear)
@@ -119,10 +122,9 @@ void RenderCommands::Prepare(uint32 width, uint32 height)
 	cmd->RSSetScissorRects(1, &scissor);
 
 	// ImGui leaves its own heap behind.
-	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
-	ID3D12DescriptorHeap* heap = context.GetAs<TableDescriptorHeap>()->GetDescriptorHeap().Get();
+	ID3D12DescriptorHeap* heap = queue->GetTables().GetDescriptorHeap().Get();
 	cmd->SetDescriptorHeaps(1, &heap);
-	cmd->SetGraphicsRootSignature(context.GetAs<RootSignature>()->GetSignature().Get());
+	cmd->SetGraphicsRootSignature(queue->GetRootSignature().GetSignature().Get());
 }
 
 void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
@@ -134,42 +136,39 @@ void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
 	RenderTexture& source = static_cast<RenderTexture&>(texture);
 	Transition(source, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(source.GetSRVCpuHandle(), ToRegister(slot));
+	queue->GetTables().SetSRV(source.GetSRVCpuHandle(), ToRegister(slot));
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
 {
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(static_cast<const Texture&>(texture).GetCpuHandle(), ToRegister(slot));
+	queue->GetTables().SetSRV(static_cast<const Texture&>(texture).GetCpuHandle(), ToRegister(slot));
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNCubeTexture& texture)
 {
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->SetSRV(static_cast<const CubeTexture&>(texture).GetSRVCpuHandle(), ToRegister(slot));
+	queue->GetTables().SetSRV(static_cast<const CubeTexture&>(texture).GetSRVCpuHandle(), ToRegister(slot));
 }
 
 void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)
 {
-	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
-	context.GetAs<TableDescriptorHeap>()->SetSRV(context.GetAs<CommandQueue>()->PushBuffer(data, stride, count), ToRegister(slot));
+	queue->GetTables().SetSRV(queue->PushBuffer(data, stride, count), ToRegister(slot));
 }
 
 void RenderCommands::SetConstants(uint32 slot, const void* data, uint32 bytes)
 {
-	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
-	context.GetAs<TableDescriptorHeap>()->SetCBV(context.GetAs<ConstantBuffer>()->PushData(0, data, bytes),
-		static_cast<CBV_REGISTER>(slot));
+	queue->GetTables().SetCBV(queue->GetConstants().PushData(0, data, bytes), static_cast<CBV_REGISTER>(slot));
 }
 
 void RenderCommands::Draw(uint32 vertices)
 {
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->CommitTable();
+	queue->GetTables().CommitTable(cmd);
 	cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	cmd->DrawInstanced(vertices, 1, 0, 0);
 }
 
 void RenderCommands::Draw(const ZNMesh& mesh, uint32 instances)
 {
-	ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->CommitTable();
+	queue->GetTables().CommitTable(cmd);
 	static_cast<const Mesh&>(mesh).Draw(cmd, instances);
 }
 

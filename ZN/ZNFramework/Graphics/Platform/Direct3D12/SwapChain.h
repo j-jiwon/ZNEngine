@@ -1,21 +1,20 @@
 #pragma once
-#include "ZNFramework/Graphics/ZNSwapChain.h"
+#include "D3D12Utils.h"
 #include "RenderTexture.h"
 #include <dxgi1_4.h> // IDXGISwapChain3::GetCurrentBackBufferIndex
 
 namespace ZNFramework
 {
-	class ZNWindow;
 	class CommandQueue;
 	class GraphicsDevice;
-	class SwapChain : public ZNSwapChain
+	class SwapChain
 	{
 	public:
 		SwapChain() = default;
 		~SwapChain() noexcept = default;
 
-		void Init(class ZNCommandQueue* inQueue) override;
-		void Resize(uint32 inWidth, uint32 inHeight) override;
+		void Init(CommandQueue* inQueue);
+		void Resize(uint32 inWidth, uint32 inHeight);
 
 		ComPtr<IDXGISwapChain> GetSwapChain() { return swapChain; }
 
@@ -25,8 +24,8 @@ namespace ZNFramework
 		UINT GetCurrentBackBufferIndex() { return swapChain->GetCurrentBackBufferIndex(); }
 		RenderTexture& GetBackBuffer() { return buffers[GetCurrentBackBufferIndex()]; }
 
-		uint32 Width() override { return width; }
-		uint32 Height() override { return height; }
+		uint32 Width() const { return width; }
+		uint32 Height() const { return height; }
 
 		void Present();
 

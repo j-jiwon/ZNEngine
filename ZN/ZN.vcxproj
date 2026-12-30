@@ -165,7 +165,6 @@
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.h" />
     <ClInclude Include="ZNFramework\Graphics\Platform\GraphicsAPI.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNConstantBuffer.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNGraphicsContext.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNLight.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNMaterial.h" />
@@ -174,12 +173,9 @@
     <ClInclude Include="ZNFramework\Graphics\ZNMesh.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNMeshFactory.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNModelLoader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNRootSignature.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNShader.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNSwapChain.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNCommandQueue.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNGraphicsDevice.h" />
-    <ClInclude Include="ZNFramework\Graphics\ZNTableDescriptorHeap.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNRenderTexture.h" />
     <ClInclude Include="ZNFramework\Graphics\ZNPipeline.h" />
@@ -288,7 +284,6 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\SwapChain.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\TableDescriptorHeap.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\Texture.cpp" />
-    <ClCompile Include="ZNFramework\Graphics\ZNGraphicsDevice.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />

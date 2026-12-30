@@ -6,8 +6,10 @@
 
 namespace ZNFramework
 {
+	class CommandQueue;
+	class ImGuiLayer;
+	class SwapChain;
 	class ZNFrameDrawer;
-	namespace Platform::Direct3D { class ImGuiLayer; }
 
 	class ApplicationContext : public ZNApplicationContext
 	{
@@ -34,16 +36,13 @@ namespace ZNFramework
 
 		// render
 		class ZNGraphicsDevice* device = nullptr;
-		class ZNCommandQueue* commandQueue = nullptr;
-		class ZNSwapChain* swapChain = nullptr;
-		class ZNRootSignature* rootSignature = nullptr;
-		class ZNTableDescriptorHeap* tableDescriptorHeap = nullptr;
-		class ZNConstantBuffer* constantBuffer = nullptr;
+		CommandQueue* commandQueue = nullptr;
+		SwapChain* swapChain = nullptr;
 
 		std::unique_ptr<ZNFrameDrawer> drawer;
 
 		// ImGui
-		Platform::Direct3D::ImGuiLayer* imguiLayer = nullptr;
+		ImGuiLayer* imguiLayer = nullptr;
 	};
 }
 

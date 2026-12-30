@@ -7,19 +7,11 @@
 
 using namespace ZNFramework;
 
-namespace ZNFramework::Platform::Direct3D
-{
-    ZNSwapChain* CreateSwapChain()
-    {
-        return new SwapChain();
-    }
-}
-
-void SwapChain::Init(ZNCommandQueue* inQueue)
+void SwapChain::Init(CommandQueue* inQueue)
 {
     // init member variables
     device = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-    queue = dynamic_cast<CommandQueue*>(inQueue);
+    queue = inQueue;
     ZNWindow* window = ZNWindowContext::GetInstance().GetWindow();
     hwnd = reinterpret_cast<HWND>(window->PlatformHandle());
     width = window->Width();

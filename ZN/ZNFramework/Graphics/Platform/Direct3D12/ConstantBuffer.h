@@ -1,15 +1,13 @@
 #pragma once
 #include "D3D12Utils.h"
-#include "ZNFramework/Graphics/ZNConstantBuffer.h"
 
 namespace ZNFramework
 {
-	class ZNConstantBuffer;
-	class ConstantBuffer : public ZNConstantBuffer
+	class ConstantBuffer
 	{
 	public:
 		~ConstantBuffer();
-		void Init(uint32 inSize, uint32 inCount) override;
+		void Init(uint32 inSize, uint32 inCount);
 
 		void Clear();
 		D3D12_CPU_DESCRIPTOR_HANDLE PushData(int32 inRootParamIndex, const void* inBuffer, uint32 inSize);

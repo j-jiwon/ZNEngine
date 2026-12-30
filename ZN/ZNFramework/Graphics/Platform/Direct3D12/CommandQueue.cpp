@@ -1,10 +1,7 @@
 #include "CommandQueue.h"
-#include "ConstantBuffer.h"
 #include "GraphicsDevice.h"
 #include "RenderTexture.h"
-#include "RootSignature.h"
 #include "SwapChain.h"
-#include "TableDescriptorHeap.h"
 #include "ZNFramework/Core/ZNLog.h"
 #include "ZNFramework/UI/Platform/Win32_DX12/ImGuiLayer.h"
 #include "ZNFramework.h"
@@ -13,19 +10,23 @@ using namespace ZNFramework;
 
 namespace ZNFramework::Platform::Direct3D
 {
-    ZNCommandQueue* CreateCommandQueue() { return new CommandQueue(); }
-
     uint64 GetUIImage(ZNRenderTexture& texture, int slot)
     {
         return ZNGraphicsContext::GetInstance().GetAs<CommandQueue>()->GetUIImage(texture, slot);
     }
 }
 
-void CommandQueue::Init(ZNSwapChain* inSwapChain)
+void CommandQueue::Init(SwapChain* inSwapChain)
 {
     device    = ZNGraphicsContext::GetInstance().GetAs<GraphicsDevice>();
-    swapChain = dynamic_cast<SwapChain*>(inSwapChain);
+    swapChain = inSwapChain;
     ID3D12Device* d3d = device->Device().Get();
+
+    rootSignature.Init();
+    // A place for the textures of each draw, and three for its constants. Enough for VehicleScene at x50
+    // with instancing off, about 25 000 draws, so that the comparison with it is right.
+    constants.Init(256, 98304);   // the most that SetConstants takes
+    tables.Init(32768);
 
     D3D12_COMMAND_QUEUE_DESC queueDesc = {};
     queueDesc.Type  = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -34,7 +35,7 @@ void CommandQueue::Init(ZNSwapChain* inSwapChain)
 
     ThrowIfFailed(d3d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&commandAllocator)));
     ThrowIfFailed(d3d->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, commandAllocator.Get(), nullptr, IID_PPV_ARGS(&commandList)));
-    commands.Init(commandList.Get());
+    commands.Init(*this);
     commandList->Close();
 
     ThrowIfFailed(d3d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&resourceCommandAllocator)));
@@ -127,8 +128,8 @@ void CommandQueue::RenderBegin()
     commandList->EndQuery(timestampQueryHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
 
     // RenderCommands takes places from these from the start again.
-    ZNGraphicsContext::GetInstance().GetAs<ConstantBuffer>()->Clear();
-    ZNGraphicsContext::GetInstance().GetAs<TableDescriptorHeap>()->Clear();
+    constants.Clear();
+    tables.Clear();
     structBytesUsed = 0;
     structView      = 0;
 }
