@@ -70,6 +70,11 @@ protected:
     View GetView() const { return shownView; }
     void SetWalkingYaw(float degrees) { walkYaw = degrees; }   // which way the person looks at first
     virtual void OnView(View view) {}   // the view changed
+    // Free and Walk become Fly and Land: whoever looks is the person. Fly lifts off from where they stand, Land
+    // comes down where they are.
+    void SetFlying(bool on) { flies = on; }
+    virtual ZNFramework::ZNVector3 FindLanding(const ZNSim::World& world, const ZNFramework::ZNVector3& eye) { return eye; }   // for the feet
+    bool IsLanding() const { return flies && shownView == View::Walk && flown < flight; }
     void RenderWalkHelp();              // the keys, and what the person is doing
 
     // What is heard when something with this look is hit, or hits. Full volume from `loud` m/s on.
@@ -201,6 +206,9 @@ private:
     float       walkPitch = -5.0f, walkYaw = 0.0f;   // degrees, kept while in another view
     float       heading = 0.0f;          // Ride, radians
     bool        viewStarts = false;      // jump there instead of moving
+    bool        flies = false;
+    ZNFramework::ZNVector3 flightFrom;   // Land: where the camera was
+    float       flight = 0.0f, flown = 0.0f, fieldBefore = 45.0f;   // s it takes, s since it began, degrees
     float       wet = 0.0f;              // the person, one frame ago
 
     int  pressedX = -1, pressedY = -1;   // where the left button went down

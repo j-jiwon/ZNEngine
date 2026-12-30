@@ -10,7 +10,21 @@ SNOW_MAP
 Texture2D worldPosTexture : register(t0);
 Texture2D normalTexture   : register(t1);
 Texture2D cover           : register(t2);
-SamplerState clamped : register(s2);
+
+// How much of the snow gets to this place of the cover, without steps from one of its texels to the next.
+float Arrives(float3 at)
+{
+    const float3 way = mul(float4(at, 1.f), fall).xyz;
+    float2 size;
+    cover.GetDimensions(size.x, size.y);
+    const float2 texel = (way.xy * float2(0.5f, -0.5f) + 0.5f) * size - 0.5f;
+    const int2   first = int2(floor(texel));
+    const float2 t = texel - first;
+    float4 open;
+    [unroll] for (int i = 0; i < 4; ++i)
+        open[i] = cover.Load(int3(clamp(first + int2(i % 2, i / 2), 0, int2(size) - 1), 0)).r > way.z - 0.001f ? 1.f : 0.f;
+    return lerp(lerp(open.x, open.y, t.x), lerp(open.z, open.w, t.x), t.y);
+}
 
 struct PS_OUT { float4 baseColor : SV_Target0; float4 arm : SV_Target1; };
 
@@ -35,8 +49,7 @@ PS_OUT PS_Main(VS_OUT input)
         [unroll] for (int i = 0; i < 4; ++i)
         {
             const float3 from = at.xyz + float3((i % 2) * 0.05f - 0.025f, 0.045f, (i / 2) * 0.05f - 0.025f);
-            const float3 way = mul(float4(from, 1.f), fall).xyz;
-            arrives += cover.SampleLevel(clamped, way.xy * float2(0.5f, -0.5f) + 0.5f, 0).r > way.z - 0.001f ? 0.25f : 0.f;
+            arrives += 0.25f * Arrives(from);
         }
         amount *= arrives;
     }

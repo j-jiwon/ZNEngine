@@ -1,11 +1,21 @@
 #pragma once
 #include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Math/ZNVector3.h"
+#include <vector>
 
 namespace ZNFramework
 {
-	// Snow that falls inside a box, and lies on what is below it. Where each flake is follows from its number and `drift`, so nothing is kept
-	// for it (Effects/ZNSnowfall).
+	// A shoe put down on the snow.
+	struct Footstep
+	{
+		ZNVector3 at;              // m, the middle of the sole
+		float     yaw = 0.0f;      // radians, where the toes point: 0 is +z, then towards +x
+		bool      left = false;
+		float     weight = 1.0f;   // presses deeper than a step while walking
+	};
+
+	// Snow that falls inside a box, and lies on what is below it. Where each flake is follows from its number and
+	// `drift`, so nothing is kept for it (Effects/ZNSnowfall).
 	struct Snowfall
 	{
 		uint32    flakes = 0;                                 // in the whole box. 0: no snow
@@ -15,6 +25,7 @@ namespace ZNFramework
 
 		// m, how deep all that fell so far lies where nothing is in its way. Less than before: starts again from none.
 		float     pile = 0.0f;
+		std::vector<Footstep> steps;                          // since the last frame
 
 		// How far it has come, and for how long it has been falling. Both start again without a jump.
 		ZNVector3 drift;

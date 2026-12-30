@@ -58,6 +58,10 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     const float drawn = max(radius, smallest);
     shown *= pow(radius / drawn, 1.3f);
 
+    const float4 seen = mul(float4(at, 1.f), viewProjection);
+    if (any(abs(seen.xy) > seen.w + 0.2f))   // beside the picture or behind the eye, all of it
+        return output;
+
     const float3 toEye = -way / distance;
     float3 light = irradianceCube.SampleLevel(clamped, toEye, 0).rgb * ambient + sunColor * sunIntensity * 0.25f * Scatter(dot(sunDirection, toEye));
     [loop] for (int i = 0; i < spots; ++i)

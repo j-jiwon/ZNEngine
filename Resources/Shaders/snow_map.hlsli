@@ -1,7 +1,8 @@
 // The map of the snow that lies, seen from above: x to the right, z up. See Graphics/Effects/ZNSnowGround.
 #define SNOW_MAP cbuffer cbSnowMap : register(b0) { float3 mapLow; float mapTop; float3 mapSize; float pile;
 
-static const int kMapSize = 1024;   // ZNSnowGround::kSize
+static const int kMapSize = 1024;       // ZNSnowGround::kSize
+static const int kPressedSize = 2048;   // ZNSnowGround::kPressedSize, of the map of footprints
 
 // How deep and how high two places are: does the snow on them hang together? Not over a step of the ground, unless
 // it is buried.

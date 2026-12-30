@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldScene.h"
+#include "ZNFramework/Graphics/Snowfall.h"
 
 // A street corner at night, as a model on a wooden base: Resources/Worlds/street_corner.json, made by
 // Tools/make_street_corner.py. Lit by a street lamp and the headlights of a parked car, whose light is
@@ -18,7 +19,10 @@ private:
     void RenderBarExtras() override;
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
 
+    ZNFramework::ZNVector3 FindLanding(const ZNSim::World& world, const ZNFramework::ZNVector3& eye) override;
+
     void ParkCar();
+    void LeaveTracks(std::vector<ZNFramework::Footstep>& steps, float seconds);   // of the person, with the sound
     ZNFramework::ZNSpotLight* AddSpot(ZNFramework::ZNVector3 position, ZNFramework::ZNVector3 target, ZNFramework::ZNVector3 color,
                                       float inner, float outer, float range);
     void ShowLights();   // what is on, and how bright
@@ -29,6 +33,11 @@ private:
     float pilesUp = 6.0f, deep = kFirstSnow;           // cm a minute, m on open ground
     uint64_t lastStep = 0;                             // of the world
     float blowing = 0.0f;                              // s, for the gusts
+    // The person's feet.
+    ZNFramework::ZNVector3 feet;                       // m, where they were
+    float walked = 0.0f, inAir = 0.0f;                 // m since the last step, s
+    bool  leftNext = true, stands = false;
+
     float lampPower = 1.0f, headlightPower = 1.0f, moonlight = 1.0f;
 
     // Owned by the scene.

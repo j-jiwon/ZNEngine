@@ -21,6 +21,18 @@ namespace
         float dull = 0.0f;              // 0 hisses, towards 1 it rumbles
     };
 
+    // As loud as the others, without a click at either end.
+    std::vector<float> Finish(std::vector<float> samples)
+    {
+        float peak = 1e-6f;
+        for (const float sample : samples)
+            peak = (std::max)(peak, std::fabs(sample));
+        const float in = 0.0008f * ZNAudio::kSampleRate, out = 0.01f * ZNAudio::kSampleRate;
+        for (size_t i = 0; i < samples.size(); ++i)
+            samples[i] *= 0.8f / peak * (std::min)({ 1.0f, i / in, (samples.size() - 1 - i) / out });
+        return samples;
+    }
+
     std::vector<float> Mix(std::initializer_list<Tone> tones, Noise noise)
     {
         float longest = noise.fades;
@@ -47,15 +59,39 @@ namespace
             smooth += (hiss - smooth) * (1.0f - noise.dull);
             samples[i] += noise.strength * smooth * std::exp(-static_cast<float>(i) / ZNAudio::kSampleRate / noise.fades);
         }
+        return Finish(std::move(samples));
+    }
 
-        // As loud as the others, without a click at either end.
-        float peak = 1e-6f;
-        for (const float sample : samples)
-            peak = (std::max)(peak, std::fabs(sample));
-        const float in = 0.0008f * ZNAudio::kSampleRate, out = 0.01f * ZNAudio::kSampleRate;
+    // A step on dry snow: many grains that break and rub, first below the heel and then below the toes.
+    std::vector<float> Crunch()
+    {
+        constexpr float kSeconds = 0.36f;
+        std::vector<float> samples(static_cast<size_t>(kSeconds * ZNAudio::kSampleRate));
+        std::mt19937 random(11);
+        const auto any = [&](float from, float to) { return from + (to - from) * (static_cast<float>(random()) / 4294967296.0f); };
+        const auto pressed = [](float t) { return std::exp(-std::pow((t - 0.07f) / 0.045f, 2.0f)) + 0.8f * std::exp(-std::pow((t - 0.20f) / 0.055f, 2.0f)); };
+        for (int grain = 0; grain < 260; ++grain)
+        {
+            const float start = any(0.0f, 0.32f), hertz = any(700.0f, 3400.0f), fades = any(0.0015f, 0.006f), phase = any(0.0f, kTurn);
+            const float strength = pressed(start) * any(0.2f, 1.0f) * 900.0f / hertz;
+            const size_t first = static_cast<size_t>(start * ZNAudio::kSampleRate);
+            const size_t count = static_cast<size_t>(6.0f * fades * ZNAudio::kSampleRate);
+            for (size_t i = 0; i < count && first + i < samples.size(); ++i)
+            {
+                const float t = static_cast<float>(i) / ZNAudio::kSampleRate;
+                samples[first + i] += strength * std::sin(kTurn * hertz * t + phase) * std::exp(-t / fades);
+            }
+        }
+        float smooth = 0.0f, squeak = 0.0f;
         for (size_t i = 0; i < samples.size(); ++i)
-            samples[i] *= 0.8f / peak * (std::min)({ 1.0f, i / in, (samples.size() - 1 - i) / out });
-        return samples;
+        {
+            const float t = static_cast<float>(i) / ZNAudio::kSampleRate;
+            smooth += (any(-1.0f, 1.0f) - smooth) * 0.10f;
+            squeak += kTurn * (620.0f + 900.0f * t) / ZNAudio::kSampleRate;
+            // The squeak comes in tiny jerks.
+            samples[i] += pressed(t) * (0.7f * smooth + 0.10f * std::sin(squeak) * (0.5f + 0.5f * std::sin(kTurn * 95.0f * t)));
+        }
+        return Finish(std::move(samples));
     }
 }
 
@@ -70,6 +106,7 @@ std::vector<float> Sounds::Make(Kind kind)
     case Kind::Bell:    return Mix({ { 1320, 0.40f, 0.180f }, { 2645, 0.20f, 0.120f }, { 3970, 0.08f, 0.060f } }, { 0.0f, 0.01f });
     case Kind::Flipper: return Mix({ { 115, 0.70f, 0.030f }, { 230, 0.30f, 0.020f } }, { 0.8f, 0.010f, 0.6f });
     case Kind::Warp:    return Mix({ { 260, 0.50f, 0.160f, 5.0f }, { 390, 0.30f, 0.160f, 5.0f } }, { 0.05f, 0.1f });
+    case Kind::Snow:    return Crunch();
     case Kind::Splash:  return Mix({ { 90, 0.20f, 0.080f } }, { 1.0f, 0.180f, 0.85f });
     default:            return Mix({ { 430, 0.50f, 0.030f }, { 985, 0.35f, 0.020f } }, { 0.5f, 0.006f, 0.3f });
     }
@@ -78,7 +115,7 @@ std::vector<float> Sounds::Make(Kind kind)
 Sounds::Sounds()
     : audio(Platform::CreateAudio())
 {
-    for (const Kind kind : { Kind::Knock, Kind::Metal, Kind::Wood, Kind::Rubber, Kind::Bumper, Kind::Bell, Kind::Flipper, Kind::Warp, Kind::Splash })
+    for (const Kind kind : { Kind::Knock, Kind::Metal, Kind::Wood, Kind::Rubber, Kind::Bumper, Kind::Bell, Kind::Flipper, Kind::Warp, Kind::Splash, Kind::Snow })
         numbers[kind] = audio->AddSound(Make(kind));
 }
 

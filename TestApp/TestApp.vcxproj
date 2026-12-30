@@ -172,6 +172,7 @@
     <ClInclude Include="Scenes\SnowScene.h" />
     <ClInclude Include="Scenes\IndoorScene.h" />
     <ClInclude Include="Scenes\Hero.h" />
+    <ClInclude Include="Scenes\Flight.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
     <ClInclude Include="UI\SceneDebugUI.h" />

@@ -19,8 +19,11 @@ float Noise(float2 p)
 {
     float2 cell = floor(p), f = frac(p);
     f = f * f * (3.f - 2.f * f);
-    return lerp(lerp(Hash(cell), Hash(cell + float2(1, 0)), f.x),
-                lerp(Hash(cell + float2(0, 1)), Hash(cell + 1.f), f.x), f.y);
+    // Not cell + 1: compilers fold that into the arithmetic of Hash, which then rounds differently than for the same
+    // corner seen from the next cell, and a line shows between the two.
+    const float2 next = floor(cell + 1.5f);
+    return lerp(lerp(Hash(cell), Hash(float2(next.x, cell.y)), f.x),
+                lerp(Hash(float2(cell.x, next.y)), Hash(next), f.x), f.y);
 }
 
 // Four sizes of noise added up, around 0. `pixel` is the size of a pixel in the same units: what is

@@ -94,8 +94,10 @@ void SnowScene::Initialize()
     ParkCar();
     ShowLights();
 
+    AddSound("snow", Sounds::Kind::Snow, 1.0f);   // no object looks like that: only for the steps
     SetComparable(false);
     SetWalkingYaw(170.0f);
+    SetFlying(true);
     SetViews({ View::Free, View::Walk });
     LoadWorldFile();
     if (simulation)
@@ -231,6 +233,7 @@ void SnowScene::Update(float deltaTime)
 
     constexpr float kHigh = 12.0f, kMost = 60000.0f, kFalls = 1.0f;   // m, flakes, m/s
     Snowfall snow = GetSnowfall();
+    snow.steps.clear();
     snow.flakes = static_cast<uint32>(kMost * snowing);
     snow.haze = 0.035f * snowing;
     snow.middle = ZNVector3(0.0f, 0.5f * kHigh, 0.0f);
@@ -247,8 +250,137 @@ void SnowScene::Update(float deltaTime)
         const float along = std::sin(0.7f * blowing) + 0.5f * std::sin(1.7f * blowing + 1.0f), across = std::sin(0.5f * blowing + 2.0f);
         snow.Advance(seconds, ZNVector3(-0.6f * along - 0.4f * across, 0.15f * std::sin(1.1f * blowing), 0.4f * along - 0.6f * across) * gusts);
     }
+    LeaveTracks(snow.steps, deltaTime);
     snow.pile = deep;
     SetSnowfall(snow);
+}
+
+namespace
+{
+    // The highest solid thing at this place that is below `from`.
+    float GroundAt(const ZNSim::World& world, float x, float z, float from)
+    {
+        float ground = 0.0f;
+        for (const ZNSim::Object& object : world.GetObjects())
+        {
+            if (object.walk || !object.solid)
+                continue;
+            const ZNVector3 at(x - object.pose.position.x, 0.0f, z - object.pose.position.z);
+            const auto top = [&](float y) { if (y > ground && y < from) ground = y; };
+            if (object.shape.type == ZNSim::Shape::Type::Box)   // those here that are not upright are small
+            {
+                const ZNVector3 half = object.shape.halfExtents;
+                if (std::fabs(at.x) < half.x && std::fabs(at.z) < half.z)
+                    top(object.pose.position.y + half.y);
+            }
+            else if (object.shape.type == ZNSim::Shape::Type::Cylinder && at.Length() < object.shape.radius)
+                top(object.pose.position.y + object.shape.halfLength);
+            else if (object.shape.type == ZNSim::Shape::Type::Mesh && object.shape.triangles)
+            {
+                const std::vector<ZNVector3>& corners = *object.shape.triangles;   // meshes of this world are not turned
+                for (size_t i = 0; i + 2 < corners.size(); i += 3)
+                {
+                    const ZNVector3 &a = corners[i], &b = corners[i + 1], &c = corners[i + 2];
+                    const float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+                    if (std::fabs(area) < 1e-9f)
+                        continue;
+                    const float u = ((at.x - a.x) * (c.z - a.z) - (c.x - a.x) * (at.z - a.z)) / area;
+                    const float v = ((b.x - a.x) * (at.z - a.z) - (at.x - a.x) * (b.z - a.z)) / area;
+                    if (u >= 0.0f && v >= 0.0f && u + v <= 1.0f)
+                        top(object.pose.position.y + a.y + u * (b.y - a.y) + v * (c.y - a.y));
+                }
+            }
+        }
+        return ground;
+    }
+}
+
+// Below the eye, or as near to that as there is level ground outside of the house. Not on top of anything.
+ZNVector3 SnowScene::FindLanding(const ZNSim::World& world, const ZNVector3& eye)
+{
+    constexpr float kEdge = kHalf - 0.6f, kLevel = 0.18f, kHighest = 0.5f, kRound = 0.4f;   // m
+    const float x = std::clamp(eye.x, -kEdge, kEdge), z = std::clamp(eye.z, -kEdge, kEdge);
+    for (float away = 0.0f; away < 2.0f * kHalf; away += 0.3f)
+        for (int turn = 0; turn < (away > 0.0f ? 16 : 1); ++turn)
+        {
+            const float angle = turn * 0.39269908f;
+            const ZNVector3 at(x + away * std::sin(angle), 0.0f, z - away * std::cos(angle));
+            if (std::fabs(at.x) > kEdge || std::fabs(at.z) > kEdge || (at.x < kSideWall + kRound && at.z > kFrontWall - kRound))
+                continue;
+            float low = 100.0f, high = -100.0f;
+            for (int i = 0; i < 9; ++i)
+            {
+                const float ground = GroundAt(world, at.x + (i % 3 - 1) * kRound, at.z + (i / 3 - 1) * kRound, 100.0f);
+                low = (std::min)(low, ground);
+                high = (std::max)(high, ground);
+            }
+            if (high < kHighest && high - low < kLevel)
+                return ZNVector3(at.x, high, at.z);
+        }
+    return ZNVector3(-0.9f, 0.2f, 1.0f);   // where the person starts
+}
+
+// There is no body to look at, so the steps follow from how far it has come.
+void SnowScene::LeaveTracks(std::vector<Footstep>& steps, float seconds)
+{
+    const ZNSim::Object* person = simulation ? simulation->GetWorld().Find("person") : nullptr;
+    if (!person || !person->walk || !simulation->IsPlaying())
+        return;
+    const ZNVector3 before = feet;
+    feet = person->pose.position - ZNVector3(0.0f, person->shape.halfLength, 0.0f);
+    ZNVector3 moved = feet - before;
+    moved.y = 0.0f;
+    const float distance = moved.Length(), speed = std::hypot(person->velocity.x, person->velocity.z);
+    if (IsLanding())
+    {
+        inAir = 1.0f;
+        return;
+    }
+    if (distance > 1.0f)   // it was put somewhere else
+    {
+        walked = inAir = 0.0f;
+        stands = true;
+        return;
+    }
+    const ZNVector3 along = distance > 1e-4f ? moved * (1.0f / distance) : ZNVector3();
+    const float yaw = GetCamera()->GetYaw();
+    const auto put = [&](float ahead, float weight)
+    {
+        const float side = (leftNext ? -1.0f : 1.0f) * (speed > 2.5f ? 0.06f : 0.095f);
+        const ZNVector3 right(std::cos(yaw), 0.0f, -std::sin(yaw));
+        steps.push_back({ feet + along * ahead + right * side, yaw + (leftNext ? -0.12f : 0.12f), leftNext, weight });
+        if (deep > 0.01f)
+            PlaySound(Sounds::Kind::Snow, 0.45f * weight, steps.back().at);
+        leftNext = !leftNext;
+    };
+
+    if (!person->walk->onGround)
+    {
+        inAir += seconds;
+        return;
+    }
+    const bool lands = inAir > 0.15f;   // from a jump or from flying
+    inAir = 0.0f;
+    walked += distance;
+    if (lands)
+    {
+        put(0.0f, 1.25f);
+        put(0.0f, 1.25f);
+        walked = 0.0f;
+        stands = true;
+    }
+    else if (walked > (std::min)(0.45f + 0.17f * speed, 1.15f))   // of a step: 72 cm walking, more while running
+    {
+        put(0.12f, speed > 2.5f ? 1.15f : 1.0f);
+        walked = 0.0f;
+        stands = false;
+    }
+    else if (!stands && speed < 0.1f)   // the other foot comes beside
+    {
+        put(0.0f, 0.95f);
+        walked = 0.0f;
+        stands = true;
+    }
 }
 
 void SnowScene::AddRules(ZNSim::Simulation& sim)

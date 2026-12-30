@@ -1,11 +1,11 @@
-// How high the ground is that carries snow: without what is narrow, like poles, signs and branches. The lowest within
-// reach and then the highest of that. Within a circle, so slanted edges stay straight.
+// How high the ground is that carries snow: without what is narrow, like poles, signs and branches, and without
+// joints. The highest within reach, then the lowest and then the highest of that. Within a circle, so slanted edges stay straight.
 #include "fullscreen.hlsli"
 #include "snow_map.hlsli"
 
 SNOW_MAP
     int reach;
-    int how;        // 0: from depth, lowest. 1: highest
+    int how;        // 0: from depth, highest. 1: lowest. 2: highest
     int2 unused;
 };
 Texture2D source : register(t0);
@@ -27,7 +27,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
             if (x * x + y * y > reach * reach)
                 continue;
             const float other = HeightAt(here + int2(x, y));
-            found = how == 0 ? min(found, other) : max(found, other);
+            found = how == 1 ? min(found, other) : max(found, other);
         }
     }
     return found;

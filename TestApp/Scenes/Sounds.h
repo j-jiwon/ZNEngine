@@ -9,7 +9,7 @@
 class Sounds
 {
 public:
-    enum class Kind { Knock, Metal, Wood, Rubber, Bumper, Bell, Flipper, Warp, Splash };
+    enum class Kind { Knock, Metal, Wood, Rubber, Bumper, Bell, Flipper, Warp, Splash, Snow };
 
     static std::shared_ptr<Sounds> Get();
 
