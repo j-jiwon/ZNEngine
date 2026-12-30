@@ -103,6 +103,7 @@ void StyleDoorScene::Update(float deltaTime)
     {
         personStyle = DrawingStyle::Real;
         entered = -1;
+        above.Reset();
         person = now;
         eye = cam->GetPosition();
         style.camera = DrawingStyle::Real;
@@ -147,6 +148,10 @@ void StyleDoorScene::Update(float deltaTime)
     }
     ZNGraphicsContext::GetInstance().SetDrawingMarks(around);
 
+    above.Update(now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), object->velocity,
+                 simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f);
+    ZNGraphicsContext::GetInstance().SetLittleWeather(above.Get());
+
     // Shadows only where the person is, in steps so that their edges do not crawl.
     SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
 }
@@ -183,6 +188,21 @@ void StyleDoorScene::KeepBehind(const ZNVector3& now)
     cam.SetPosition(at);
 }
 
+void StyleDoorScene::OnKeyboardEvent(const KeyboardEvent& event)
+{
+    if (event.state != KEY_STATE::DOWN || event.type != KEY_TYPE::KEY_T)
+        return WorldScene::OnKeyboardEvent(event);
+    above.on = !above.on;
+}
+
+void StyleDoorScene::RenderBarExtras()
+{
+    ImGui::SameLine();
+    if (UILayout::Toggle("Weather", above.on))
+        above.on = !above.on;
+    ImGui::SetItemTooltip("T");
+}
+
 bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     UILayout::Value("Here", "%s", personStyle == DrawingStyle::Real ? "as it is" : personStyle == DrawingStyle::Comic ? "comic" : "sketch");
@@ -190,6 +210,14 @@ bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
     ImGui::SetItemTooltip("12 a second in the comic, 8 in the sketch, as in a film made by hand");
     UILayout::Checkbox("Drawn effects", &marks);
     ImGui::SetItemTooltip("The sounds of the feet, and in the comic also echoes and speed lines");
+    UILayout::Section("Weather");
+    UILayout::Checkbox("A cloud of one's own", &above.on);
+    int kind = static_cast<int>(above.kind);
+    if (UILayout::Choose("kind", { "Rain", "Snow" }, kind))
+    {
+        above.kind = static_cast<CloudAbove::Kind>(kind);
+        above.on = true;
+    }
     RenderWalkHelp();
     return false;
 }

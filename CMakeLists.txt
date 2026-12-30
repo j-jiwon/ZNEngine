@@ -81,7 +81,7 @@ if(APPLE)
 	set(METAL_FILES)
 	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
-			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines mirror snowfall snow_haze snow_haze_blur snow_open snow_settle snow_press snow_dust snow_ground
+			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words drawing_cloud drawing_drops antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines mirror snowfall snow_haze snow_haze_blur snow_open snow_settle snow_press snow_dust snow_ground
 			forward_pbr_instanced forward_lit forward_unlit screen_unlit grid)
 		foreach(stage vert:VS_Main frag:PS_Main)
 			string(REGEX REPLACE ":.*" "" kind ${stage})

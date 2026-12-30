@@ -27,6 +27,17 @@ namespace
 	static_assert(sizeof(DrawingConstants) == 112);
 	struct EchoConstants { float at[3], age, turn[2], color, padding; };
 	struct Word { float at[3], size, sound, tilt, age, lasts; };
+	// These must match drawing_weather.hlsli, drawing_cloud.hlsli and drawing_drops.hlsli.
+	struct WeatherConstants
+	{
+		float cloud[3],    size;
+		float velocity[3], there;
+		float feet[3],     seconds;
+		float toSun[3],    spots;
+		float rain,        snow, padding[2];
+	};
+	struct Spot { float at[4], wet, white, padding[2]; };
+	constexpr uint32 kDrops = 520 + 300;   // rain and snow
 	struct Door { float middle[3], halfWidth, across[3], halfHeight, before, beyond, padding[2]; };
 
 	void Put(float (&to)[3], const ZNVector3& from) { to[0] = from.x; to[1] = from.y; to[2] = from.z; }
@@ -36,6 +47,8 @@ ZNDrawing::ZNDrawing()
 	: pipeline(Platform::CreatePipeline({ L"drawing.hlsli", TextureFormat::RGBA8 }))
 	, echo(Platform::CreatePipeline({ L"drawing_echo.hlsli", TextureFormat::RGBA8 }))
 	, words(Platform::CreatePipeline({ L"drawing_words.hlsli", TextureFormat::RGBA8 }))
+	, cloud(Platform::CreatePipeline({ L"drawing_cloud.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
+	, drops(Platform::CreatePipeline({ L"drawing_drops.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
 {
 }
 ZNDrawing::~ZNDrawing() = default;
@@ -111,6 +124,43 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRen
 		prepare(*echo);
 		commands.SetConstants(1, &own, sizeof(own));
 		commands.Draw(*from.mesh);
+	}
+	if (const LittleWeather& weather = context.GetLittleWeather(); weather.there > 0.0f || !weather.spots.empty())
+	{
+		WeatherConstants own = {};
+		Put(own.cloud, weather.cloud);
+		Put(own.velocity, weather.velocity);
+		Put(own.feet, weather.feet);
+		own.size = weather.size;
+		own.there = weather.there;
+		own.seconds = weather.seconds;
+		own.rain = weather.rain;
+		own.snow = weather.snow;
+		ZNVector3 toSun(0.0f, 1.0f, 0.0f);
+		if (const ZNDirectionalLight* sun = context.GetDirectionalLight())
+			toSun = (sun->GetDirection() * -1.0f).Normalize();
+		Put(own.toSun, toSun);
+		std::vector<Spot> spots;
+		for (const LittleWeather::Spot& from : weather.spots)
+			spots.push_back({ { from.at.x, from.at.y, from.at.z }, from.wet, from.white });
+		own.spots = static_cast<float>(spots.size());
+		if (spots.empty())
+			spots.emplace_back();   // a buffer is never empty
+		prepare(*cloud);
+		commands.SetConstants(1, &own, sizeof(own));
+		commands.SetBuffer(5, spots.data(), sizeof(Spot), static_cast<uint32>(spots.size()));
+		commands.Draw(3);
+
+		if (weather.there > 0.0f && weather.rain + weather.snow > 0.0f && weather.trail.size() == LittleWeather::kTrail)
+		{
+			std::vector<ZNVector4> trail;
+			for (const ZNVector3& from : weather.trail)
+				trail.emplace_back(from.x, from.y, from.z, 0.0f);
+			prepare(*drops);
+			commands.SetConstants(1, &own, sizeof(own));
+			commands.SetBuffer(5, trail.data(), sizeof(ZNVector4), static_cast<uint32>(trail.size()));
+			commands.Draw(6 * kDrops);
+		}
 	}
 	if (!marks.words.empty())
 	{

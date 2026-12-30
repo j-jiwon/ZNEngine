@@ -23,5 +23,6 @@ namespace ZNFramework
 	private:
 		std::unique_ptr<ZNTexture>  letters;                 // loaded for the first word
 		std::unique_ptr<ZNPipeline> pipeline, echo, words;   // the last two for DrawingMarks
+		std::unique_ptr<ZNPipeline> cloud, drops;            // for LittleWeather
 	};
 }

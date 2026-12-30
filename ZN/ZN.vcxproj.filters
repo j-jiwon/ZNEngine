@@ -254,6 +254,9 @@
     <ClInclude Include="ZNFramework\Graphics\StyleDoors.h">
       <Filter>Graphics</Filter>
     </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\LittleWeather.h">
+      <Filter>Graphics</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\DrawingMarks.h">
       <Filter>Graphics</Filter>
     </ClInclude>
