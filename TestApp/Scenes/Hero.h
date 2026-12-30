@@ -25,7 +25,7 @@ public:
 private:
     static constexpr int kEchoes = 4;
     static constexpr int kBones = 17;
-    static constexpr int kAcross = 11, kDown = 15;    // points of the cape
+    static constexpr int kAcross = 5, kDown = 8;     // points of the cape
     static constexpr int kRings = 29, kAround = 10;   // of the tail
 
     struct Turn { float m[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }; };   // of a column vector
@@ -38,7 +38,19 @@ private:
         std::vector<Skin>                    skin;
         std::vector<ZNFramework::Vertex>     vertices;
     };
-    struct Link { ZNFramework::ZNVector3 at, before; };
+    struct Swing { float back = 0.0f, aside = 0.0f, backSpeed = 0.0f, asideSpeed = 0.0f; };   // of a row of the cape, degrees
+    // Stands still in the world, or swings from one place on the ground to the next.
+    struct Foot
+    {
+        ZNFramework::ZNVector3 at, from;      // of the ankle, if the foot was flat on the ground there
+        float yaw = 0.0f, fromYaw = 0.0f;     // radians, in the world
+        float pitch = 0.0f, fromPitch = 0.0f; // degrees, below 0 the heel is up
+        float lift = 0.0f, fromLift = 0.0f;   // m
+        float landed = 0.0f;                  // its pitch when it came down
+        float part = 0.0f;                    // of the swing
+        float turn = 0.0f;                    // of its own steps: comes down at 0, up to 1
+        bool  swings = false;
+    };
 
     static Turn Pitch(float degrees);   // brings the lower end forward
     static Turn Yaw(float degrees);     // from ahead to the right (+x)
@@ -46,9 +58,13 @@ private:
     static Turn Then(const Turn& a, const Turn& b);   // b first
     static ZNFramework::ZNVector3 Apply(const Turn& turn, const ZNFramework::ZNVector3& v);
 
+    void Step(float seconds, float moved);    // the feet
+    void PlaceFeet();                         // to where they are at this moment of the steps
+    float Turned(int side) const;
+    ZNFramework::ZNVector3 Rest(int side) const;   // where a foot stands, in the world
     void Pose();
     void Bend();                        // the surface to the pose
-    void HoldTail();
+    void MoveTail(float seconds);
     void MoveCape(float seconds);
     void ShowCape();
     void ShowTail();
@@ -59,10 +75,11 @@ private:
 
     std::vector<Part> parts;            // of the body
     Part              cape, tail[2];    // the tail in fur and stripes: the same points, each with its own rings
-    Link              cloth[kDown][kAcross];
-    ZNFramework::ZNVector3 tailAt[kRings];   // seen from the feet
-    ZNFramework::ZNVector3 capeFeet;         // where the feet were when the cape last moved
+    Swing             capeRows[kDown];
+    ZNFramework::ZNVector3 cloth[kDown][kAcross];   // seen from the feet
+    ZNFramework::ZNVector3 tailAt[kRings], tailWay[kRings];   // seen from the feet; which way it goes on, in the world
     Bone              bones[kBones];    // now, seen from the feet
+    Foot              steps[2];         // left, right
     ZNFramework::ZNGameObject* root = nullptr;
 
     struct Echo { std::unique_ptr<ZNFramework::ZNMesh> mesh; ZNFramework::ZNVector3 at; float heading = 0.0f, age = 10.0f; int color = 0; };
@@ -78,11 +95,17 @@ private:
     ZNFramework::ZNVector3 feet, velocity;
     float heading = 0.0f;    // 0 looks along +z, more turns towards +x
     float leaning = 0.0f;    // into a turn, degrees
+    float pushing = 0.0f;    // forward to get faster, back to stop, degrees
+    float lastSpeed = 0.0f;
+    ZNFramework::ZNVector3 way;   // it goes, of length 1
+    bool  moves = false;
     float phase = 0.0f;      // of the steps, radians
     float pace = 0.0f;       // 0 stands, 1 walks, 2 runs
     float air = 0.0f;        // 1: off the ground
     float rising = 0.0f;     // 1 on the way up, 0 on the way down
     float landed = 0.0f;     // 1 right after coming down hard, then back to 0
+    float giving = 0.0f;     // follows `landed`: the knees need a moment
+    float lastChest = 0.0f;  // its height, when the cape last moved
     float falling = 0.0f;    // m/s, before it touched the ground
     float held = 0.0f;       // seconds since the pose changed
     float clock = 0.0f;
