@@ -42,7 +42,7 @@ namespace
 
 			const double width = (ToPosition(PlaceIn(tile, 1.0, 0.5)) - ToPosition(PlaceIn(tile, 0.0, 0.5))).Length();
 			const double nearest = std::max(away.Length() - radius, view.GetClearance());
-			if (tile.zoom < deepest && width / nearest * pixels > 256.0 * 1.4)
+			if (tile.zoom < deepest && width / nearest * pixels > 256.0 * 1.15)
 			{
 				for (uint32 i = 0; i < 4; ++i)
 					Add({ tile.zoom + 1, tile.x * 2 + i % 2, tile.y * 2 + i / 2 });

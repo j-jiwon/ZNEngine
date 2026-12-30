@@ -64,6 +64,7 @@ private:
     int    tab = 0;                  // of the panel
     int    pace = 1;                 // in kPaces
     bool   dayAndNight = true;
+    bool   nightClose = false;   // also close to the ground, where little can be seen by night
     int    clouds = 2;               // 0: none, 1: those of a picture, 2: calculated ones
     bool   showWind = false;
     bool   showPatches = false;

@@ -58,7 +58,7 @@ private:
     static Turn Then(const Turn& a, const Turn& b);   // b first
     static ZNFramework::ZNVector3 Apply(const Turn& turn, const ZNFramework::ZNVector3& v);
 
-    void Step(float seconds, float moved);    // the feet
+    void Step(float seconds, float moved, float turned);   // the feet
     void PlaceFeet();                         // to where they are at this moment of the steps
     float Turned(int side) const;
     ZNFramework::ZNVector3 Rest(int side) const;   // where a foot stands, in the world
@@ -94,10 +94,11 @@ private:
 
     ZNFramework::ZNVector3 feet, velocity;
     float heading = 0.0f;    // 0 looks along +z, more turns towards +x
+    float turning = 0.0f;    // radians a second
     float leaning = 0.0f;    // into a turn, degrees
     float pushing = 0.0f;    // forward to get faster, back to stop, degrees
     float lastSpeed = 0.0f;
-    ZNFramework::ZNVector3 way;   // it goes, of length 1
+    ZNFramework::ZNVector3 way;   // it looks, of length 1
     bool  moves = false;
     float phase = 0.0f;      // of the steps, radians
     float pace = 0.0f;       // 0 stands, 1 walks, 2 runs

@@ -15,6 +15,7 @@ PLACE_IN_MAP
 Texture2D deepTexture   : register(t0);
 Texture2D groundTexture : register(t1);
 Texture2D cover         : register(t2);
+Texture2D above         : register(t3);   // depth from straight above
 SamplerState clamped : register(s2);
 
 // How deep, and how high its top is.
@@ -29,7 +30,7 @@ float2 At(int2 texel)
 float Slides(float2 from, float2 to)
 {
     const float drop = from.y - to.y;
-    return min(0.25f * from.x, 0.15f * max(drop - steepest, 0.f) + creep * clamp(drop, 0.f, steepest));
+    return min(0.25f * from.x, 0.2f * max(drop - steepest, 0.f) + creep * clamp(drop, 0.f, steepest));
 }
 
 float4 PS_Main(VS_OUT input) : SV_Target
@@ -55,11 +56,13 @@ float4 PS_Main(VS_OUT input) : SV_Target
         {
             const float2 random = Hash2(input.pos.xy + 37.f * k + 1.7f * seed);
             const float  angle = 6.2831853f * random.x;
-            const float3 at = float3(place.x, here.y + 0.03f, place.y) + 0.16f * sqrt(random.y) * float3(cos(angle), 0.f, sin(angle));
+            const float3 at = float3(place.x, here.y + 0.03f, place.y) + 0.32f * sqrt(random.y) * float3(cos(angle), 0.f, sin(angle));
             const float3 way = mul(float4(at, 1.f), fall).xyz;
             arrives += cover.SampleLevel(clamped, way.xy * float2(0.5f, -0.5f) + 0.5f, 0).r > way.z - 0.001f ? 1.f : 0.f;
         }
-        deep += falls * arrives / kWays;
+        // Wind carries some behind things too, where the sky is open.
+        const bool sky = mapTop - above.Load(int3(texel, 0)).r * mapSize.y < here.y - here.x + 0.05f;
+        deep += falls * max(arrives / kWays, sky ? 0.35f : 0.f);
     }
     return max(deep, 0.f);
 }

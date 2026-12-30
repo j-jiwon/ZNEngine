@@ -6,7 +6,8 @@
 SNOW_MAP
     int reach;
     int how;        // 0: from depth, highest. 1: lowest. 2: highest
-    int2 unused;
+    int stride;     // looks at every so many places
+    int unused;
 };
 Texture2D source : register(t0);
 
@@ -20,9 +21,9 @@ float4 PS_Main(VS_OUT input) : SV_Target
 {
     const int2 here = int2(input.pos.xy);
     float found = HeightAt(here);
-    [loop] for (int y = -reach; y <= reach; ++y)
+    [loop] for (int y = -reach; y <= reach; y += stride)
     {
-        [loop] for (int x = -reach; x <= reach; ++x)
+        [loop] for (int x = -reach; x <= reach; x += stride)
         {
             if (x * x + y * y > reach * reach)
                 continue;

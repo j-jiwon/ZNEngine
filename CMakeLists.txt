@@ -131,7 +131,8 @@ optimize_always(
 	ZN/ZNFramework/Graphics/ZNMeshFactory.cpp
 	ZN/ZNFramework/Scene/WaterMesh.cpp
 	ZN/ZNFramework/Scene/BasinMesh.cpp
-	TestApp/Scenes/Hero.cpp)
+	TestApp/Scenes/Hero.cpp
+	TestApp/Scenes/ParkedCar.cpp)
 
 # ---- TestApp: the scenes.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)

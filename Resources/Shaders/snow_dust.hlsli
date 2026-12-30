@@ -6,6 +6,8 @@
 
 SNOW_MAP
     row_major float4x4 fall;
+    float3 eye;
+    float unused;
 };
 Texture2D worldPosTexture : register(t0);
 Texture2D normalTexture   : register(t1);
@@ -41,8 +43,12 @@ PS_OUT PS_Main(VS_OUT input)
         return output;
 
     const float3 normal = normalize(normalTexture.Load(pixel).xyz * 2.f - 1.f);
-    const float  grain = Noise(at.xz * 23.f + at.y * 11.f) - 0.5f;
-    float amount = smoothstep(0.35f, 0.75f, normal.y + 0.3f * grain) * saturate(pile / 0.02f + grain * saturate(pile / 0.005f));
+    // Flakes lie in small heaps: the first ones here and there, then more, until nothing is seen between them.
+    const float2 on = at.xz + 0.4f * at.y;
+    const float  apart = clamp(length(at.xyz - eye) * 0.0008f, 0.0005f, 0.1f);   // m, about a pixel
+    const float  grain = 1.3f * Fbm(on * 34.f, apart * 34.f) + 0.5f * Fbm(on * 7.f, apart * 7.f);
+    const float  soft = 0.10f + saturate(apart / 0.01f) * 0.3f;
+    float amount = smoothstep(0.35f, 0.75f, normal.y + 0.4f * grain) * smoothstep(-soft, soft, 1.3f * saturate(pile / 0.02f) - 0.42f + grain) * saturate(pile / 0.001f);
     [branch] if (amount > 0.f)
     {
         float arrives = 0.f;

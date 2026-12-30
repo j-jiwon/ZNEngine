@@ -24,7 +24,7 @@ namespace
 	// The waves in globe.hlsli are the same again after so many metres and seconds.
 	constexpr double kWavePeriod = 4096.0, kWaveSeconds = 600.0;
 	constexpr double kNoAir = 2000.0;       // radii of the Earth
-	constexpr double kFadeSeconds = 0.35;   // from a coarse picture to a finer one
+	constexpr double kFadeSeconds = 0.25;   // from a coarse picture to a finer one
 
 	// Must match globe.hlsli.
 	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float padding; };
@@ -257,6 +257,20 @@ void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, cons
 			draw(*one.patch, one.tile);
 			++drawn;
 		}
+	// On the way down: what will be in the middle of the picture next, before it is needed.
+	if (view.GetDistance() < lastDistance * 0.9999)
+	{
+		constexpr size_t kAhead = 6;   // pieces
+		const auto aside = [&](const Shown& one) {
+			return -Double3::Dot((one.patch->middle - view.GetEye()).Normalized(), view.GetForward()); };
+		const size_t count = std::min(kAhead, shown.size());
+		std::partial_sort(shown.begin(), shown.begin() + count, shown.end(), [&](const Shown& a, const Shown& b) { return aside(a) < aside(b); });
+		for (size_t i = 0; i < count; ++i)
+			if (const TileKey& tile = shown[i].tile; tile.zoom < pictures.GetFinest())
+				for (uint32 child = 0; child < 4; ++child)
+					pictures.Ask({ tile.zoom + 1, tile.x * 2 + child % 2, tile.y * 2 + child / 2 }, 0);
+	}
+	lastDistance = view.GetDistance();
 	for (int i = 0; i < 2 && patches.size() + spare.size() < kReady; ++i)
 		spare.push_back(Make(MakePatch({ 0, 0, 0 })).mesh);
 	for (int i = 0; i < 2; ++i)

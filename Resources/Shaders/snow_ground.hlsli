@@ -1,5 +1,5 @@
-// The top of the snow that lies: a square for every second place of the map, as high as the snow there, and four times
-// finer ones near the eye when there are footprints. Squares do not hang together where the ground has a step, like at the edge of a roof.
+// The top of the snow that lies: a square for every four by four places of the map, as high as the snow there, and one for
+// every place near the eye. Squares do not hang together where the ground has a step, like at the edge of a roof.
 #include "noise.hlsli"
 #include "snow_map.hlsli"
 
@@ -75,7 +75,7 @@ float3 PressedAt(float2 place)
     return sum;
 }
 
-static const int kFineSize = 192;   // ZNSnowGround::kFineSize
+static const int kFineSize = 384;   // ZNSnowGround::kFineSize
 
 // Between the places of the map. What does not hang together with `own` counts as that.
 float2 Between(float2 at, float2 own)
@@ -109,10 +109,10 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     output.normal = float3(0.f, 1.f, 0.f);
     output.deep = 0.f;
 
-    const int    each = fine != 0 ? kFineSize * 2 : kMapSize / 2, square = int(id / 6);
-    const float  wide = fine != 0 ? 0.5f : 2.f;   // places
+    const int    each = fine != 0 ? kFineSize : kMapSize / 4, square = int(id / 6);
+    const float  wide = fine != 0 ? 1.f : 4.f;   // places
     const float2 first = int2(square % each, square / each) * wide + (fine != 0 ? fineFirst : 0);
-    if (fine == 0 && traces != 0 && all(first >= fineFirst) && all(first < fineFirst + kFineSize))
+    if (fine == 0 && all(first >= fineFirst) && all(first < fineFirst + kFineSize))
         return output;
     const float2 own = At(int2(first + 0.5f * wide + (fine != 0 ? 0.5f : 0.f)));
     if (own.x < 0.001f)
@@ -126,13 +126,13 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     const float2 at = first + kCorners[id % 6] * wide;
     const float2 here = Corner(at, own);
     // Slope: only to neighbours on the same ground.
-    static const int2 kNext[4] = { int2(2, 0), int2(-2, 0), int2(0, -2), int2(0, 2) };
+    static const int2 kNext[4] = { int2(4, 0), int2(-4, 0), int2(0, -4), int2(0, 4) };
     float4 around;
     [unroll] for (int i = 0; i < 4; ++i)
     {
         around[i] = Corner(at + kNext[i], here).y;
     }
-    const float apart = 4.f * mapSize.x / kMapSize;
+    const float apart = 8.f * mapSize.x / kMapSize;
     output.normal = normalize(float3(around.y - around.x, apart, around.w - around.z));
 
     const float2 place = mapLow.xz + float2(at.x + 0.5f, kMapSize - at.y - 0.5f) / kMapSize * mapSize.xz;
@@ -155,24 +155,37 @@ PS_OUT PS_Main(VS_OUT input)
 {
     const float2 at = input.worldPos.xz;
     // The squares are coarse, the map knows better where a step is.
-    const int2 texel = int2((at.x - mapLow.x) / mapSize.x * kMapSize, kMapSize - (at.y - mapLow.z) / mapSize.z * kMapSize);
-    clip(HangsTogether(At(texel), input.deep) ? 1.f : -1.f);
+    const float2 on = float2((at.x - mapLow.x) / mapSize.x, 1.f - (at.y - mapLow.z) / mapSize.z) * kMapSize - 0.5f;
+    const int2   first = int2(floor(on));
+    const float2 t = on - first;
+    float4 hangs, depths;
+    [unroll] for (int k = 0; k < 4; ++k)
+    {
+        const float2 other = At(first + int2(k % 2, k / 2));
+        hangs[k] = HangsTogether(other, input.deep) ? 1.f : 0.f;
+        depths[k] = hangs[k] > 0.f ? other.x : input.deep.x;
+    }
+    clip(lerp(lerp(hangs.x, hangs.y, t.x), lerp(hangs.z, hangs.w, t.x), t.y) - 0.5f);
+    const float deep = lerp(lerp(depths.x, depths.y, t.x), lerp(depths.z, depths.w, t.x), t.y);
     // The first snow lies in patches.
     float3 pressed = 0.f;
     [branch] if (traces != 0)
-        pressed = PressedAt(at);
-    const float dent = Dent(pressed.x, input.deep.x);
+    {
+        // Snow breaks and crumbles under a shoe: ragged edges, and lumps in the print.
+        pressed = PressedAt(at + 0.012f * (float2(Noise(at * 55.f), Noise(at * 55.f + 31.7f)) - 0.5f) + 0.006f * (float2(Noise(at * 140.f), Noise(at * 140.f + 57.1f)) - 0.5f));
+    }
+    const float dent = Dent(pressed.x, deep);
     pressed.yz = dent == pressed.x ? pressed.yz : 0.f;
-    clip(input.deep.x - max(dent, 0.f) - 0.002f - 0.008f * Noise(at * 9.f) - 0.004f * Noise(at * 41.f));
+    clip(deep - max(dent, 0.f) - 0.002f - 0.006f * Noise(at * 9.f) - 0.006f * (Fbm(at * 34.f, length(ddx(at)) * 34.f) + 0.4f));
 
     const float pixel = max(length(ddx(at)), length(ddy(at)));
     const float d = max(0.004f, pixel);
-    const float bumps = 0.020f, grains = 0.0035f;
+    const float bumps = 0.020f, grains = 0.0035f + 0.006f * saturate(dent / 0.01f);
     float3 height = bumps * float3(Fbm(at * 5.f, pixel * 5.f), Fbm((at + float2(d, 0.f)) * 5.f, pixel * 5.f), Fbm((at + float2(0.f, d)) * 5.f, pixel * 5.f));
     [branch] if (pixel < 0.012f)   // farther away the grains are smaller than a pixel
         height += grains * saturate(2.f - pixel / 0.006f) *
             float3(Fbm(at * 70.f, pixel * 70.f), Fbm((at + float2(d, 0.f)) * 70.f, pixel * 70.f), Fbm((at + float2(0.f, d)) * 70.f, pixel * 70.f));
-    const float2 slope = (height.yz - height.x) / d * saturate(input.deep.x / 0.02f) * (1.f - 0.7f * saturate(dent / 0.02f)) - pressed.yz;   // smoother where it was pressed
+    const float2 slope = (height.yz - height.x) / d * saturate(deep / 0.02f) - pressed.yz;
     const float3 normal = normalize(normalize(input.normal) - float3(slope.x, 0.f, slope.y));
 
     PS_OUT output;

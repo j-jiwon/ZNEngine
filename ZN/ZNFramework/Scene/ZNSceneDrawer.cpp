@@ -22,7 +22,6 @@ using namespace ZNFramework;
 
 namespace
 {
-	constexpr uint32 kShadowMapSize = 2048;
 
 	enum Surface { BaseColor, Normal, DepthCopy, WorldPosition, Arm, Emissive };
 	struct SurfaceInfo { TextureFormat format; float clear[4]; };
@@ -103,7 +102,7 @@ namespace
 
 ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	: byEye(std::make_unique<Seen>(width, height))
-	, shadowMap(Platform::CreateRenderTexture(kShadowMapSize, kShadowMapSize, TextureFormat::Depth))
+	, shadowMap(Platform::CreateRenderTexture(ZNDirectionalLight::kShadowMapSize, ZNDirectionalLight::kShadowMapSize, TextureFormat::Depth))
 	, casters(Platform::CreatePipeline({ L"shadow_depth_instanced.hlsli", TextureFormat::Depth, BlendMode::None, DepthMode::Write }))
 	, solid(Platform::CreatePipeline(SurfacePipeline(false, false)))
 	, solidFront(Platform::CreatePipeline(SurfacePipeline(true, false)))
@@ -364,7 +363,7 @@ void ZNSceneDrawer::DrawSimply(ZNRenderCommands& commands, const ZNScene& scene,
 	ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
 	ZNCamera* const before = context.GetCamera();
 	context.SetCamera(&camera);
-	const ForwardLight light = ForwardLight::Current(static_cast<float>(kShadowMapSize));
+	const ForwardLight light = ForwardLight::Current(static_cast<float>(ZNDirectionalLight::kShadowMapSize));
 	context.SetCamera(before);
 
 	const ViewConstants view = { camera.ViewMatrix(), camera.ProjectionMatrix() };
@@ -428,7 +427,7 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 	if (waters.empty() && others.empty())
 		return;
 
-	const ForwardLight light = ForwardLight::Current(static_cast<float>(kShadowMapSize));
+	const ForwardLight light = ForwardLight::Current(static_cast<float>(ZNDirectionalLight::kShadowMapSize));
 	const auto draw = [&](const ZNGameObject& object) {
 		const TransformConstants transform = { object.GetWorldMatrix(), camera.ViewMatrix(), camera.ProjectionMatrix() };
 		commands.SetConstants(0, &transform, sizeof(transform));

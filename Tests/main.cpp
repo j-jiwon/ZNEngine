@@ -3329,6 +3329,28 @@ namespace
 		CHECK(cab.stop == -1 && cab.velocity == 0.0f && cab.doing == Cab::Doing::NoPower && lamp->power < 0.01f);
 	}
 
+	// Whoever comes down beside the street corner can walk up onto it.
+	void TestStepsOfStreetCorner(const std::filesystem::path& resources)
+	{
+		WorldDesc desc;
+		std::string error;
+		CHECK(LoadWorld(resources / "Worlds" / "street_corner.json", desc, error));
+		for (const bool fromRight : { false, true })
+		{
+			for (ObjectDesc& object : desc.objects)
+				if (object.name == "person")
+					object.pose.position = fromRight ? ZNVector3(10.5f, -0.2f, 0) : ZNVector3(0, -0.2f, -10.5f);
+			Simulation sim(desc);
+			AddWalking(sim);
+			sim.Step(120);
+			Object& person = *sim.GetWorld().Find("person");
+			CHECK(Near(FeetOf(person), -1.1f, 0.03f));
+			person.walk->wish = fromRight ? ZNVector3(-1, 0, 0) : ZNVector3(0, 0, 1);
+			sim.Step(240 * 3);
+			CHECK(FeetOf(person) > -0.3f);
+		}
+	}
+
 	void TestWalkingInHouse(const std::filesystem::path& resources)
 	{
 		WorldDesc desc;
@@ -4119,6 +4141,27 @@ namespace
 		}
 		CHECK(!view.IsDiving());
 
+		// No closer to land than the pictures are good for, but still down into the sea, and up again from
+		// there to land.
+		view.SetNearestToLand(3000.0);
+		view.LookAt({ 30.0, 40.0 }, 1.0e5);
+		view.Zoom(100.0);
+		for (int i = 0; i < 300; ++i)
+			view.Update(dt);
+		CHECK(std::fabs(view.GetDistance() / 3000.0 - 1.0) < 1e-3);
+		view.FlyTo({ 30.0, 40.0 }, 500.0);
+		for (int i = 0; i < 600; ++i)
+			view.Update(dt);
+		CHECK(std::fabs(view.GetDistance() / 3000.0 - 1.0) < 1e-3);
+		view.LookAt({ -20.0, 10.0 }, 1.0e5);
+		for (int i = 0; i < 1200 && !view.IsDiving(); ++i)
+		{
+			view.Zoom(0.2);
+			view.Update(dt);
+		}
+		CHECK(view.IsDiving());
+		view.SetNearestToLand(GlobeView::kNearest);
+
 		// The bottom instead of the flat sea.
 		const TileKey key = { 12, 1800, 1900 };
 		const PatchShape flat = MakePatch(key, sea.FindBest(key)), bottom = MakePatch(key, sea.FindBest(key), true, sea.FindBest(key.Above(kSeaZoom)));
@@ -4199,6 +4242,7 @@ int main(int argc, char** argv)
 	{
 		TestWalking();
 		TestSwimming(resources);
+		TestStepsOfStreetCorner(resources);
 		TestWalkingInHouse(resources);
 		TestHits();
 	}

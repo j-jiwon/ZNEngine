@@ -1,12 +1,10 @@
 #include "SnowScene.h"
-#include "SceneModels.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Simulation/Rules/PhysicsRule.h"
 #include "ZNFramework/Simulation/Rules/ReturnFallenRule.h"
 #include "ZNFramework/Simulation/Rules/WalkRule.h"
 #include <imgui.h>
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 
 using namespace ZNFramework;
@@ -16,7 +14,6 @@ namespace
     // These places are those of Tools/make_street_corner.py.
     const ZNVector3 kLamp(2.75f, 6.66f, 0.1f);              // below the glass of the street lamp
     const ZNVector3 kCar(-3.75f, 0.0f, -6.45f);             // its middle, on the road: it waits at the crossing
-    constexpr float kCarLength = 4.0f, kCarTurn = -90.0f;   // m, degrees. At 0 it looks towards -z, now towards +x
     const ZNVector3 kMirror(1.5f, 1.125f, -4.9f);           // the middle of its glass
     constexpr float kMirrorTurn = -12.0f;                   // degrees. At 0 it shows what is towards +z
     constexpr float kHalf = 8.0f;                           // of the street corner
@@ -124,91 +121,28 @@ ZNSpotLight* SnowScene::AddSpot(ZNVector3 position, ZNVector3 target, ZNVector3 
     return light;
 }
 
-namespace
-{
-    // The model has one texture with a color for each part, so what a triangle is shows in where it looks there.
-    enum CarPart { Body, Headlight, TailLight, CarParts };
-    CarPart PartAt(const ZNVector2& uv)
-    {
-        const auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
-        if (near(uv.x, 0.219f))
-            return Headlight;
-        return near(uv.x, 0.344f) && std::fabs(uv.y - 0.5f) > 0.26f ? TailLight : Body;
-    }
-}
-
 // The world file has two boxes in its place, so that nobody walks through.
 void SnowScene::ParkCar()
 {
-    ModelData model;
-    if (!SceneModels::Load(GetResourcePath() / L"Models" / L"sedan-sports.glb", model) || model.meshes.empty())
-        return;
-    carShader.reset(new ZNShader());
-    carShader->Load(GetResourcePath() / L"Shaders" / L"deferred_lighting.hlsli");
-    std::vector<ZNMaterial*> materials;
-    for (const MaterialData& data : model.materials)
-    {
-        carMaterials.emplace_back(ZNMaterialFactory::CreatePBRFromData(carShader.get(), data));
-        materials.push_back(carMaterials.back().get());
-    }
-    for (ZNMaterial*& glass : carGlass)
-    {
-        carMaterials.emplace_back(ZNMaterialFactory::CreatePBR(carShader.get(), ZNVector4(0.5f, 0.5f, 0.5f, 1.0f), 0.0f, 0.2f));
-        glass = carMaterials.back().get();
-    }
-
-    float lowest = FLT_MAX, front = FLT_MAX, back = -FLT_MAX;
-    for (const MeshData& mesh : model.meshes)
-        for (const Vertex& vertex : mesh.vertices)
-        {
-            lowest = (std::min)(lowest, vertex.pos.y);
-            front = (std::min)(front, vertex.pos.z);
-            back = (std::max)(back, vertex.pos.z);
-        }
-    const float scale = kCarLength / (back - front);
-    Transform place;
-    const float sine = std::sin(kCarTurn * 0.0174532925f), cosine = std::cos(kCarTurn * 0.0174532925f);
-    const auto turned = [&](ZNVector3 v) { return ZNVector3(v.x * cosine + v.z * sine, v.y, v.z * cosine - v.x * sine); };
-    place.position = kCar - turned(ZNVector3(0.0f, lowest * scale, 0.5f * (front + back) * scale));
-    place.rotation = ZNVector3(0.0f, kCarTurn, 0.0f);
-    place.scale = ZNVector3(scale, scale, scale);
-    ZNGameObject* root = AddModelRoot("Car", place);
-    ZNVector3 middle[2];   // of the headlights
-    int corners[2] = {};
-    for (const MeshData& mesh : model.meshes)
-    {
-        MeshData parts[CarParts] = { mesh, mesh, mesh };
-        for (MeshData& part : parts)
-            part.indices.clear();
-        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
-        {
-            const CarPart which = PartAt(mesh.vertices[mesh.indices[i]].uv);
-            parts[which].indices.insert(parts[which].indices.end(), mesh.indices.begin() + i, mesh.indices.begin() + i + 3);
-            for (size_t k = i; which == Headlight && k < i + 3; ++k)
-            {
-                const ZNVector3 at = mesh.vertices[mesh.indices[k]].pos;
-                middle[at.x > 0.0f] += at;
-                ++corners[at.x > 0.0f];
-            }
-        }
-        for (int which = 0; which < CarParts; ++which)
-        {
-            if (parts[which].indices.empty())
-                continue;
-            ZNMaterial* material = which == Body ? SceneModels::MaterialFor(mesh, materials) : carGlass[which == TailLight];
-            ZNGameObject* part = SceneModels::CreateObject(parts[which], material, "Car_" + std::to_string(carMeshes.size()));
-            carMeshes.emplace_back(part->GetMesh());
-            root->AddChild(part);
-            AddGameObject(part);
-        }
-    }
+    const auto look = [&](ZNVector4 color, float roughness, float metallic) {
+        ZNMaterial* material = CreateMaterial(color, roughness, SurfacePattern::Plain);
+        MaterialParams params = material->GetParams();
+        params.metallic = metallic;
+        material->SetParams(params);
+        return material;
+    };
+    headlightGlass = look(ZNVector4(0.6f, 0.6f, 0.6f, 1.0f), 0.2f, 0.0f);
+    tailGlass = look(ZNVector4(0.35f, 0.02f, 0.02f, 1.0f), 0.2f, 0.0f);
+    car.Build(*this, { look(ZNVector4(0.42f, 0.035f, 0.03f, 1.0f), 0.28f, 0.0f), look(ZNVector4(0.72f, 0.68f, 0.58f, 1.0f), 0.32f, 0.0f),
+                       look(ZNVector4(0.012f, 0.014f, 0.018f, 1.0f), 0.06f, 0.0f), look(ZNVector4(0.62f, 0.63f, 0.65f, 1.0f), 0.18f, 1.0f),
+                       look(ZNVector4(0.012f, 0.012f, 0.012f, 1.0f), 0.80f, 0.0f), look(ZNVector4(0.02f, 0.02f, 0.02f, 1.0f), 0.85f, 0.0f),
+                       headlightGlass, tailGlass }, kCar);
     for (int side = 0; side < 2; ++side)
-        if (corners[side])
-        {
-            const ZNVector3 from = place.position + turned(middle[side] * (scale / corners[side]) + ZNVector3(0.0f, 0.06f, -0.12f));
-            headlights.push_back(AddSpot(from, from + turned(ZNVector3(side ? 0.4f : -0.4f, -1.1f, -10.0f)), kHeadlightColor, 5.0f, 34.0f, 40.0f));
-            headlights.back()->SetAttenuation(3.0f, 0.0f, 1.0f);   // it aims far ahead, not at the road before it
-        }
+    {
+        const ZNVector3 from = car.GetHeadlight(side);
+        headlights.push_back(AddSpot(from, from + ZNVector3(10.0f, -1.1f, side ? -0.4f : 0.4f), kHeadlightColor, 5.0f, 34.0f, 40.0f));
+        headlights.back()->SetAttenuation(3.0f, 0.0f, 1.0f);   // it aims far ahead, not at the road before it
+    }
 }
 
 void SnowScene::ShowLights()
@@ -220,15 +154,13 @@ void SnowScene::ShowLights()
     for (ZNSpotLight* light : windows)
         light->SetIntensity(windowsOn ? 3.0f : 0.0f);
     SetShine("window_light", kWindowColor * (windowsOn ? 0.9f : 0.0f));
-    const ZNVector3 glass[] = { kHeadlightColor * (6.0f * headlightPower), ZNVector3(1.4f, 0.03f, 0.02f) };
-    for (size_t i = 0; i < std::size(carGlass); ++i)
-        if (carGlass[i])
-        {
-            MaterialParams params = carGlass[i]->GetParams();
-            params.albedoColor = i ? ZNVector4(0.35f, 0.02f, 0.02f, 1.0f) : ZNVector4(0.6f, 0.6f, 0.6f, 1.0f);
-            params.emissiveColor = headlightsOn ? ZNVector4(glass[i].x, glass[i].y, glass[i].z, 1.0f) : ZNVector4();
-            carGlass[i]->SetParams(params);
-        }
+    const auto glow = [&](ZNMaterial* glass, const ZNVector3& color) {
+        MaterialParams params = glass->GetParams();
+        params.emissiveColor = headlightsOn ? ZNVector4(color.x, color.y, color.z, 1.0f) : ZNVector4();
+        glass->SetParams(params);
+    };
+    glow(headlightGlass, kHeadlightColor * (6.0f * headlightPower));
+    glow(tailGlass, ZNVector3(1.4f, 0.03f, 0.02f));
     GetDirectionalLight()->SetIntensity(0.35f * moonlight);
     GetDirectionalLight()->SetAmbientIntensity(2.6f * moonlight);
 }
@@ -268,7 +200,7 @@ namespace
     // The highest solid thing at this place that is below `from`.
     float GroundAt(const ZNSim::World& world, float x, float z, float from)
     {
-        float ground = 0.0f;
+        float ground = -1.1f;   // the table around the street corner
         for (const ZNSim::Object& object : world.GetObjects())
         {
             if (object.walk || !object.solid)
@@ -303,29 +235,14 @@ namespace
     }
 }
 
-// Below the eye, or as near to that as there is level ground outside of the house. Not on top of anything.
+// Straight down, on whatever is there: the ground, a roof, the car, or the table around it all.
 ZNVector3 SnowScene::FindLanding(const ZNSim::World& world, const ZNVector3& eye)
 {
-    constexpr float kEdge = kHalf - 0.6f, kLevel = 0.18f, kHighest = 0.5f, kRound = 0.4f;   // m
-    const float x = std::clamp(eye.x, -kEdge, kEdge), z = std::clamp(eye.z, -kEdge, kEdge);
-    for (float away = 0.0f; away < 2.0f * kHalf; away += 0.3f)
-        for (int turn = 0; turn < (away > 0.0f ? 16 : 1); ++turn)
-        {
-            const float angle = turn * 0.39269908f;
-            const ZNVector3 at(x + away * std::sin(angle), 0.0f, z - away * std::cos(angle));
-            if (std::fabs(at.x) > kEdge || std::fabs(at.z) > kEdge || (at.x < kSideWall + kRound && at.z > kFrontWall - kRound))
-                continue;
-            float low = 100.0f, high = -100.0f;
-            for (int i = 0; i < 9; ++i)
-            {
-                const float ground = GroundAt(world, at.x + (i % 3 - 1) * kRound, at.z + (i / 3 - 1) * kRound, 100.0f);
-                low = (std::min)(low, ground);
-                high = (std::max)(high, ground);
-            }
-            if (high < kHighest && high - low < kLevel)
-                return ZNVector3(at.x, high, at.z);
-        }
-    return ZNVector3(-0.9f, 0.2f, 1.0f);   // where the person starts
+    constexpr float kRound = 0.2f;   // m, of the person
+    float ground = GroundAt(world, eye.x, eye.z, eye.y);
+    for (int i = 0; i < 8; ++i)
+        ground = (std::max)(ground, GroundAt(world, eye.x + kRound * std::sin(i * 0.78539816f), eye.z + kRound * std::cos(i * 0.78539816f), eye.y));
+    return ZNVector3(eye.x, ground, eye.z);
 }
 
 // There is no body to look at, so the steps follow from how far it has come.
@@ -357,7 +274,7 @@ void SnowScene::LeaveTracks(std::vector<Footstep>& steps, float seconds)
         const float side = (leftNext ? -1.0f : 1.0f) * (speed > 2.5f ? 0.06f : 0.095f);
         const ZNVector3 right(std::cos(yaw), 0.0f, -std::sin(yaw));
         steps.push_back({ feet + along * ahead + right * side, yaw + (leftNext ? -0.12f : 0.12f), leftNext, weight });
-        if (deep > 0.01f)
+        if (deep > 0.01f && std::fabs(feet.x) < kHalf && std::fabs(feet.z) < kHalf)
             PlaySound(Sounds::Kind::Snow, 0.45f * weight, steps.back().at);
         leftNext = !leftNext;
     };

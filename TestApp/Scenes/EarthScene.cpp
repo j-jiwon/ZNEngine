@@ -148,6 +148,9 @@ void EarthScene::Update(float deltaTime)
             view.Move(0.6 * sideways * deltaTime, 0.6 * ahead * deltaTime);
         if (closer != 0.0)
             view.Zoom(5.0 * closer * deltaTime);
+        // Until a point of the finest picture is 2.5 pixels large.
+        const double metres = 2.0 * 3.14159265358979 * kEarthRadius * std::cos(view.GetPlace().latitude * 3.14159265358979 / 180.0) / std::ldexp(256.0, kFinestPicture);
+        view.SetNearestToLand(std::max(metres / 2.5 * 1080.0 / (2.0 * view.GetHalfHeight()), GlobeView::kNearest));
         view.Update(deltaTime);
         const bool isOut = view.GetDistance() > 0.97 * GlobeView::kFarthest && !view.IsFlying();
         if (isOut && (chosen >= 0 || closer < 0.0))
@@ -366,6 +369,12 @@ void EarthScene::DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target
     // From close by a town is many pixels and needs less.
     look.closeness = static_cast<float>(1.0 - std::clamp(std::log(height / 3e4) / std::log(30.0), 0.0, 1.0));
     // No stars by day, as soon as there is air above the eye.
+    if (dayAndNight && !nightClose && !inSpace)
+    {
+        const double close = 1.0 - std::clamp(std::log(height / 1.5e5) / std::log(8.0), 0.0, 1.0);
+        look.sun = (look.sun * (1.0 - close) + AlwaysDay(eye) * close).Normalized();
+        look.nightLights *= static_cast<float>(1.0 - close);
+    }
     const double daylight = std::clamp(0.5 + 4.0 * Double3::Dot(look.sun, eye.GetEye().Normalized()), 0.0, 1.0);
     look.starlight *= static_cast<float>(1.0 - daylight * std::clamp(1.0 - std::log(height / 3e4) / std::log(10.0), 0.0, 1.0));
     look.nightLights *= static_cast<float>(std::clamp(eye.GetAltitude() / 8e6, 0.2, 1.0));
@@ -580,6 +589,8 @@ void EarthScene::RenderView()
         return;
     }
     UILayout::Checkbox("Day and night (L)", &dayAndNight);
+    if (dayAndNight)
+        UILayout::Checkbox("Night close to the ground", &nightClose);
     UILayout::Checkbox("Snow, ice and leaves", &showSeasons);
     UILayout::Checkbox("Temperature", &showWarmth);
     UILayout::Checkbox("Wind", &showWind);

@@ -94,6 +94,7 @@ namespace ZNFramework
 		std::vector<std::unique_ptr<ZNMesh>> spare;
 		Patch                            caps[2];   // north, south
 		uint64                           frame = 0;
+		double                           lastDistance = 0.0;   // of the view, in the last picture
 		double                           wentUnder = 0.0;   // when, for the bubbles
 		bool                             isUnder = false;
 		size_t                           drawn = 0;
