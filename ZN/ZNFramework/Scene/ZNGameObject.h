@@ -24,6 +24,9 @@ namespace ZNFramework
 		bool IsActive() const { return isActive; }
 		void SetVisible(bool visible) { isVisible = visible; }
 		bool IsVisible() const { return isVisible; }
+		// Like what the one who looks wears on the head.
+		void SetOnlyInMirrors(bool value) { onlyInMirrors = value; }
+		bool IsOnlyInMirrors() const { return onlyInMirrors; }
 		void SetCastShadow(bool value) { castShadow = value; }
 		bool GetCastShadow() const { return castShadow; }
 		// Lamps shine out of themselves, so theirs is off. The sun still casts their shadow.
@@ -99,6 +102,7 @@ namespace ZNFramework
 		std::vector<ZNGameObject*> children;
 		bool isActive = true;
 		bool isVisible = true;
+		bool onlyInMirrors = false;
 		bool castShadow = true;
 		bool blocksLamps = true;
 		std::string name;

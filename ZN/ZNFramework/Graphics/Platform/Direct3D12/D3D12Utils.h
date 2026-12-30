@@ -43,6 +43,9 @@ inline DXGI_FORMAT ToDXGI(ZNFramework::TextureFormat format)
 	}
 }
 
+// Of textures that shaders read, vertex shaders included.
+constexpr D3D12_RESOURCE_STATES kReadable = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+
 enum class CBV_REGISTER : uint8
 {
 	b0,
@@ -69,6 +72,8 @@ enum class SRV_REGISTER : uint8
 	t10,
 	t11,
 	t12,
+	t13,
+	t14,
 
 	END
 };

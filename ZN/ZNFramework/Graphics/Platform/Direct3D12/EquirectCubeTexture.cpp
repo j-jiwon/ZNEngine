@@ -91,7 +91,7 @@ void EquirectCubeTexture::Init(const std::wstring& path, uint32 faceSize, bool s
         ThrowIfFailed(E_FAIL);
 
     CD3DX12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-        cubeResource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        cubeResource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, kReadable);
     queue->ResourceCommandList()->ResourceBarrier(1, &barrier);
 
     queue->FlushResourceQueue(); // synchronous; safe to let uploadHeap go out of scope after this

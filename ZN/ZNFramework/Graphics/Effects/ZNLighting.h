@@ -8,6 +8,7 @@ namespace ZNFramework
 	class ZNPipeline;
 	class ZNRenderCommands;
 	class ZNRenderTexture;
+	class ZNSpotShadows;
 
 	// What is known of the surface in each pixel (gbuffer_common.hlsli).
 	struct SurfaceTextures
@@ -30,7 +31,8 @@ namespace ZNFramework
 
 		// Without `lit` the colors of the surfaces are shown as they are.
 		void Draw(ZNRenderCommands& commands, const SurfaceTextures& surface, ZNRenderTexture& occlusion,
-		          const ZNImageLight& around, const ZNLampShadows& lampShadows, ZNRenderTexture& target, bool lit = true);
+		          const ZNImageLight& around, const ZNLampShadows& lampShadows, const ZNSpotShadows& spotShadows,
+		          ZNRenderTexture& target, bool lit = true);
 
 	private:
 		std::unique_ptr<ZNPipeline> pipeline;

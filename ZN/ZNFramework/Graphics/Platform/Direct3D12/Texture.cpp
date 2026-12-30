@@ -138,7 +138,7 @@ void Texture::UploadToGPU(const std::string& source)
         ThrowTextureFailure("subresource upload", source, E_FAIL);
 
     CD3DX12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-        tex2d.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        tex2d.Get(), D3D12_RESOURCE_STATE_COPY_DEST, kReadable);
     queue->ResourceCommandList()->ResourceBarrier(1, &barrier);
 
     queue->FlushResourceQueue();

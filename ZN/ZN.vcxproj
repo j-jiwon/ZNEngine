@@ -130,6 +130,12 @@
     <ClInclude Include="ZNFramework\Graphics\Effects\CubeSides.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNImageLight.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNSnowfall.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNSnowGround.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNMirror.h" />
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNSpotShadows.h" />
+    <ClInclude Include="ZNFramework\Graphics\Snowfall.h" />
+    <ClInclude Include="ZNFramework\Graphics\Mirror.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLighting.h" />
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSky.h" />
     <ClInclude Include="ZNFramework\Core\ZNDownload.h" />
@@ -250,6 +256,10 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNOcclusion.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNImageLight.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLampShadows.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNSnowfall.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNSnowGround.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNMirror.cpp" />
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNSpotShadows.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp" />
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSky.cpp" />
     <ClCompile Include="ZNFramework\Core\Platform\Win32\Download.cpp" />

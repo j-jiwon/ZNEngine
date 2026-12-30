@@ -14,6 +14,7 @@ namespace ZNFramework
 		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear = false) override;
 		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip = 0) override;
 		void Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth) override;
+		void SetArea(float left = 0.0f, float top = 0.0f, float right = 1.0f, float bottom = 1.0f) override;
 		void End() override;
 		void Copy(ZNRenderTexture& from, ZNRenderTexture& to) override;
 		void SetPipeline(const ZNPipeline& pipeline) override;
@@ -27,8 +28,10 @@ namespace ZNFramework
 
 	private:
 		void Start(MTLRenderPassDescriptor* desc);
+		void Bind(id<MTLTexture> texture, uint32 slot);   // for both shaders
 
 		id<MTLCommandBuffer>        frame;
 		id<MTLRenderCommandEncoder> pass = nil;
+		float                       area[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 	};
 }

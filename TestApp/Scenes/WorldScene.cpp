@@ -1,4 +1,5 @@
 #include "WorldScene.h"
+#include "Flight.h"
 #include "SceneManager.h"
 #include "TestApp/UI/SceneDebugUI.h"
 #include "TestApp/UI/UILayout.h"
@@ -52,6 +53,14 @@ void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, flo
     materials.back()->SetParams(params);
     view.SetLook(look, materials.back().get());
     lookMaterials[look].solid = materials.back().get();
+}
+
+void WorldScene::SetShine(const char* look, ZNVector3 color)
+{
+    ZNMaterial* material = lookMaterials[look].solid;
+    MaterialParams params = material->GetParams();
+    params.emissiveColor = ZNVector4(color.x, color.y, color.z, 1.0f);
+    material->SetParams(params);
 }
 
 void WorldScene::SetShowing(const char* look, Showing showing)
@@ -529,6 +538,9 @@ void WorldScene::ShowView(View view)
         walkPitch = cam->GetPitch() * kDegrees;
         walkYaw = cam->GetYaw() * kDegrees;
     }
+    const bool changesHeight = flies && simulation && (view == View::Walk || shownView == View::Walk);
+    const ZNVector3 eye = cam->GetPosition();
+    const float pitch = cam->GetPitch() * kDegrees, yaw = cam->GetYaw() * kDegrees, field = cam->GetFieldOfView() * kDegrees;
     shownView = view;
     viewStarts = true;
     heading = 0.0f;
@@ -539,6 +551,22 @@ void WorldScene::ShowView(View view)
         cam->SetPosition(freePosition);
     if (view == View::Walk)
         cam->SetRotation(walkPitch, walkYaw);
+    if (changesHeight)
+    {
+        cam->SetPosition(eye);
+        cam->SetRotation(pitch, yaw);
+        cam->SetFieldOfView(field / kDegrees);
+        flightFrom = eye;
+        fieldBefore = field;
+        flown = 0.0f;
+        flight = Flight::End(Flight::kRise);
+        if (ZNSim::Object* person = view == View::Walk ? FindPerson(simulation->GetWorld()) : nullptr)
+        {
+            person->pose.position = FindLanding(simulation->GetWorld(), eye) + ZNVector3(0.0f, person->shape.halfLength + 0.01f, 0.0f);
+            person->velocity = ZNVector3();
+            flight = (std::min)(Flight::kDescendSeconds + Flight::kDescendPerMetre * (person->pose.position - eye).Length(), Flight::kDescendLongest);
+        }
+    }
     OnView(view);
 }
 
@@ -558,7 +586,7 @@ void WorldScene::Walk()
         return;
     ZNVector3 wish;
     bool up = false, hurry = false;
-    if (const ZNCamera* cam = GetCamera(); cam && IsWalking())
+    if (const ZNCamera* cam = GetCamera(); cam && IsWalking() && !IsLanding())
     {
         const auto axis = [](KEY_TYPE more, KEY_TYPE less) { return (IsHeld(more) ? 1.0f : 0.0f) - (IsHeld(less) ? 1.0f : 0.0f); };
         const bool swims = FindPerson(simulation->GetWorld())->walk->submerged > 0.6f;
@@ -587,6 +615,18 @@ void WorldScene::Walk()
 void WorldScene::UpdateView(float deltaTime)
 {
     ZNCamera* cam = GetCamera();
+    const float flownBefore = flown;
+    flown = (std::min)(flown + deltaTime, flight + Flight::End(Flight::kTouch));
+    const float part = flight > 0.0f ? (std::min)(flown / flight, 1.0f) : 1.0f;
+    const bool changesHeight = flies && flight > 0.0f && (shownView == View::Free || shownView == View::Walk);
+    if (cam && changesHeight && flownBefore < flight)
+    {
+        const float widens = (std::min)(flown / (std::min)(flight, 1.6f), 1.0f);
+        cam->SetFieldOfView((fieldBefore + ((shownView == View::Walk ? 65.0f : 45.0f) - fieldBefore) * widens * widens * (3.0f - 2.0f * widens)) / kDegrees);
+    }
+    if (cam && changesHeight && shownView == View::Free && flownBefore < flight)
+        // The keys move it at the same time.
+        cam->SetPosition(cam->GetPosition() + ZNVector3(0.0f, Flight::At(Flight::kRise, flown) - Flight::At(Flight::kRise, flownBefore), 0.0f));
     if (!cam || !simulation || shownView == View::Free)
         return;
     const ZNSim::Object* object = shownView == View::Walk ? FindPerson(simulation->GetWorld()) : simulation->GetWorld().Find(viewed);
@@ -618,7 +658,15 @@ void WorldScene::UpdateView(float deltaTime)
         // Steps are no jolts. Falling and floating are followed as they are.
         if (!viewStarts && object->walk->onGround && std::fabs(seenFrom.y - before.y) < 0.5f)
             seenFrom.y = before.y + (seenFrom.y - before.y) * Ease(12.0f, deltaTime);
-        cam->SetPosition(seenFrom);
+        ZNVector3 eye = seenFrom;
+        if (changesHeight && part < 1.0f)
+        {
+            const float along = part * part * (3.0f - 2.0f * part), down = 1.0f - Flight::At(Flight::kDescend, part);
+            eye = flightFrom + ZNVector3((seenFrom.x - flightFrom.x) * along, (seenFrom.y - flightFrom.y) * down, (seenFrom.z - flightFrom.z) * along);
+        }
+        else if (changesHeight)
+            eye.y += Flight::At(Flight::kTouch, flown - flight);
+        cam->SetPosition(eye);
     }
     viewStarts = false;
 }
@@ -1047,7 +1095,7 @@ void WorldScene::RenderTopBar()
     {
         std::vector<const char*> names;
         for (const View view : views)
-            names.push_back(view == View::Free ? "Free" : view == View::Follow ? "Follow" : view == View::Ride ? "Ride" : "Walk");
+            names.push_back(flies && view == View::Free ? "Fly" : flies && view == View::Walk ? "Land" : view == View::Free ? "Free" : view == View::Follow ? "Follow" : view == View::Ride ? "Ride" : "Walk");
         int chosen = static_cast<int>(std::find(views.begin(), views.end(), shownView) - views.begin());
         ImGui::SameLine();
         ImGui::BeginGroup();

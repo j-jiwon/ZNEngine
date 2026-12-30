@@ -131,6 +131,7 @@
     <ClCompile Include="Scenes\PinballScene.cpp" />
     <ClCompile Include="Scenes\PoolScene.cpp" />
     <ClCompile Include="Scenes\EarthScene.cpp" />
+    <ClCompile Include="Scenes\SnowScene.cpp" />
     <ClCompile Include="Scenes\IndoorScene.cpp" />
     <ClCompile Include="Scenes\Hero.cpp">
       <!-- Bends thousands of points for every picture: slow without optimization -->
@@ -139,6 +140,7 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
+    <ClCompile Include="Scenes\SantaHat.cpp" />
     <ClCompile Include="Scenes\StyleDoorScene.cpp" />
     <ClCompile Include="Scenes\Sounds.cpp" />
     <ClCompile Include="UI\SceneDebugUI.cpp" />
@@ -168,8 +170,11 @@
     <ClInclude Include="Scenes\PinballScene.h" />
     <ClInclude Include="Scenes\PoolScene.h" />
     <ClInclude Include="Scenes\EarthScene.h" />
+    <ClInclude Include="Scenes\SnowScene.h" />
     <ClInclude Include="Scenes\IndoorScene.h" />
     <ClInclude Include="Scenes\Hero.h" />
+    <ClInclude Include="Scenes\SantaHat.h" />
+    <ClInclude Include="Scenes\Flight.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
     <ClInclude Include="UI\SceneDebugUI.h" />

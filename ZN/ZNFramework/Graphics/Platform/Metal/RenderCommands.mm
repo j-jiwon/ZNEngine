@@ -6,6 +6,7 @@
 #include "Texture.h"
 #include <cstring>
 #include <stdexcept>
+#include <cmath>
 
 using namespace ZNFramework;
 
@@ -64,6 +65,13 @@ void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& 
 void RenderCommands::Start(MTLRenderPassDescriptor* desc)
 {
 	pass = [frame renderCommandEncoderWithDescriptor:desc];
+	if (area[0] > 0.0f || area[1] > 0.0f || area[2] < 1.0f || area[3] < 1.0f)
+	{
+		MTLRenderPassAttachmentDescriptor* into = desc.colorAttachments[0].texture ? static_cast<MTLRenderPassAttachmentDescriptor*>(desc.colorAttachments[0]) : desc.depthAttachment;
+		const float width = static_cast<float>(into.texture.width >> into.level), height = static_cast<float>(into.texture.height >> into.level);
+		const NSUInteger left = static_cast<NSUInteger>(std::floor(area[0] * width)), top = static_cast<NSUInteger>(std::floor(area[1] * height));
+		[pass setScissorRect:MTLScissorRect{ left, top, static_cast<NSUInteger>(std::ceil(area[2] * width)) - left, static_cast<NSUInteger>(std::ceil(area[3] * height)) - top }];
+	}
 
 	// s0, s1, s2: the same as in the D3D12 RootSignature.
 	static id<MTLSamplerState> samplers[] = {
@@ -71,7 +79,18 @@ void RenderCommands::Start(MTLRenderPassDescriptor* desc)
 		MakeSampler(MTLSamplerAddressModeClampToBorderColor, 1, true),
 		MakeSampler(MTLSamplerAddressModeClampToEdge, 1, false) };
 	for (NSUInteger i = 0; i < 3; ++i)
+	{
+		[pass setVertexSamplerState:samplers[i] atIndex:i];
 		[pass setFragmentSamplerState:samplers[i] atIndex:i];
+	}
+}
+
+void RenderCommands::SetArea(float left, float top, float right, float bottom)
+{
+	area[0] = left;
+	area[1] = top;
+	area[2] = right;
+	area[3] = bottom;
 }
 
 void RenderCommands::End()
@@ -98,19 +117,25 @@ void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 	[pass setTriangleFillMode:own.IsWireframe() ? MTLTriangleFillModeLines : MTLTriangleFillModeFill];
 }
 
+void RenderCommands::Bind(id<MTLTexture> texture, uint32 slot)
+{
+	[pass setVertexTexture:texture atIndex:slot];
+	[pass setFragmentTexture:texture atIndex:slot];
+}
+
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<RenderTexture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<RenderTexture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<const Texture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<const Texture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNCubeTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<const CubeTexture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<const CubeTexture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)

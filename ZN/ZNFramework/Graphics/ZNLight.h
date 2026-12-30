@@ -101,6 +101,14 @@ namespace ZNFramework
 		virtual float GetConstantAttenuation() const = 0;
 		virtual float GetLinearAttenuation() const = 0;
 		virtual float GetQuadraticAttenuation() const = 0;
+
+		// 0 at first: no shadows, and no end to its light. Otherwise what is in the way casts shadows, and the
+		// light fades out at this many metres. For cones of up to about 80 degrees to each side.
+		void  SetShadowRange(float metres) { shadowRange = metres; }
+		float GetShadowRange() const { return shadowRange; }
+
+	private:
+		float shadowRange = 0.0f;
 	};
 
 	// Point Light — omnidirectional, with distance attenuation

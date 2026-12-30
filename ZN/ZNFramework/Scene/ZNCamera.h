@@ -39,6 +39,10 @@ namespace ZNFramework
 		float GetFarthest() const { return farthest; }
 		void SetOrthographic(float width, float height, float nearZ, float farZ);
 
+		// Behind the glass: sees through it what that camera sees in it, at the same place of the picture. What is on
+		// the back of the mirror is left out. `normal` points to the side it shows.
+		void SetReflection(const ZNCamera& of, const ZNVector3& onGlass, const ZNVector3& normal);
+
 		// Camera transform
 		void SetPosition(const ZNVector3& pos);
 		void SetRotation(float pitch, float yaw, float roll = 0.0f); // Angles in radians

@@ -2,6 +2,8 @@
 #include "ZNFramework/Math/ZNTransform.h"
 #include "ZNFramework/Window/ZNInputDef.h"
 #include "ZNFramework/Graphics/ZNGraphicsContext.h" // for DiscoSource
+#include "ZNFramework/Graphics/Mirror.h"
+#include "ZNFramework/Graphics/Snowfall.h"
 #include "ZNObjectHandle.h"
 #include <filesystem>
 #include <functional>
@@ -153,6 +155,12 @@ namespace ZNFramework
 		void  SetSoftCorners(float metres) { softCorners = metres; }
 		float GetSoftCorners() const { return softCorners; }
 
+		// Falls in the light of the sun and of spotlights, in front of what is solid.
+		void SetSnowfall(const Snowfall& snow) { snowfall = snow; }
+		const Snowfall& GetSnowfall() const { return snowfall; }
+		void SetMirror(const Mirror& glass) { mirror = glass; }
+		const Mirror& GetMirror() const { return mirror; }
+
 		// Draw only the outsides of opaque objects. Where two solids touch, their faces are in the same
 		// place and flicker when seen from inside one of them; of the two, only one faces the camera.
 		// Needs meshes with consistent triangles, which ZNMeshFactory::CreateCube does not make.
@@ -218,5 +226,7 @@ namespace ZNFramework
 
 		bool hideBackFaces = false;
 		float softCorners = 0.0f;
+		Snowfall snowfall;
+		Mirror   mirror;
 	};
 }
