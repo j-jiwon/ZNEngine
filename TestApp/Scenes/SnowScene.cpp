@@ -15,8 +15,8 @@ namespace
 {
     // These places are those of Tools/make_street_corner.py.
     const ZNVector3 kLamp(2.75f, 6.66f, 0.1f);              // below the glass of the street lamp
-    const ZNVector3 kCar(3.35f, 0.0f, 4.95f);               // its middle, on the road. It looks towards -z
-    constexpr float kCarLength = 4.0f;
+    const ZNVector3 kCar(-3.75f, 0.0f, -6.45f);             // its middle, on the road: it waits at the crossing
+    constexpr float kCarLength = 4.0f, kCarTurn = -90.0f;   // m, degrees. At 0 it looks towards -z, now towards +x
     constexpr float kHalf = 8.0f;                           // of the street corner
     constexpr float kFrontWall = 1.8f, kSideWall = -2.6f;   // of the house
 
@@ -95,7 +95,7 @@ void SnowScene::Initialize()
     ShowLights();
 
     SetComparable(false);
-    SetWalkingYaw(80.0f);
+    SetWalkingYaw(170.0f);
     SetViews({ View::Free, View::Walk });
     LoadWorldFile();
     if (simulation)
@@ -158,7 +158,10 @@ void SnowScene::ParkCar()
         }
     const float scale = kCarLength / (back - front);
     Transform place;
-    place.position = kCar - ZNVector3(0.0f, lowest * scale, 0.5f * (front + back) * scale);
+    const float sine = std::sin(kCarTurn * 0.0174532925f), cosine = std::cos(kCarTurn * 0.0174532925f);
+    const auto turned = [&](ZNVector3 v) { return ZNVector3(v.x * cosine + v.z * sine, v.y, v.z * cosine - v.x * sine); };
+    place.position = kCar - turned(ZNVector3(0.0f, lowest * scale, 0.5f * (front + back) * scale));
+    place.rotation = ZNVector3(0.0f, kCarTurn, 0.0f);
     place.scale = ZNVector3(scale, scale, scale);
     ZNGameObject* root = AddModelRoot("Car", place);
     ZNVector3 middle[2];   // of the headlights
@@ -193,8 +196,8 @@ void SnowScene::ParkCar()
     for (int side = 0; side < 2; ++side)
         if (corners[side])
         {
-            const ZNVector3 from = place.position + middle[side] * (scale / corners[side]) + ZNVector3(0.0f, 0.06f, -0.12f);
-            headlights.push_back(AddSpot(from, from + ZNVector3(side ? 0.4f : -0.4f, -1.1f, -10.0f), kHeadlightColor, 5.0f, 34.0f, 40.0f));
+            const ZNVector3 from = place.position + turned(middle[side] * (scale / corners[side]) + ZNVector3(0.0f, 0.06f, -0.12f));
+            headlights.push_back(AddSpot(from, from + turned(ZNVector3(side ? 0.4f : -0.4f, -1.1f, -10.0f)), kHeadlightColor, 5.0f, 34.0f, 40.0f));
             headlights.back()->SetAttenuation(3.0f, 0.0f, 1.0f);   // it aims far ahead, not at the road before it
         }
 }

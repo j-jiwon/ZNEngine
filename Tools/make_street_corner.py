@@ -201,6 +201,7 @@ def base():
         paint("yellow_%d" % i, "yellow_paint", 5 + off, 5.08 + off, 1.4, HALF)
         paint("yellow_%d" % (i + 2), "yellow_paint", -HALF, -1.4, -5.04 + off, -4.96 + off)
     paint("stop_line", "white_paint", 2.25, 4.75, 1.1, 1.45)
+    paint("stop_line_front", "white_paint", -1.45, -1.1, -7.75, -5.25)
     for i in range(7):
         paint("crossing_side_%d" % i, "white_paint", 2.35 + 0.8 * i, 2.8 + 0.8 * i, -1.5, 0.6)
         paint("crossing_front_%d" % i, "white_paint", -0.6, 1.4, -7.75 + 0.8 * i, -7.3 + 0.8 * i)
@@ -466,7 +467,7 @@ def around():
     # Nobody falls off, and nobody walks through the car, which the scene adds.
     for name, low, high in (("end_front", (-HALF, 0, -HALF - 0.2), (HALF, 3, -HALF)), ("end_back", (-HALF, 0, HALF), (HALF, 3, HALF + 0.2)),
                             ("end_left", (-HALF - 0.2, 0, -HALF), (-HALF, 3, HALF)), ("end_right", (HALF, 0, -HALF), (HALF + 0.2, 3, HALF)),
-                            ("car_body", (2.33, 0.15, 2.95), (4.37, 1.0, 6.95)), ("car_top", (2.5, 1.0, 4.0), (4.2, 1.7, 6.4))):
+                            ("car_body", (-5.75, 0.15, -7.47), (-1.75, 1.0, -5.43)), ("car_top", (-5.2, 1.0, -7.3), (-2.8, 1.7, -5.6))):
         box(name, None, low, high)
     objects.append({"name": "person", "shape": {"cylinder": {"radius": 0.25, "height": 1.7}}, "position": [-0.9, PAVEMENT + 0.86, 1.0], "walk": {}})
 

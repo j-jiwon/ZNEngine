@@ -12,6 +12,7 @@
     {"name": "yellow_1", "shape": {"box": [0.08, 0.026, 6.6]}, "position": [5.1, -0.007, 4.7], "look": "yellow_paint"},
     {"name": "yellow_3", "shape": {"box": [6.6, 0.026, 0.08]}, "position": [-4.7, -0.007, -4.94], "look": "yellow_paint"},
     {"name": "stop_line", "shape": {"box": [2.5, 0.026, 0.35]}, "position": [3.5, -0.007, 1.275], "look": "white_paint"},
+    {"name": "stop_line_front", "shape": {"box": [0.35, 0.026, 2.5]}, "position": [-1.275, -0.007, -6.5], "look": "white_paint"},
     {"name": "crossing_side_0", "shape": {"box": [0.45, 0.026, 2.1]}, "position": [2.575, -0.007, -0.45], "look": "white_paint"},
     {"name": "crossing_front_0", "shape": {"box": [2.0, 0.026, 0.45]}, "position": [0.4, -0.007, -7.525], "look": "white_paint"},
     {"name": "crossing_side_1", "shape": {"box": [0.45, 0.026, 2.1]}, "position": [3.375, -0.007, -0.45], "look": "white_paint"},
@@ -128,8 +129,8 @@
     {"name": "end_back", "shape": {"box": [16.0, 3, 0.2]}, "position": [0.0, 1.5, 8.1]},
     {"name": "end_left", "shape": {"box": [0.2, 3, 16.0]}, "position": [-8.1, 1.5, 0.0]},
     {"name": "end_right", "shape": {"box": [0.2, 3, 16.0]}, "position": [8.1, 1.5, 0.0]},
-    {"name": "car_body", "shape": {"box": [2.04, 0.85, 4.0]}, "position": [3.35, 0.575, 4.95]},
-    {"name": "car_top", "shape": {"box": [1.7, 0.7, 2.4]}, "position": [3.35, 1.35, 5.2]},
+    {"name": "car_body", "shape": {"box": [4.0, 0.85, 2.04]}, "position": [-3.75, 0.575, -6.45]},
+    {"name": "car_top", "shape": {"box": [2.4, 0.7, 1.7]}, "position": [-4.0, 1.35, -6.45]},
     {"name": "person", "shape": {"cylinder": {"radius": 0.25, "height": 1.7}}, "position": [-0.9, 1.01, 1.0], "walk": {}}
   ]
 }
