@@ -17,6 +17,7 @@ namespace
     const ZNVector3 kLamp(2.75f, 6.66f, 0.1f);              // below the glass of the street lamp
     const ZNVector3 kCar(3.35f, 0.0f, 4.95f);               // its middle, on the road. It looks towards -z
     constexpr float kCarLength = 4.0f;
+    constexpr float kHalf = 8.0f;                           // of the street corner
     constexpr float kFrontWall = 1.8f, kSideWall = -2.6f;   // of the house
 
     const ZNVector3 kLampColor(1.0f, 0.62f, 0.27f);
@@ -194,7 +195,7 @@ void SnowScene::ParkCar()
         {
             const ZNVector3 from = place.position + middle[side] * (scale / corners[side]) + ZNVector3(0.0f, 0.06f, -0.12f);
             headlights.push_back(AddSpot(from, from + ZNVector3(side ? 0.4f : -0.4f, -1.1f, -10.0f), kHeadlightColor, 5.0f, 34.0f, 40.0f));
-            headlights.back()->SetAttenuation(6.0f, 0.0f, 1.0f);   // it aims far ahead, not at the road before it
+            headlights.back()->SetAttenuation(3.0f, 0.0f, 1.0f);   // it aims far ahead, not at the road before it
         }
 }
 
@@ -203,7 +204,7 @@ void SnowScene::ShowLights()
     lamp->SetIntensity(lampOn ? 135.0f * lampPower : 0.0f);
     SetShine("lamp_light", kLampColor * (lampOn ? 14.0f * lampPower : 0.0f));
     for (ZNSpotLight* light : headlights)
-        light->SetIntensity(headlightsOn ? 110.0f * headlightPower : 0.0f);
+        light->SetIntensity(headlightsOn ? 95.0f * headlightPower : 0.0f);
     for (ZNSpotLight* light : windows)
         light->SetIntensity(windowsOn ? 3.0f : 0.0f);
     SetShine("window_light", kWindowColor * (windowsOn ? 0.9f : 0.0f));
@@ -218,6 +219,28 @@ void SnowScene::ShowLights()
         }
     GetDirectionalLight()->SetIntensity(0.35f * moonlight);
     GetDirectionalLight()->SetAmbientIntensity(2.6f * moonlight);
+}
+
+// The snow goes with the time of the world: it hangs in the air while that is stopped.
+void SnowScene::Update(float deltaTime)
+{
+    WorldScene::Update(deltaTime);
+
+    constexpr float kHigh = 12.0f, kMost = 60000.0f, kFalls = 1.0f;   // m, flakes, m/s
+    Snowfall snow = GetSnowfall();
+    snow.flakes = static_cast<uint32>(kMost * snowing);
+    snow.haze = 0.035f * snowing;
+    snow.middle = ZNVector3(0.0f, 0.5f * kHigh, 0.0f);
+    snow.size = ZNVector3(2.0f * kHalf, kHigh, 2.0f * kHalf);
+    snow.velocity = ZNVector3(-0.8f * wind, -kFalls, 0.6f * wind);
+    if (simulation && simulation->IsPlaying())
+    {
+        const float seconds = (std::min)(deltaTime, 0.1f) * static_cast<float>(simulation->GetSpeed());
+        blowing = std::fmod(blowing + seconds, 6283.1853f);
+        const float along = std::sin(0.7f * blowing) + 0.5f * std::sin(1.7f * blowing + 1.0f), across = std::sin(0.5f * blowing + 2.0f);
+        snow.Advance(seconds, ZNVector3(-0.6f * along - 0.4f * across, 0.15f * std::sin(1.1f * blowing), 0.4f * along - 0.6f * across) * gusts);
+    }
+    SetSnowfall(snow);
 }
 
 void SnowScene::AddRules(ZNSim::Simulation& sim)
@@ -249,6 +272,10 @@ void SnowScene::RenderBarExtras()
 
 bool SnowScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
+    UILayout::Section("Snow");
+    UILayout::Slider("Amount", &snowing, 0.0f, 1.0f, "%.2f");
+    UILayout::Slider("Wind", &wind, 0.0f, 3.0f, "%.1f m/s");
+    UILayout::Slider("Gusts", &gusts, 0.0f, 2.0f, "%.1f m/s");
     UILayout::Section("Light");
     UILayout::Checkbox("Street lamp (L)", &lampOn);
     UILayout::Slider("Lamp", &lampPower, 0.1f, 3.0f, "%.1f");

@@ -101,7 +101,7 @@ void RenderCommands::End()
 {
 	// SetTexture only gets a cube to read, and cannot change its state.
 	if (cube)
-		Transition(cube->GetResource(), cube->State(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+		Transition(cube->GetResource(), cube->State(), kReadable);
 	cube = nullptr;
 }
 
@@ -135,7 +135,7 @@ void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
 	RenderTexture& source = static_cast<RenderTexture&>(texture);
-	Transition(source, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+	Transition(source, kReadable);
 	queue->GetTables().SetSRV(source.GetSRVCpuHandle(), ToRegister(slot));
 }
 

@@ -71,7 +71,10 @@ void RenderCommands::Start(MTLRenderPassDescriptor* desc)
 		MakeSampler(MTLSamplerAddressModeClampToBorderColor, 1, true),
 		MakeSampler(MTLSamplerAddressModeClampToEdge, 1, false) };
 	for (NSUInteger i = 0; i < 3; ++i)
+	{
+		[pass setVertexSamplerState:samplers[i] atIndex:i];
 		[pass setFragmentSamplerState:samplers[i] atIndex:i];
+	}
 }
 
 void RenderCommands::End()
@@ -98,19 +101,25 @@ void RenderCommands::SetPipeline(const ZNPipeline& pipeline)
 	[pass setTriangleFillMode:own.IsWireframe() ? MTLTriangleFillModeLines : MTLTriangleFillModeFill];
 }
 
+void RenderCommands::Bind(id<MTLTexture> texture, uint32 slot)
+{
+	[pass setVertexTexture:texture atIndex:slot];
+	[pass setFragmentTexture:texture atIndex:slot];
+}
+
 void RenderCommands::SetTexture(uint32 slot, ZNRenderTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<RenderTexture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<RenderTexture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<const Texture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<const Texture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetTexture(uint32 slot, const ZNCubeTexture& texture)
 {
-	[pass setFragmentTexture:static_cast<const CubeTexture&>(texture).GetTexture() atIndex:slot];
+	Bind(static_cast<const CubeTexture&>(texture).GetTexture(), slot);
 }
 
 void RenderCommands::SetBuffer(uint32 slot, const void* data, uint32 stride, uint32 count)

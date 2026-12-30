@@ -44,6 +44,11 @@ namespace ZNFramework
 		};
 		void Update(ZNRenderCommands& commands, const std::vector<ZNSpotLight*>& lights, const Casters& casters);
 
+		// The spotlights of ZNGraphicsContext as spot_light.hlsli reads them. Never empty, as a buffer cannot be:
+		// `count` is how many there are.
+		struct Row { float position[3], intensity, direction[3], inner, color[3], outer, attenuation[3], shadow, right[3], spread, up[3], range; };
+		std::vector<Row> ListLights(int& count) const;
+
 		// Which side belongs to it, -1: it has none.
 		int SlotOf(const ZNSpotLight* light) const;
 		const ZNCubeTexture& GetTexture() const { return *texture; }   // after Prepare

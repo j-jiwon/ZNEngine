@@ -27,6 +27,7 @@ namespace ZNFramework
 
 	private:
 		void Start(MTLRenderPassDescriptor* desc);
+		void Bind(id<MTLTexture> texture, uint32 slot);   // for both shaders
 
 		id<MTLCommandBuffer>        frame;
 		id<MTLRenderCommandEncoder> pass = nil;

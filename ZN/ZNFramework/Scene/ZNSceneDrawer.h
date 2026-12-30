@@ -23,6 +23,7 @@ namespace ZNFramework
 	class ZNRenderTexture;
 	class ZNScene;
 	class ZNSky;
+	class ZNSnowfall;
 	class ZNSpotShadows;
 	class ZNShader;
 	class ZNTexture;
@@ -72,5 +73,6 @@ namespace ZNFramework
 		std::unique_ptr<ZNOcclusion>   occlusion;
 		std::unique_ptr<ZNLighting>    lighting;
 		std::unique_ptr<ZNSky>         sky;
+		std::unique_ptr<ZNSnowfall>    snow;
 	};
 }

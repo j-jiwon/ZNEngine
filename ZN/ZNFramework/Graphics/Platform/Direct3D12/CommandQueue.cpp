@@ -72,7 +72,7 @@ uint64 CommandQueue::GetUIImage(ZNRenderTexture& texture, int slot)
     if (!imguiLayer)
         return 0;
     RenderTexture& own = static_cast<RenderTexture&>(texture);
-    commands.Transition(own, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    commands.Transition(own, kReadable);
     // One number per pixel would be shown in red.
     if (own.IsDepth() || own.GetColorFormat() == DXGI_FORMAT_R32_FLOAT)
         return imguiLayer->SetGrayscaleTexture(device->Device().Get(), own.GetResource(), DXGI_FORMAT_R32_FLOAT, slot);

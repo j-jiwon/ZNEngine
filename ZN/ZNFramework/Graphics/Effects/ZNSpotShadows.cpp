@@ -9,6 +9,13 @@
 
 using namespace ZNFramework;
 
+namespace
+{
+	constexpr size_t kListed = 8;
+	void Set(float (&to)[3], const ZNVector3& from) { to[0] = from.x; to[1] = from.y; to[2] = from.z; }
+	float CosDegrees(float angle) { return cos(angle * 3.14159f / 180.0f); }
+}
+
 ZNSpotShadows::View::View(const ZNSpotLight& light)
 	: position(light.GetPosition()), forward(light.GetDirection().Normalize()), range(light.GetShadowRange())
 {
@@ -91,4 +98,36 @@ int ZNSpotShadows::SlotOf(const ZNSpotLight* light) const
 			if (slots[i].light == light && slots[i].filled)
 				return static_cast<int>(i);
 	return -1;
+}
+
+std::vector<ZNSpotShadows::Row> ZNSpotShadows::ListLights(int& count) const
+{
+	std::vector<Row> rows;
+	for (const ZNLight* light : ZNGraphicsContext::GetInstance().GetSpotLights())
+	{
+		if (!light || light->GetType() != LightType::Spot || rows.size() == kListed)
+			continue;
+		const ZNSpotLight& from = static_cast<const ZNSpotLight&>(*light);
+		Row& row = rows.emplace_back();
+		Set(row.position, from.GetPosition());
+		Set(row.direction, from.GetDirection());
+		Set(row.color, from.GetColor());
+		row.intensity = from.GetIntensity();
+		row.inner = CosDegrees(from.GetInnerCutoffAngle());
+		row.outer = CosDegrees(from.GetOuterCutoffAngle());
+		row.attenuation[0] = from.GetConstantAttenuation();
+		row.attenuation[1] = from.GetLinearAttenuation();
+		row.attenuation[2] = from.GetQuadraticAttenuation();
+		row.shadow = static_cast<float>(SlotOf(&from));
+		const View view(from);
+		if (row.shadow >= 0.0f)
+			Set(row.direction, view.forward);
+		Set(row.right, view.right);
+		Set(row.up, view.up);
+		row.spread = view.spread;
+		row.range = view.range;
+	}
+	count = static_cast<int>(rows.size());
+	rows.resize((std::max<size_t>)(rows.size(), 1));
+	return rows;
 }

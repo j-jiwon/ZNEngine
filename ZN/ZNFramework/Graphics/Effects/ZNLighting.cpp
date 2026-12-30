@@ -8,18 +8,16 @@
 #include "ZNFramework/Graphics/ZNPipeline.h"
 #include "ZNFramework/Graphics/ZNRenderCommands.h"
 #include "ZNFramework/Graphics/ZNRenderTexture.h"
-#include <cmath>
 #include <vector>
 
 using namespace ZNFramework;
 
 namespace
 {
-	constexpr size_t kSpots = 8, kPoints = 16;
+	constexpr size_t kPoints = 16;
 	constexpr int    kDiscos = 4;
 
 	// These must match deferred_lighting.hlsli.
-	struct Spot  { float position[3], intensity, direction[3], inner, color[3], outer, attenuation[3], shadow, right[3], spread, up[3], range; };
 	struct Point { float position[3], intensity, color[3], radius, attenuation[3], shadow; };
 	struct Disco { float center[3], facets, rotation[3], brightness; };
 	struct LightingConstants
@@ -34,7 +32,6 @@ namespace
 	static_assert(sizeof(LightingConstants) <= 256);
 
 	void Set(float (&to)[3], const ZNVector3& from) { to[0] = from.x; to[1] = from.y; to[2] = from.z; }
-	float CosDegrees(float angle) { return cos(angle * 3.14159f / 180.0f); }
 }
 
 ZNLighting::ZNLighting() : pipeline(Platform::CreatePipeline({ L"deferred_lighting.hlsli", TextureFormat::RGBA16F })) {}
@@ -57,32 +54,7 @@ void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface
 		constants.ambient = sun->GetAmbientIntensity();
 	}
 
-	std::vector<Spot> spots;
-	for (const ZNLight* light : context.GetSpotLights())
-	{
-		if (!light || light->GetType() != LightType::Spot || spots.size() == kSpots)
-			continue;
-		const ZNSpotLight& from = static_cast<const ZNSpotLight&>(*light);
-		Spot& spot = spots.emplace_back();
-		Set(spot.position, from.GetPosition());
-		Set(spot.direction, from.GetDirection());
-		Set(spot.color, from.GetColor());
-		spot.intensity = from.GetIntensity();
-		spot.inner = CosDegrees(from.GetInnerCutoffAngle());
-		spot.outer = CosDegrees(from.GetOuterCutoffAngle());
-		spot.attenuation[0] = from.GetConstantAttenuation();
-		spot.attenuation[1] = from.GetLinearAttenuation();
-		spot.attenuation[2] = from.GetQuadraticAttenuation();
-		spot.shadow = static_cast<float>(spotShadows.SlotOf(&from));
-		const ZNSpotShadows::View view(from);
-		if (spot.shadow >= 0.0f)
-			Set(spot.direction, view.forward);
-		Set(spot.right, view.right);
-		Set(spot.up, view.up);
-		spot.spread = view.spread;
-		spot.range = view.range;
-	}
-
+	const std::vector<ZNSpotShadows::Row> spots = spotShadows.ListLights(constants.spots);
 	std::vector<Point> points;
 	for (const ZNPointLight* light : context.GetPointLights())
 	{
@@ -111,10 +83,8 @@ void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface
 		disco.facets = source.facetGridN;
 		disco.brightness = source.brightness;
 	}
-	constants.spots = static_cast<int>(spots.size());
 	constants.points = static_cast<int>(points.size());
-	spots.resize((std::max<size_t>)(spots.size(), 1));   // a buffer cannot be empty
-	points.resize((std::max<size_t>)(points.size(), 1));
+	points.resize((std::max<size_t>)(points.size(), 1));   // a buffer cannot be empty
 
 	commands.Begin({ &target }, nullptr);
 	commands.SetPipeline(*pipeline);
@@ -129,7 +99,7 @@ void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface
 	commands.SetTexture(8, around.GetTable());
 	commands.SetTexture(9, lampShadows.GetTexture());
 	commands.SetTexture(10, lampShadows.GetTexture());
-	commands.SetBuffer(11, spots.data(), sizeof(Spot), static_cast<uint32>(spots.size()));
+	commands.SetBuffer(11, spots.data(), sizeof(ZNSpotShadows::Row), static_cast<uint32>(spots.size()));
 	commands.SetBuffer(12, points.data(), sizeof(Point), static_cast<uint32>(points.size()));
 	commands.SetTexture(13, spotShadows.GetTexture());
 	commands.SetTexture(14, spotShadows.GetTexture());

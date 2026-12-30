@@ -3,13 +3,14 @@
 
 // A street corner at night, as a model on a wooden base: Resources/Worlds/street_corner.json, made by
 // Tools/make_street_corner.py. Lit by a street lamp and the headlights of a parked car, whose light is
-// blocked by what is in the way.
+// blocked by what is in the way. It snows on it, and only on it.
 class SnowScene : public WorldScene
 {
 public:
     SnowScene();
 
     void Initialize() override;
+    void Update(float deltaTime) override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
 
 private:
@@ -23,6 +24,8 @@ private:
     void ShowLights();   // what is on, and how bright
 
     bool  lampOn = true, headlightsOn = true, windowsOn = true;
+    float snowing = 1.0f, wind = 0.5f, gusts = 0.5f;   // how much of it, m/s, m/s
+    float blowing = 0.0f;                              // s, for the gusts
     float lampPower = 1.0f, headlightPower = 1.0f, moonlight = 1.0f;
 
     // Owned by the scene.
