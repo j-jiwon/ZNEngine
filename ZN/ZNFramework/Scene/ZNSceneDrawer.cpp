@@ -3,6 +3,7 @@
 #include "ZNFramework/Graphics/Effects/ZNImageLight.h"
 #include "ZNFramework/Graphics/Effects/ZNLampShadows.h"
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
+#include "ZNFramework/Graphics/Effects/ZNMirror.h"
 #include "ZNFramework/Graphics/Effects/ZNOcclusion.h"
 #include "ZNFramework/Graphics/Effects/ZNSky.h"
 #include "ZNFramework/Graphics/Effects/ZNSnowfall.h"
@@ -101,9 +102,8 @@ namespace
 }
 
 ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
-	: depth(Platform::CreateRenderTexture(width, height, TextureFormat::Depth))
+	: byEye(std::make_unique<Seen>(width, height))
 	, shadowMap(Platform::CreateRenderTexture(kShadowMapSize, kShadowMapSize, TextureFormat::Depth))
-	, sceneCopy(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false))
 	, casters(Platform::CreatePipeline({ L"shadow_depth_instanced.hlsli", TextureFormat::Depth, BlendMode::None, DepthMode::Write }))
 	, solid(Platform::CreatePipeline(SurfacePipeline(false, false)))
 	, solidFront(Platform::CreatePipeline(SurfacePipeline(true, false)))
@@ -114,14 +114,23 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	, lampShadows(std::make_unique<ZNLampShadows>())
 	, spotShadows(std::make_unique<ZNSpotShadows>())
 	, imageLight(std::make_unique<ZNImageLight>())
-	, occlusion(std::make_unique<ZNOcclusion>(width, height))
 	, lighting(std::make_unique<ZNLighting>())
 	, sky(std::make_unique<ZNSky>())
+	, mirror(std::make_unique<ZNMirror>())
 	, snow(std::make_unique<ZNSnowfall>())
 	, snowGround(std::make_unique<ZNSnowGround>())
 {
 	black->InitSolidColor(0, 0, 0, 0);
 	white->InitSolidColor(255, 255, 255, 255);
+}
+
+ZNSceneDrawer::~ZNSceneDrawer() = default;
+
+ZNSceneDrawer::Seen::Seen(uint32 width, uint32 height)
+	: depth(Platform::CreateRenderTexture(width, height, TextureFormat::Depth))
+	, sceneCopy(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false))
+	, occlusion(std::make_unique<ZNOcclusion>(width, height))
+{
 	for (const SurfaceInfo& info : kSurfaces)
 	{
 		surfaces.emplace_back(Platform::CreateRenderTexture(width, height, info.format, false));
@@ -129,14 +138,23 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	}
 }
 
-ZNSceneDrawer::~ZNSceneDrawer() = default;
+ZNSceneDrawer::Seen::~Seen() = default;
 
-SurfaceTextures ZNSceneDrawer::GetSurfaces() const
+SurfaceTextures ZNSceneDrawer::GetSurfaces() const { return byEye->GetSurfaces(); }
+
+SurfaceTextures ZNSceneDrawer::Seen::GetSurfaces() const
 {
 	return { *surfaces[BaseColor], *surfaces[Normal], *surfaces[DepthCopy], *surfaces[WorldPosition], *surfaces[Arm], *surfaces[Emissive] };
 }
 
 void ZNSceneDrawer::Resize(uint32 width, uint32 height)
+{
+	byEye->Resize(width, height);
+	inMirror.reset();   // made again when needed
+	mirrorPicture.reset();
+}
+
+void ZNSceneDrawer::Seen::Resize(uint32 width, uint32 height)
 {
 	for (const auto& surface : surfaces)
 		surface->Resize(width, height);
@@ -155,7 +173,6 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 		return;
 	}
 
-	const SurfaceTextures seenHere = GetSurfaces();
 	lampShadows->Prepare(commands);
 	spotShadows->Prepare(commands);
 	DrawShadows(commands, scene);
@@ -164,24 +181,75 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	imageLight->Update(commands, scene.GetEnvironment());
 	commands.StartPart("Other cameras");
 	DrawOtherCameras(commands, scene);
-	commands.StartPart("Surfaces");
-	DrawSurfaces(commands, scene);
+	DrawMirror(commands, scene);
+	DrawSeen(commands, scene, *camera, *byEye, target);
+}
+
+void ZNSceneDrawer::DrawMirror(ZNRenderCommands& commands, const ZNScene& scene)
+{
+	const Mirror& glass = scene.GetMirror();
+	ZNCamera& camera = *scene.GetCamera();
+	ZNMirror::Area area;
+	mirrorShows = !ZNGraphicsContext::GetInstance().IsWireframe() && ZNMirror::FindArea(glass, camera, area);
+	if (!mirrorShows)
+		return;
+
+	commands.StartPart("Mirror");
+	const uint32 width = byEye->depth->GetWidth(), height = byEye->depth->GetHeight();
+	if (!inMirror)
+	{
+		inMirror = std::make_unique<Seen>(width, height);
+		inMirror->inMirror = true;
+		mirrorPicture.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false));
+	}
+	ZNCamera behind;
+	behind.SetReflection(camera, glass.middle + glass.normal * 0.01f, glass.normal);
+	// A little around it as well: some effects look at the pixels beside.
+	const float x = 16.0f / width, y = 16.0f / height;
+	commands.SetArea((std::max)(area.left - x, 0.0f), (std::max)(area.top - y, 0.0f), (std::min)(area.right + x, 1.0f), (std::min)(area.bottom + y, 1.0f));
+	ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
+	ZNCamera* const before = context.GetCamera();
+	context.SetCamera(&behind);
+	DrawSeen(commands, scene, behind, *inMirror, *mirrorPicture);
+	context.SetCamera(before);
+	commands.SetArea();
+}
+
+void ZNSceneDrawer::DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, ZNRenderTexture& target)
+{
+	const SurfaceTextures seenHere = seen.GetSurfaces();
+	const auto part = [&](const char* name) {
+		if (!seen.inMirror)   // all of that is one part
+			commands.StartPart(name);
+	};
+	const Mirror& glass = scene.GetMirror();
+	const ZNVector3 person = scene.GetCamera()->GetPosition();
+	part("Surfaces");
+	DrawSurfaces(commands, scene, camera, seen, false);
 	if (scene.GetSnowfall().pile > 0.0f && !ZNGraphicsContext::GetInstance().IsWireframe())
-		snowGround->Draw(commands, scene.GetSnowfall(), *snow, *camera, seenHere, *depth);
-	commands.StartPart("Occlusion");
-	occlusion->Draw(commands, seenHere.worldPosition, seenHere.normal, *shadowMap);
-	commands.StartPart("Lighting");
-	lighting->Draw(commands, seenHere, occlusion->GetResult(), *imageLight, *lampShadows, *spotShadows, target, !ZNGraphicsContext::GetInstance().IsWireframe());
-	commands.StartPart("Sky");
-	sky->Draw(commands, *camera, seenHere.depth, scene.GetSkybox(), target);
-	commands.StartPart("Scenery");
-	scene.DrawScenery(commands, target);
-	commands.StartPart("Water, see-through");
-	DrawForward(commands, scene, target);
+		snowGround->Draw(commands, scene.GetSnowfall(), *snow, camera, seenHere, *seen.depth, seen.inMirror ? &person : nullptr);
+	if (seen.inMirror)
+		DrawSurfaces(commands, scene, camera, seen, true);   // no snow stays on somebody who moves
+	part("Occlusion");
+	seen.occlusion->Draw(commands, seenHere.worldPosition, seenHere.normal, *shadowMap);
+	part("Lighting");
+	lighting->Draw(commands, seenHere, seen.occlusion->GetResult(), *imageLight, *lampShadows, *spotShadows, target, !ZNGraphicsContext::GetInstance().IsWireframe());
+	part("Sky");
+	sky->Draw(commands, camera, seenHere.depth, scene.GetSkybox(), target);
+	if (!seen.inMirror)
+	{
+		part("Scenery");
+		scene.DrawScenery(commands, target);
+		if (mirrorShows)
+			mirror->Draw(commands, glass, camera, *mirrorPicture, *seen.depth, target);
+	}
+	part("Water, see-through");
+	DrawForward(commands, scene, camera, seen, target);
 	if (scene.GetSnowfall().flakes > 0 && !ZNGraphicsContext::GetInstance().IsWireframe())
 	{
-		commands.StartPart("Snow");
-		snow->Draw(commands, scene.GetSnowfall(), *camera, seenHere.worldPosition, *spotShadows, *imageLight, *depth, target);
+		part("Snow");
+		snow->Draw(commands, scene.GetSnowfall(), camera, seenHere.worldPosition, *spotShadows, *imageLight, *seen.depth, target,
+		           seen.inMirror ? &glass.middle : nullptr, seen.inMirror ? &glass.normal : nullptr);
 	}
 }
 
@@ -237,21 +305,22 @@ void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene
 		draw(*mesh, worlds);
 }
 
-void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene)
+void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, bool worn)
 {
 	// What looks the same is drawn together.
 	std::map<std::tuple<const ZNMesh*, const ZNMaterial*, bool>, std::vector<ZNMatrix4>> groups;
 	for (const ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object))
+		if (IsShown(*object) && object->IsOnlyInMirrors() == worn)
 			groups[{ object->GetMesh(), object->GetMaterial(), IsSelected(*object) }].push_back(object->GetWorldMatrix());
+	if (worn && groups.empty())
+		return;
 
-	ZNCamera& camera = *scene.GetCamera();
 	const ViewConstants view = { camera.ViewMatrix(), camera.ProjectionMatrix() };
 	std::vector<ZNRenderTexture*> targets;
-	for (const auto& surface : surfaces)
+	for (const auto& surface : seen.surfaces)
 		targets.push_back(surface.get());
 
-	commands.Begin(targets, depth.get(), true);
+	commands.Begin(targets, seen.depth.get(), !worn);
 	commands.SetPipeline(ZNGraphicsContext::GetInstance().IsWireframe() ? *wires : scene.HidesBackFaces() ? *solidFront : *solid);
 	for (const auto& [look, worlds] : groups)
 	{
@@ -284,11 +353,11 @@ const ZNPipeline& ZNSceneDrawer::PipelineOf(const ZNShader& shader)
 	return *known;
 }
 
-void ZNSceneDrawer::DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut)
+void ZNSceneDrawer::DrawSimply(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut)
 {
 	std::map<std::pair<const ZNMesh*, const ZNMaterial*>, std::vector<ZNMatrix4>> groups;
 	for (ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object) && !(isLeftOut && isLeftOut(*object)))
+		if (IsShown(*object) && !object->IsOnlyInMirrors() && !(isLeftOut && isLeftOut(*object)))
 			groups[{ object->GetMesh(), object->GetMaterial() }].push_back(object->GetWorldMatrix());
 
 	// The eye is that of this camera.
@@ -330,7 +399,7 @@ void ZNSceneDrawer::DrawSurroundings(ZNRenderCommands& commands, const ZNScene& 
 	{
 		sky->DrawSide(commands, scene.GetSkybox(), *target, side);
 		commands.Begin(*target, side, *surroundingsDepth);
-		DrawSeen(commands, scene, *capture.cams[side], [&](ZNGameObject& object) {
+		DrawSimply(commands, scene, *capture.cams[side], [&](ZNGameObject& object) {
 			return std::find(capture.excludeObjects.begin(), capture.excludeObjects.end(), &object) != capture.excludeObjects.end(); });
 		commands.End();
 	}
@@ -341,12 +410,12 @@ void ZNSceneDrawer::DrawOtherCameras(ZNRenderCommands& commands, const ZNScene& 
 	for (const ZNScene::OffscreenCamEntry& other : scene.GetOffscreenCameras())
 	{
 		commands.Begin(*other.rt, true);
-		DrawSeen(commands, scene, *other.cam, {});
+		DrawSimply(commands, scene, *other.cam, {});
 		commands.End();
 	}
 }
 
-void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target)
+void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, ZNRenderTexture& target)
 {
 	// Water first: it reads what is behind it, and what is see-through can then be drawn over it.
 	std::vector<const ZNGameObject*> waters, others;
@@ -359,7 +428,6 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 	if (waters.empty() && others.empty())
 		return;
 
-	ZNCamera& camera = *scene.GetCamera();
 	const ForwardLight light = ForwardLight::Current(static_cast<float>(kShadowMapSize));
 	const auto draw = [&](const ZNGameObject& object) {
 		const TransformConstants transform = { object.GetWorldMatrix(), camera.ViewMatrix(), camera.ProjectionMatrix() };
@@ -371,8 +439,8 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 	};
 
 	if (!waters.empty())
-		commands.Copy(target, *sceneCopy);
-	commands.Begin({ &target }, depth.get());
+		commands.Copy(target, *seen.sceneCopy);
+	commands.Begin({ &target }, seen.depth.get());
 	const ZNPipeline* current = nullptr;
 	const auto use = [&](const ZNGameObject& object) {
 		const ZNPipeline& needed = PipelineOf(*object.GetMaterial()->GetShader());
@@ -383,8 +451,8 @@ void ZNSceneDrawer::DrawForward(ZNRenderCommands& commands, const ZNScene& scene
 	for (const ZNGameObject* object : waters)
 	{
 		use(*object);
-		commands.SetTexture(0, *sceneCopy);
-		commands.SetTexture(1, *surfaces[WorldPosition]);
+		commands.SetTexture(0, *seen.sceneCopy);
+		commands.SetTexture(1, *seen.surfaces[WorldPosition]);
 		commands.SetTexture(2, scene.GetSkybox() ? *scene.GetSkybox() : imageLight->GetPrefiltered());
 		commands.SetTexture(4, imageLight->GetIrradiance());
 		commands.SetConstants(2, &light, sizeof(light));

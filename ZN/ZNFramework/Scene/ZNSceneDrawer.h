@@ -17,6 +17,7 @@ namespace ZNFramework
 	class ZNLampShadows;
 	class ZNLighting;
 	class ZNMatrix4;
+	class ZNMirror;
 	class ZNOcclusion;
 	class ZNPipeline;
 	class ZNRenderCommands;
@@ -49,16 +50,32 @@ namespace ZNFramework
 	private:
 		void DrawShadows(ZNRenderCommands& commands, const ZNScene& scene);
 		void DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp);
-		void DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene);
+		// What belongs to one point of view: the eye, or the camera behind a mirror.
+		struct Seen
+		{
+			Seen(uint32 width, uint32 height);
+			~Seen();
+			void Resize(uint32 width, uint32 height);
+			SurfaceTextures GetSurfaces() const;
+
+			std::vector<std::unique_ptr<ZNRenderTexture>> surfaces;   // see SurfaceTextures
+			std::unique_ptr<ZNRenderTexture> depth, sceneCopy;
+			std::unique_ptr<ZNOcclusion>     occlusion;
+			bool inMirror = false;
+		};
+		void DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, ZNRenderTexture& target);
+		void DrawMirror(ZNRenderCommands& commands, const ZNScene& scene);
+		void DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, bool worn);
 		// The surroundings of a scene that wants them, only the first time.
 		void DrawSurroundings(ZNRenderCommands& commands, const ZNScene& scene);
 		void DrawOtherCameras(ZNRenderCommands& commands, const ZNScene& scene);
 		// The solid objects as another camera sees them, between Begin and End.
-		void DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut);
-		void DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNRenderTexture& target);
+		void DrawSimply(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut);
+		void DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, ZNRenderTexture& target);
 
-		std::vector<std::unique_ptr<ZNRenderTexture>> surfaces;   // see SurfaceTextures
-		std::unique_ptr<ZNRenderTexture> depth, shadowMap, sceneCopy;
+		std::unique_ptr<Seen>            byEye, inMirror;         // the second one is made when there is a mirror
+		std::unique_ptr<ZNRenderTexture> shadowMap, mirrorPicture;
+		bool                             mirrorShows = false;     // it is in this picture
 		const ZNPipeline& PipelineOf(const ZNShader& shader);
 		using Look = std::tuple<std::wstring, int, int, bool, bool>;   // shader, blend, depth, back faces hidden, wireframe
 
@@ -71,9 +88,9 @@ namespace ZNFramework
 		std::unique_ptr<ZNLampShadows> lampShadows;
 		std::unique_ptr<ZNSpotShadows> spotShadows;
 		std::unique_ptr<ZNImageLight>  imageLight;
-		std::unique_ptr<ZNOcclusion>   occlusion;
 		std::unique_ptr<ZNLighting>    lighting;
 		std::unique_ptr<ZNSky>         sky;
+		std::unique_ptr<ZNMirror>      mirror;
 		std::unique_ptr<ZNSnowfall>    snow;
 		std::unique_ptr<ZNSnowGround>  snowGround;
 	};

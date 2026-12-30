@@ -94,6 +94,32 @@ void ZNFramework::ZNCamera::SetOrthographic(float width, float height, float nea
 	SetProjection(mat);
 }
 
+void ZNCamera::SetReflection(const ZNCamera& of, const ZNVector3& onGlass, const ZNVector3& normal)
+{
+	*this = of;
+	const auto turned = [&](const ZNVector3& v) { return v - normal * (2.0f * ZNVector3::Dot(v, normal)); };
+	position = onGlass + turned(of.position - onGlass);
+	forward = turned(of.forward);
+	right = turned(of.right);   // now to the left of up and forward: pictures in a mirror are the wrong way around
+	up = turned(of.up);
+	viewMatrix = ZNMatrix4(
+		right.x, up.x, forward.x, 0.0f,
+		right.y, up.y, forward.y, 0.0f,
+		right.z, up.z, forward.z, 0.0f,
+		-ZNVector3::Dot(right, position), -ZNVector3::Dot(up, position), -ZNVector3::Dot(forward, position), 1.0f);
+
+	// The glass is the near plane, seen from the camera. Depth grows up to 1 at the farthest corner of the view.
+	const float plane[4] = { ZNVector3::Dot(normal, right), ZNVector3::Dot(normal, up), ZNVector3::Dot(normal, forward),
+	                         ZNVector3::Dot(normal, position - onGlass) };
+	ZNMatrix4& p = projectionMatrix;
+	const float corner[4] = { (plane[0] < 0.0f ? -1.0f : 1.0f) / p._11, (plane[1] < 0.0f ? -1.0f : 1.0f) / p._22, 1.0f, (1.0f - p._33) / p._43 };
+	const float scale = 1.0f / (plane[0] * corner[0] + plane[1] * corner[1] + plane[2] * corner[2] + plane[3] * corner[3]);
+	p._13 = plane[0] * scale;
+	p._23 = plane[1] * scale;
+	p._33 = plane[2] * scale;
+	p._43 = plane[3] * scale;
+}
+
 // Camera transform
 void ZNCamera::SetPosition(const ZNVector3& pos)
 {

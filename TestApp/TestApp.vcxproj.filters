@@ -76,7 +76,13 @@
     <ClCompile Include="Scenes\Hero.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClCompile Include="Scenes\SantaHat.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClInclude Include="Scenes\Hero.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\SantaHat.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClInclude Include="Scenes\Flight.h">

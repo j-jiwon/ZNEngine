@@ -6,6 +6,7 @@
 #include "RenderTexture.h"
 #include "Texture.h"
 #include "ZNFramework.h"
+#include <cmath>
 
 using namespace ZNFramework;
 
@@ -97,6 +98,14 @@ void RenderCommands::Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& 
 	Prepare(cube->GetSize(), cube->GetSize());
 }
 
+void RenderCommands::SetArea(float left, float top, float right, float bottom)
+{
+	area[0] = left;
+	area[1] = top;
+	area[2] = right;
+	area[3] = bottom;
+}
+
 void RenderCommands::End()
 {
 	// SetTexture only gets a cube to read, and cannot change its state.
@@ -117,7 +126,8 @@ void RenderCommands::Copy(ZNRenderTexture& from, ZNRenderTexture& to)
 void RenderCommands::Prepare(uint32 width, uint32 height)
 {
 	const D3D12_VIEWPORT viewport = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f };
-	const D3D12_RECT     scissor  = { 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+	const D3D12_RECT     scissor  = { static_cast<LONG>(std::floor(area[0] * width)), static_cast<LONG>(std::floor(area[1] * height)),
+	                                  static_cast<LONG>(std::ceil(area[2] * width)), static_cast<LONG>(std::ceil(area[3] * height)) };
 	cmd->RSSetViewports(1, &viewport);
 	cmd->RSSetScissorRects(1, &scissor);
 

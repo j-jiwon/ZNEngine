@@ -17,6 +17,8 @@ namespace
     const ZNVector3 kLamp(2.75f, 6.66f, 0.1f);              // below the glass of the street lamp
     const ZNVector3 kCar(-3.75f, 0.0f, -6.45f);             // its middle, on the road: it waits at the crossing
     constexpr float kCarLength = 4.0f, kCarTurn = -90.0f;   // m, degrees. At 0 it looks towards -z, now towards +x
+    const ZNVector3 kMirror(1.5f, 1.125f, -4.9f);           // the middle of its glass
+    constexpr float kMirrorTurn = -12.0f;                   // degrees. At 0 it shows what is towards +z
     constexpr float kHalf = 8.0f;                           // of the street corner
     constexpr float kFrontWall = 1.8f, kSideWall = -2.6f;   // of the house
 
@@ -85,6 +87,8 @@ void SnowScene::Initialize()
     AddLook("soil",         ZNVector4(0.08f, 0.05f, 0.03f, 1.0f), 1.00f, 0.0f, SurfacePattern::Asphalt);
     AddLook("bark",         ZNVector4(0.17f, 0.12f, 0.085f, 1.0f), 0.95f, 0.0f, SurfacePattern::Wood);
     AddLook("dry_leaf",     ZNVector4(0.42f, 0.15f, 0.03f, 1.0f), 0.80f);
+    AddLook("mirror_glass", ZNVector4(0.02f, 0.02f, 0.02f, 1.0f), 0.60f);
+    AddLook("mirror_frame", ZNVector4(0.50f, 0.33f, 0.11f, 1.0f), 0.38f, 0.8f);
     AddLook("window_light", ZNVector4(0.10f, 0.10f, 0.11f, 1.0f), 0.15f);
     AddLook("lamp_light",   ZNVector4(0.80f, 0.76f, 0.68f, 1.0f), 0.30f);
 
@@ -93,6 +97,9 @@ void SnowScene::Initialize()
     windows.push_back(AddSpot(ZNVector3(kSideWall + 0.1f, 2.3f, 3.7f), ZNVector3(kSideWall + 2.6f, 0.0f, 3.7f), kWindowColor, 25.0f, 70.0f, 9.0f));
     ParkCar();
     ShowLights();
+    SetMirror({ kMirror, ZNVector3(std::sin(kMirrorTurn * 0.0174532925f), 0.0f, std::cos(kMirrorTurn * 0.0174532925f)), 0.80f, 1.85f });
+    hat.Build(*this, CreateMaterial(ZNVector4(0.62f, 0.02f, 0.025f, 1.0f), 0.90f, SurfacePattern::Fabric),
+              CreateMaterial(ZNVector4(0.86f, 0.85f, 0.82f, 1.0f), 1.00f, SurfacePattern::Plain));
 
     AddSound("snow", Sounds::Kind::Snow, 1.0f);   // no object looks like that: only for the steps
     SetComparable(false);
@@ -230,6 +237,7 @@ void SnowScene::ShowLights()
 void SnowScene::Update(float deltaTime)
 {
     WorldScene::Update(deltaTime);
+    hat.Update(*GetCamera(), deltaTime);
 
     constexpr float kHigh = 12.0f, kMost = 60000.0f, kFalls = 1.0f;   // m, flakes, m/s
     Snowfall snow = GetSnowfall();

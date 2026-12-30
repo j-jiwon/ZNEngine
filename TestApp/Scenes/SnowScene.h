@@ -1,4 +1,5 @@
 #pragma once
+#include "SantaHat.h"
 #include "WorldScene.h"
 #include "ZNFramework/Graphics/Snowfall.h"
 
@@ -37,6 +38,7 @@ private:
     ZNFramework::ZNVector3 feet;                       // m, where they were
     float walked = 0.0f, inAir = 0.0f;                 // m since the last step, s
     bool  leftNext = true, stands = false;
+    SantaHat hat;                                      // all that is there of the person
 
     float lampPower = 1.0f, headlightPower = 1.0f, moonlight = 1.0f;
 

@@ -472,6 +472,22 @@ def around():
     objects.append({"name": "person", "shape": {"cylinder": {"radius": 0.25, "height": 1.7}}, "position": [-0.9, PAVEMENT + 0.86, 1.0], "walk": {}})
 
 
+def mirror():
+    # A tall mirror that stands on the road for no reason. What is seen in it is up to the scene, which knows its place.
+    at, turn = (1.5, 0, -4.9), math.radians(-12)
+    place = lambda x, y, z: (at[0] + x * math.cos(turn) + z * math.sin(turn), y, at[2] + z * math.cos(turn) - x * math.sin(turn))
+    def part(low, high):   # x: to the side, z: to the front
+        corners, triangles = block(low, high)
+        return [place(*corner) for corner in corners], triangles
+    wide, low, high, bar = 0.40, 0.20, 2.05, 0.07   # half the glass, its lower and upper edge, the frame
+    put("mirror_glass", "mirror_glass", part((-wide, low, -0.01), (wide, high, 0)))
+    put("mirror_frame", "mirror_frame", joined(part((-wide - bar, low - bar, -0.04), (-wide, high + bar, 0.025)), part((wide, low - bar, -0.04), (wide + bar, high + bar, 0.025)),
+                                               part((-wide, high, -0.04), (wide, high + bar, 0.025)), part((-wide, low - bar, -0.04), (wide, low, 0.025))))
+    put("mirror_back", "pole_wood", joined(part((-wide, low, -0.035), (wide, high, -0.012)),
+                                           *[tube([place(x, 0, 0.10), place(x, 0.13, -0.02)], 0.022, 8) for x in (-wide, wide)],
+                                           *[tube([place(x, 0, -0.55), place(x * 0.8, 1.5, -0.045)], 0.022, 8) for x in (-wide, wide)]))
+
+
 def night_sky(path):
     """What surrounds it, as a panorama: dark blue, a little lighter low above the ground."""
     wide, high = 512, 256
@@ -486,7 +502,7 @@ def night_sky(path):
         file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", wide, high, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-for part in (base, house, pole, street_lamp, signs, small_things, bicycle, tree, around):
+for part in (base, house, pole, street_lamp, signs, small_things, bicycle, tree, around, mirror):
     part()
 
 folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Resources", "Worlds")

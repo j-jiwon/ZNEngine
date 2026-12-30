@@ -6,6 +6,7 @@ cbuffer cbView : register(b1)
 {
     float3 forward;    float halfWidth;   // tangents of half the view
     float  halfHeight; float3 viewPadding;
+    float4 glass;                         // a plane: nothing is seen before it. 0: there is none
 };
 Texture2D worldPosTexture : register(t7);
 
@@ -21,6 +22,9 @@ float3 Sight(int2 pixelOfPicture, out float from, out float to)
     const float3 enters = min(one, other), leaves = max(one, other);
     from = max(max(enters.x, max(enters.y, enters.z)), 0.f);
     to = min(leaves.x, min(leaves.y, leaves.z));
+    const float behind = -(dot(glass.xyz, eye) + glass.w), towards = dot(glass.xyz, way);
+    if (behind > 0.f)
+        from = max(from, towards > 1e-4f ? behind / towards : 1e6f);
     const float4 seen = worldPosTexture.Load(int3(pixelOfPicture, 0));
     if (seen.w > 0.5f)
         to = min(to, length(seen.xyz - eye));

@@ -20,6 +20,7 @@ namespace ZNFramework
 		void Begin(const std::vector<ZNRenderTexture*>& targets, ZNRenderTexture* depth, bool clear) override;
 		void Begin(ZNCubeTexture& target, uint32 side, uint32 mip) override;
 		void Begin(ZNCubeTexture& target, uint32 side, ZNRenderTexture& depth) override;
+		void SetArea(float left, float top, float right, float bottom) override;
 		void End() override;
 		void Copy(ZNRenderTexture& from, ZNRenderTexture& to) override;
 		void SetPipeline(const ZNPipeline& pipeline) override;
@@ -40,6 +41,7 @@ namespace ZNFramework
 
 		CommandQueue* queue = nullptr;
 		ID3D12GraphicsCommandList* cmd = nullptr;
+		float area[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 		CubeRenderTexture* cube = nullptr;   // the one that is drawn into
 	};
 }

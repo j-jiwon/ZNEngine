@@ -27,7 +27,8 @@ namespace ZNFramework
 		const ZNMatrix4& GetFall() const { return fall; }
 		// Over what is in the target, behind what is nearer in `depth`.
 		void Draw(ZNRenderCommands& commands, const Snowfall& snow, const ZNCamera& camera, ZNRenderTexture& worldPosition,
-		          const ZNSpotShadows& spots, const ZNImageLight& around, ZNRenderTexture& depth, ZNRenderTexture& target);
+		          const ZNSpotShadows& spots, const ZNImageLight& around, ZNRenderTexture& depth, ZNRenderTexture& target,
+		          const ZNVector3* onGlass = nullptr, const ZNVector3* normal = nullptr);   // in a mirror: none behind it
 
 	private:
 		std::unique_ptr<ZNPipeline>      flakes, haze, blur;

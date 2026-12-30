@@ -30,7 +30,7 @@ namespace
 		float sunColor[3], padding2;
 	};
 	static_assert(sizeof(SnowConstants) == 256);
-	struct HazeConstants { float forward[3], halfWidth, halfHeight, padding[3]; };
+	struct HazeConstants { float forward[3], halfWidth, halfHeight, padding[3], glass[4]; };
 
 	void Set(float (&to)[3], const ZNVector3& from) { to[0] = from.x; to[1] = from.y; to[2] = from.z; }
 	// 0 up to `length`.
@@ -75,7 +75,8 @@ void ZNSnowfall::Update(ZNRenderCommands& commands, const Snowfall& snow, const 
 }
 
 void ZNSnowfall::Draw(ZNRenderCommands& commands, const Snowfall& snow, const ZNCamera& camera, ZNRenderTexture& worldPosition,
-                      const ZNSpotShadows& spots, const ZNImageLight& around, ZNRenderTexture& depth, ZNRenderTexture& target)
+                      const ZNSpotShadows& spots, const ZNImageLight& around, ZNRenderTexture& depth, ZNRenderTexture& target,
+                      const ZNVector3* onGlass, const ZNVector3* normal)
 {
 	const float half = std::tan(0.5f * camera.GetFieldOfView());
 	SnowConstants constants = {};
@@ -110,6 +111,13 @@ void ZNSnowfall::Draw(ZNRenderCommands& commands, const Snowfall& snow, const ZN
 		Set(view.forward, camera.GetForward());
 		view.halfWidth = half * target.GetWidth() / target.GetHeight();
 		view.halfHeight = half;
+		if (onGlass && normal)
+		{
+			view.glass[0] = normal->x;
+			view.glass[1] = normal->y;
+			view.glass[2] = normal->z;
+			view.glass[3] = -ZNVector3::Dot(*normal, *onGlass);
+		}
 		const uint32 width = (target.GetWidth() + 1) / 2, height = (target.GetHeight() + 1) / 2;
 		if (!thin)
 			thin.reset(Platform::CreateRenderTexture(width, height, TextureFormat::RGBA16F, false));
