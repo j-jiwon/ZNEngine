@@ -1,4 +1,5 @@
 #include "ZNDrawing.h"
+#include "ZNLighting.h"
 #include "ZNFramework.h"
 #include "ZNFramework/Graphics/ZNPipeline.h"
 #include "ZNFramework/Graphics/ZNRenderCommands.h"
@@ -34,7 +35,7 @@ namespace
 		float velocity[3], there;
 		float feet[3],     seconds;
 		float toSun[3],    spots;
-		float rain,        snow, padding[2];
+		float rain,        snow, depthRow[2];
 	};
 	struct Spot { float at[4], wet, white, padding[2]; };
 	constexpr uint32 kDrops = 520 + 300;   // rain and snow
@@ -47,6 +48,8 @@ ZNDrawing::ZNDrawing()
 	: pipeline(Platform::CreatePipeline({ L"drawing.hlsli", TextureFormat::RGBA8 }))
 	, echo(Platform::CreatePipeline({ L"drawing_echo.hlsli", TextureFormat::RGBA8 }))
 	, words(Platform::CreatePipeline({ L"drawing_words.hlsli", TextureFormat::RGBA8 }))
+	, solidCloud(Platform::CreatePipeline({ L"drawing_cloud_solid.hlsli", TextureFormat::RGBA8, BlendMode::None, DepthMode::None,
+	                                        { TextureFormat::RGBA8, TextureFormat::RGBA16F, TextureFormat::RGBA16F } }))
 	, cloud(Platform::CreatePipeline({ L"drawing_cloud.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
 	, drops(Platform::CreatePipeline({ L"drawing_drops.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
 {
@@ -59,8 +62,7 @@ bool ZNDrawing::IsNeeded()
 	return context.GetCamera() && !context.GetStyleDoors().doors.empty();
 }
 
-void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRenderTexture& baseColor, ZNRenderTexture& normal,
-                   ZNRenderTexture& worldPosition, ZNRenderTexture& target)
+void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, const SurfaceTextures& surfaces, ZNRenderTexture& target)
 {
 	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
 	const StyleDoors& style = context.GetStyleDoors();
@@ -101,15 +103,43 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRen
 	Put(constants.going, marks.way);
 	constants.rush = marks.rush;
 
+	const LittleWeather& weather = context.GetLittleWeather();
+	WeatherConstants weatherConstants = {};
+	Put(weatherConstants.cloud, weather.cloud);
+	Put(weatherConstants.velocity, weather.velocity);
+	Put(weatherConstants.feet, weather.feet);
+	weatherConstants.size = weather.size;
+	weatherConstants.there = weather.there;
+	weatherConstants.seconds = weather.seconds;
+	weatherConstants.rain = weather.rain;
+	weatherConstants.snow = weather.snow;
+	ZNVector3 toSun(0.0f, 1.0f, 0.0f);
+	if (const ZNDirectionalLight* sun = context.GetDirectionalLight())
+		toSun = (sun->GetDirection() * -1.0f).Normalize();
+	Put(weatherConstants.toSun, toSun);
+	weatherConstants.depthRow[0] = projection.value[10];
+	weatherConstants.depthRow[1] = projection.value[14];
+
 	const auto prepare = [&](const ZNPipeline& with) {
 		commands.SetPipeline(with);
 		commands.SetTexture(0, picture);
-		commands.SetTexture(1, baseColor);
-		commands.SetTexture(2, normal);
-		commands.SetTexture(3, worldPosition);
+		commands.SetTexture(1, surfaces.baseColor);
+		commands.SetTexture(2, surfaces.normal);
+		commands.SetTexture(3, surfaces.worldPosition);
 		commands.SetBuffer(4, doors.data(), sizeof(Door), static_cast<uint32>(doors.size()));
 		commands.SetConstants(0, &constants, sizeof(constants));
 	};
+	if (weather.there > 0.0f)
+	{
+		commands.Begin({ &picture, &surfaces.baseColor, &surfaces.normal, &surfaces.worldPosition }, nullptr);
+		commands.SetPipeline(*solidCloud);
+		commands.SetTexture(6, surfaces.depth);
+		commands.SetBuffer(4, doors.data(), sizeof(Door), static_cast<uint32>(doors.size()));
+		commands.SetConstants(0, &constants, sizeof(constants));
+		commands.SetConstants(1, &weatherConstants, sizeof(weatherConstants));
+		commands.Draw(3);
+		commands.End();
+	}
 	commands.Begin(target);
 	prepare(*pipeline);
 	commands.Draw(3);
@@ -125,29 +155,16 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRen
 		commands.SetConstants(1, &own, sizeof(own));
 		commands.Draw(*from.mesh);
 	}
-	if (const LittleWeather& weather = context.GetLittleWeather(); weather.there > 0.0f || !weather.spots.empty())
+	if (weather.there > 0.0f || !weather.spots.empty())
 	{
-		WeatherConstants own = {};
-		Put(own.cloud, weather.cloud);
-		Put(own.velocity, weather.velocity);
-		Put(own.feet, weather.feet);
-		own.size = weather.size;
-		own.there = weather.there;
-		own.seconds = weather.seconds;
-		own.rain = weather.rain;
-		own.snow = weather.snow;
-		ZNVector3 toSun(0.0f, 1.0f, 0.0f);
-		if (const ZNDirectionalLight* sun = context.GetDirectionalLight())
-			toSun = (sun->GetDirection() * -1.0f).Normalize();
-		Put(own.toSun, toSun);
 		std::vector<Spot> spots;
 		for (const LittleWeather::Spot& from : weather.spots)
 			spots.push_back({ { from.at.x, from.at.y, from.at.z }, from.wet, from.white });
-		own.spots = static_cast<float>(spots.size());
+		weatherConstants.spots = static_cast<float>(spots.size());
 		if (spots.empty())
 			spots.emplace_back();   // a buffer is never empty
 		prepare(*cloud);
-		commands.SetConstants(1, &own, sizeof(own));
+		commands.SetConstants(1, &weatherConstants, sizeof(weatherConstants));
 		commands.SetBuffer(5, spots.data(), sizeof(Spot), static_cast<uint32>(spots.size()));
 		commands.Draw(3);
 
@@ -157,7 +174,7 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, ZNRen
 			for (const ZNVector3& from : weather.trail)
 				trail.emplace_back(from.x, from.y, from.z, 0.0f);
 			prepare(*drops);
-			commands.SetConstants(1, &own, sizeof(own));
+			commands.SetConstants(1, &weatherConstants, sizeof(weatherConstants));
 			commands.SetBuffer(5, trail.data(), sizeof(ZNVector4), static_cast<uint32>(trail.size()));
 			commands.Draw(6 * kDrops);
 		}

@@ -14,6 +14,7 @@ struct VS_OUT
     float2 at    : TEXCOORD0;                    // -1..1
     float3 world : TEXCOORD1;
     nointerpolation float4 look : TEXCOORD2;     // 0 rain, 1 a drop that bursts, 2 snow; style; how much of it; its own number
+    nointerpolation float2 pixels : TEXCOORD3;   // half its size, for those by hand
 };
 
 // Four random numbers for each drop, 0..1.
@@ -61,7 +62,7 @@ Drop DropAt(uint number, bool white, float now, int style)
 
     // From below the cloud. What falls keeps some of the way it had there.
     const float  angle = 6.2831853f * own.x, far = 0.86f * cloudSize * sqrt(own.y);
-    const float3 from = CloudBefore(drop.age), keeps = white ? 0.80f : 0.72f;
+    const float3 from = CloudBefore(drop.age + seconds - now), keeps = white ? 0.80f : 0.72f;
     const float  heavy = white ? 0.f : 4.9f, fast = white ? 0.88f + 0.25f * own.z : 2.6f + 0.5f * own.z;
     const float3 start = lerp(from, cloud, keeps) + float3(far * cos(angle), -0.26f * cloudSize, far * sin(angle));
     drop.way = float3(cloudWay.x * keeps.x, -fast - 2.f * heavy * drop.age, cloudWay.z * keeps.z);
@@ -90,6 +91,7 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     output.at = CORNERS[id % 6];
     output.world = 0.f;
     output.look = 0.f;
+    output.pixels = 1.f;
     const float much = (white ? snow : rain) * cloudThere;
     if ((white ? number - RAIN + 0.5f : number + 0.5f) / (white ? SNOW : RAIN) > much)
         return output;
@@ -98,7 +100,12 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     Drop drop = DropAt(number, white, seconds, REAL);
     const int style = StyleAt(drop.at);
     if (style != REAL)
+    {
+        // Fewer and larger ones.
+        if (number % (white ? (style == COMIC ? 2u : 3u) : 4u) != 0u)
+            return output;
         drop = DropAt(number, white, TimeOf(style), style);
+    }
 
     const float3 way = drop.at - cameraPosition;
     const float  distance = length(way), pixel = 2.f * halfView.y / size.y * distance;
@@ -108,7 +115,14 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     float  kind = white ? 2.f : 0.f;
     if (white)
     {
-        const float radius = 0.0055f + 0.0065f * drop.own.w;
+        float radius = 0.0055f + 0.0065f * drop.own.w;
+        if (style != REAL)
+        {
+            radius = style == COMIC ? 0.017f + 0.017f * drop.own.w * drop.own.w : 0.024f + 0.012f * drop.own.w;
+            const float turn = style == SKETCH ? 0.35f * (Hash(float2(number, floor(seconds * 8.f))) - 0.5f) + 3.f * drop.own.z : 0.f;
+            aside = cameraRight * cos(turn) + cameraUp * sin(turn);
+            along = cameraUp * cos(turn) - cameraRight * sin(turn);
+        }
         half_ = max(radius, 0.8f * pixel);
         shown *= radius / half_.x * saturate(1.f - drop.landed / 0.35f);
     }
@@ -117,8 +131,8 @@ VS_OUT VS_Main(uint id : SV_VertexID)
         // As long as its way in a 45th of a second, as a camera would see it.
         along = normalize(drop.way);
         aside = normalize(cross(along, way));
-        const float wide = 0.0028f;
-        half_ = float2(max(wide, 0.6f * pixel), 0.011f * length(drop.way));
+        const float wide = style == COMIC ? 0.0115f : style == SKETCH ? 0.0050f : 0.0028f;
+        half_ = float2(max(wide, 0.6f * pixel), (style == COMIC ? 0.017f : 0.011f) * length(drop.way) * (style == REAL ? 1.f : 0.7f + 0.6f * drop.own.w));
         shown *= pow(wide / half_.x, 0.6f);
         drop.at -= along * half_.y;
     }
@@ -127,7 +141,7 @@ VS_OUT VS_Main(uint id : SV_VertexID)
         // Bursts: a few small drops that jump up.
         const float part = drop.landed / 0.13f;
         kind = 1.f;
-        half_ = float2(0.028f, 0.022f) * (0.45f + 0.75f * part) * (0.7f + 0.6f * drop.own.w);
+        half_ = float2(0.028f, 0.022f) * (0.45f + 0.75f * part) * (0.7f + 0.6f * drop.own.w) * (style == REAL ? 1.f : 1.9f);
         shown *= saturate(1.f - part);
         drop.at.y += half_.y;
     }
@@ -137,7 +151,67 @@ VS_OUT VS_Main(uint id : SV_VertexID)
     output.world = drop.at + aside * output.at.x * half_.x + along * output.at.y * half_.y;
     output.pos = OnScreen(output.world);
     output.look = float4(kind, style, shown, drop.own.z);
+    output.pixels = half_ / pixel;
     return output;
+}
+
+// How much of a pixel is inside, from how many pixels it is from the edge.
+float Covered(float inside) { return saturate(inside + 0.5f); }
+
+// How far from a line between two places.
+float FromLine(float2 at, float2 from, float2 to)
+{
+    const float2 way = to - from;
+    return length(at - from - way * saturate(dot(at - from, way) / dot(way, way)));
+}
+
+// Flat and with an outline in the comic, a few pencil strokes in the sketch.
+float4 Drawn(VS_OUT input)
+{
+    const float  kind = input.look.x, own = input.look.w, scale = size.y / 1080.f;
+    const bool   comic = input.look.y == COMIC;
+    const float2 at = input.at * input.pixels;            // pixels from its middle
+    const float  ink = comic ? clamp(0.28f * min(input.pixels.x, input.pixels.y), 0.9f * scale, 3.f * scale) : 0.f;
+    if (input.look.z < 0.25f)
+        discard;
+    const float  grain = 0.62f + 0.5f * Noise(input.pos.xy / scale * 0.85f);
+    static const float3 LEAD = float3(0.15f, 0.15f, 0.18f);
+    if (kind > 1.5f)
+    {
+        if (comic)
+        {
+            const float inside = input.pixels.x - 0.7f - length(at);
+            return float4(lerp(INK, 1.f, Covered(inside - ink)), Covered(inside));
+        }
+        // A star of three strokes.
+        float away = 1000.f;
+        [unroll] for (int i = 0; i < 3; ++i)
+        {
+            const float  angle = 1.0472f * i + 0.12f * i * (own - 0.5f), long_ = (0.75f + 0.25f * frac(own * 7.f + 0.37f * i)) * (input.pixels.x - 1.f);
+            const float2 arm = long_ * float2(cos(angle), sin(angle));
+            away = min(away, FromLine(at, -arm, arm));
+        }
+        return float4(LEAD, saturate(Covered(0.75f * scale - away) * grain));
+    }
+    if (kind > 0.5f)
+    {
+        // Strokes that fly apart from where it fell.
+        float away = 1000.f;
+        [unroll] for (int i = 0; i < 3; ++i)
+        {
+            const float2 way = normalize(float2((i - 1.f) * 1.1f + 0.5f * (own - 0.5f), 1.f)), start = float2(0.f, -0.95f * input.pixels.y);
+            away = min(away, FromLine(at, start + way * 0.7f * input.pixels.y, start + way * 1.45f * input.pixels.y));
+        }
+        if (comic)
+            return float4(lerp(INK, 1.f, Covered(1.3f * scale - away)), Covered(2.6f * scale - away));
+        return float4(LEAD, saturate(Covered(0.7f * scale - away) * grain));
+    }
+    // A drop as a long wedge, thicker below.
+    const float wide = (0.35f + 0.65f * saturate(0.5f - 0.5f * input.at.y)) * input.pixels.x;
+    const float inside = min(wide - abs(at.x), input.pixels.y - abs(at.y));
+    if (comic)
+        return float4(lerp(INK, own < 0.5f ? float3(0.45f, 0.95f, 1.f) : 1.f, Covered(inside - ink)), Covered(inside));
+    return float4(LEAD, saturate(Covered(min(inside, 0.8f * scale - abs(at.x + scale * (Noise(at.yy / (9.f * scale) + own * 50.f) - 0.5f)))) * grain));
 }
 
 float4 PS_Main(VS_OUT input) : SV_Target
@@ -145,6 +219,8 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const Seen seen = Look(input.pos.xy);
     if (length(input.world - cameraPosition) - 0.02f > seen.distance)
         discard;
+    [branch] if (input.look.y != REAL)
+        return Drawn(input);
     const float2 at = input.at;
     if (input.look.x > 1.5f)
         return float4(0.97f, 0.98f, 1.f, input.look.z * smoothstep(1.f, 0.35f, length(at)));
