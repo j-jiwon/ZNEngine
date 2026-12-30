@@ -252,6 +252,7 @@ void BuildingScene::Initialize()
 void BuildingScene::Open()
 {
     opened = true;
+    ShowObjectsLater();   // everything below still decides which
     LoadWorldFile();
     if (!simulation)
         return;

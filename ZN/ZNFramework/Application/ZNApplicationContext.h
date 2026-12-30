@@ -26,6 +26,9 @@ namespace ZNFramework
 		// Called every frame once the scene is drawn, for the panels.
 		void SetUI(std::function<void()> draw) { drawUI = std::move(draw); }
 
+		// Called once, before the next frame. For what cannot be done while a frame is drawn.
+		void DoBeforeNextFrame(std::function<void()> action) { beforeNextFrame = std::move(action); }
+
 	protected:
 		// For the platform to call. Input over a panel does not reach the scene.
 		void OnMouseEvent(MouseEvent event);
@@ -35,5 +38,6 @@ namespace ZNFramework
 
 		ZNScene* currentScene = nullptr;
 		std::function<void()> drawUI;
+		std::function<void()> beforeNextFrame;
 	};
 }

@@ -19,9 +19,13 @@ GraphicsDevice::GraphicsDevice()
     ThrowIfFailed(::D3D12GetDebugInterface(IID_PPV_ARGS(&debugController)));
     debugController->EnableDebugLayer();
 
-    ComPtr<ID3D12Debug1> debugController1;
-    ThrowIfFailed(debugController.As(&debugController1));
-    debugController1->SetEnableGPUBasedValidation(TRUE);
+    // Also checks what shaders read, but adds seconds to the start and much to every frame. Only when asked for.
+    if (::GetEnvironmentVariableA("ZN_GPU_CHECK", nullptr, 0) > 0)
+    {
+        ComPtr<ID3D12Debug1> debugController1;
+        ThrowIfFailed(debugController.As(&debugController1));
+        debugController1->SetEnableGPUBasedValidation(TRUE);
+    }
 #endif
 
     //device.Reset();

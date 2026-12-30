@@ -125,7 +125,13 @@
     <ClCompile Include="Scenes\CCTVScene.cpp" />
     <ClCompile Include="Scenes\FallingBallScene.cpp" />
     <ClCompile Include="Scenes\ElectricRoomScene.cpp" />
-    <ClCompile Include="Scenes\BuildingScene.cpp" />
+    <ClCompile Include="Scenes\BuildingScene.cpp">
+      <!-- Bends thousands of points for every picture: slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="Scenes\VolumeScene.cpp" />
     <ClCompile Include="Scenes\MirrorBallScene.cpp" />
     <ClCompile Include="Scenes\PinballScene.cpp" />

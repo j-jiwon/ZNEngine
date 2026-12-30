@@ -29,16 +29,28 @@ void ZNGameObject::DetachFromParent()
 	parent = nullptr;
 }
 
-ZNMatrix4 ZNGameObject::GetLocalMatrix() const
+void ZNGameObject::UpdateLocal() const
 {
+	static uint64 last = 0;
 	const auto same = [](const ZNVector3& a, const ZNVector3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-	if (!hasLocal || !same(localOf.position, transform.position) || !same(localOf.rotation, transform.rotation) || !same(localOf.scale, transform.scale))
+	if (!localVersion || !same(localOf.position, transform.position) || !same(localOf.rotation, transform.rotation) || !same(localOf.scale, transform.scale))
 	{
 		localOf = transform;
 		local = transform.GetWorldMatrix();
-		hasLocal = true;
+		localVersion = ++last;
 	}
+}
+
+ZNMatrix4 ZNGameObject::GetLocalMatrix() const
+{
+	UpdateLocal();
 	return local;
+}
+
+uint64 ZNGameObject::GetPlaceVersion() const
+{
+	UpdateLocal();
+	return parent ? localVersion * 0x9e3779b97f4a7c15ull + parent->GetPlaceVersion() : localVersion;
 }
 
 ZNMatrix4 ZNGameObject::GetWorldMatrix() const

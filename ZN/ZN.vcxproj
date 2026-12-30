@@ -193,6 +193,7 @@
     <ClInclude Include="ZNFramework\Scene\ZNObjectHandle.h" />
     <ClInclude Include="ZNFramework\Scene\ZNScene.h" />
     <ClInclude Include="ZNFramework\Scene\WaterMesh.h" />
+    <ClInclude Include="ZNFramework\Scene\ZNDrawList.h" />
     <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h" />
     <ClInclude Include="ZNFramework\Scene\ZNFrameDrawer.h" />
     <ClInclude Include="ZNFramework\Scene\BasinMesh.h" />
@@ -297,7 +298,20 @@
     <ClCompile Include="ZNFramework\Graphics\Platform\Direct3D12\D3D12Utils.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterial.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMaterialFactory.cpp" />
-    <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNDrawList.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Scene\ZNFrameDrawer.cpp" />
     <ClCompile Include="ZNFramework\Graphics\ZNMeshFactory.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
@@ -306,8 +320,20 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
-    <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp" />
-    <ClCompile Include="ZNFramework\Scene\ZNScene.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNGameObject.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
+    <ClCompile Include="ZNFramework\Scene\ZNScene.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Scene\WaterMesh.cpp">
       <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -322,7 +348,13 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
-    <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp" />
+    <ClCompile Include="ZNFramework\Scene\ZNWorldView.cpp">
+      <!-- Runs over thousands of points every step or frame: unusably slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Audio\Platform\Win32\Audio.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui.cpp" />
     <ClCompile Include="ZNFramework\ThirdParty\imgui\imgui_draw.cpp" />
