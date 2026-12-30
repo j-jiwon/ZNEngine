@@ -5,7 +5,7 @@ namespace ZNFramework
 {
 	// What a surface is made of. Its details are computed in surface_patterns.hlsli, without textures;
 	// the numbers must match.
-	enum class SurfacePattern { Plain, Plaster, Wood, Planks, Tiles, Bricks, Concrete, Paving, Fabric, Brushed, Shingles, CeilingTiles, Carpet, Laminate };
+	enum class SurfacePattern { Plain, Plaster, Wood, Planks, Tiles, Bricks, Concrete, Paving, Fabric, Brushed, Shingles, CeilingTiles, Carpet, Laminate, Asphalt };
 
 	struct MaterialParams
 	{

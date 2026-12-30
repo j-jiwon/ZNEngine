@@ -55,7 +55,13 @@
     <ClCompile Include="Scenes\EarthScene.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClCompile Include="Scenes\SnowScene.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClInclude Include="Scenes\EarthScene.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\SnowScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClCompile Include="Scenes\IndoorScene.cpp">

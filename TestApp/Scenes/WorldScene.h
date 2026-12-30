@@ -91,6 +91,8 @@ protected:
     ZNFramework::ZNMaterial* CreateMaterial(ZNFramework::ZNVector4 color, float roughness, ZNFramework::SurfacePattern pattern);
     void AddLook(const char* look, ZNFramework::ZNVector4 color, float roughness, float metallic = 0.0f,
                  ZNFramework::SurfacePattern pattern = ZNFramework::SurfacePattern::Plain);
+    // Light that comes out of everything with this look, from AddLook(). Lights up nothing else; black is off.
+    void SetShine(const char* look, ZNFramework::ZNVector3 color);
     void AddVolumeLook(const char* look, ZNFramework::ZNVector4 color);   // see-through, by alpha. For glass as well
     // For volumes with waves. Alpha is how much a metre of it hides; ripples: 0 is as smooth as slime.
     void AddWaterLook(const char* look, ZNFramework::ZNVector4 color, float ripples = 1.0f);

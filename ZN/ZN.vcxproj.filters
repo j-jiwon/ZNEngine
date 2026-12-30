@@ -164,7 +164,13 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLampShadows.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNSpotShadows.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNSpotShadows.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp">

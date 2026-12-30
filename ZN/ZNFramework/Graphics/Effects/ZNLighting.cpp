@@ -1,6 +1,7 @@
 #include "ZNLighting.h"
 #include "ZNImageLight.h"
 #include "ZNLampShadows.h"
+#include "ZNSpotShadows.h"
 #include "ZNFramework.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Graphics/ZNCubeTexture.h"
@@ -18,7 +19,7 @@ namespace
 	constexpr int    kDiscos = 4;
 
 	// These must match deferred_lighting.hlsli.
-	struct Spot  { float position[3], intensity, direction[3], inner, color[3], outer, attenuation[4]; };
+	struct Spot  { float position[3], intensity, direction[3], inner, color[3], outer, attenuation[3], shadow, right[3], spread, up[3], range; };
 	struct Point { float position[3], intensity, color[3], radius, attenuation[3], shadow; };
 	struct Disco { float center[3], facets, rotation[3], brightness; };
 	struct LightingConstants
@@ -40,7 +41,8 @@ ZNLighting::ZNLighting() : pipeline(Platform::CreatePipeline({ L"deferred_lighti
 ZNLighting::~ZNLighting() = default;
 
 void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface, ZNRenderTexture& occlusion,
-                      const ZNImageLight& around, const ZNLampShadows& lampShadows, ZNRenderTexture& target, bool lit)
+                      const ZNImageLight& around, const ZNLampShadows& lampShadows, const ZNSpotShadows& spotShadows,
+                      ZNRenderTexture& target, bool lit)
 {
 	const ZNGraphicsContext& context = ZNGraphicsContext::GetInstance();
 	LightingConstants constants = {};
@@ -71,6 +73,14 @@ void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface
 		spot.attenuation[0] = from.GetConstantAttenuation();
 		spot.attenuation[1] = from.GetLinearAttenuation();
 		spot.attenuation[2] = from.GetQuadraticAttenuation();
+		spot.shadow = static_cast<float>(spotShadows.SlotOf(&from));
+		const ZNSpotShadows::View view(from);
+		if (spot.shadow >= 0.0f)
+			Set(spot.direction, view.forward);
+		Set(spot.right, view.right);
+		Set(spot.up, view.up);
+		spot.spread = view.spread;
+		spot.range = view.range;
 	}
 
 	std::vector<Point> points;
@@ -121,6 +131,8 @@ void ZNLighting::Draw(ZNRenderCommands& commands, const SurfaceTextures& surface
 	commands.SetTexture(10, lampShadows.GetTexture());
 	commands.SetBuffer(11, spots.data(), sizeof(Spot), static_cast<uint32>(spots.size()));
 	commands.SetBuffer(12, points.data(), sizeof(Point), static_cast<uint32>(points.size()));
+	commands.SetTexture(13, spotShadows.GetTexture());
+	commands.SetTexture(14, spotShadows.GetTexture());
 	commands.SetConstants(0, &constants, sizeof(constants));
 	commands.Draw(3);
 	commands.End();

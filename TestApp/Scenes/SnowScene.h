@@ -1,0 +1,36 @@
+#pragma once
+#include "WorldScene.h"
+
+// A street corner at night, as a model on a wooden base: Resources/Worlds/street_corner.json, made by
+// Tools/make_street_corner.py. Lit by a street lamp and the headlights of a parked car, whose light is
+// blocked by what is in the way.
+class SnowScene : public WorldScene
+{
+public:
+    SnowScene();
+
+    void Initialize() override;
+    void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
+
+private:
+    void AddRules(ZNSim::Simulation& simulation) override;
+    void RenderBarExtras() override;
+    bool RenderPanelControls(ZNSim::Simulation& simulation) override;
+
+    void ParkCar();
+    ZNFramework::ZNSpotLight* AddSpot(ZNFramework::ZNVector3 position, ZNFramework::ZNVector3 target, ZNFramework::ZNVector3 color,
+                                      float inner, float outer, float range);
+    void ShowLights();   // what is on, and how bright
+
+    bool  lampOn = true, headlightsOn = true, windowsOn = true;
+    float lampPower = 1.0f, headlightPower = 1.0f, moonlight = 1.0f;
+
+    // Owned by the scene.
+    ZNFramework::ZNSpotLight* lamp = nullptr;
+    std::vector<ZNFramework::ZNSpotLight*> headlights, windows;
+
+    std::vector<std::unique_ptr<ZNFramework::ZNMesh>>     carMeshes;
+    std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> carMaterials;
+    ZNFramework::ZNMaterial*                              carGlass[2] = {};   // headlights, tail lights; in carMaterials
+    std::unique_ptr<ZNFramework::ZNShader>                carShader;
+};

@@ -54,6 +54,14 @@ void WorldScene::AddLook(const char* look, ZNVector4 color, float roughness, flo
     lookMaterials[look].solid = materials.back().get();
 }
 
+void WorldScene::SetShine(const char* look, ZNVector3 color)
+{
+    ZNMaterial* material = lookMaterials[look].solid;
+    MaterialParams params = material->GetParams();
+    params.emissiveColor = ZNVector4(color.x, color.y, color.z, 1.0f);
+    material->SetParams(params);
+}
+
 void WorldScene::SetShowing(const char* look, Showing showing)
 {
     wantsRebuild = true;

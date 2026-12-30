@@ -23,6 +23,7 @@ namespace ZNFramework
 	class ZNRenderTexture;
 	class ZNScene;
 	class ZNSky;
+	class ZNSpotShadows;
 	class ZNShader;
 	class ZNTexture;
 	struct SurfaceTextures;
@@ -66,6 +67,7 @@ namespace ZNFramework
 		std::unique_ptr<ZNTexture>       black, white;            // for materials without a texture
 
 		std::unique_ptr<ZNLampShadows> lampShadows;
+		std::unique_ptr<ZNSpotShadows> spotShadows;
 		std::unique_ptr<ZNImageLight>  imageLight;
 		std::unique_ptr<ZNOcclusion>   occlusion;
 		std::unique_ptr<ZNLighting>    lighting;

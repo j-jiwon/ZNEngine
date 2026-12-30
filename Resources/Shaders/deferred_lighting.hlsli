@@ -16,18 +16,7 @@ struct DiscoSourceData
     float  brightness;    // overall intensity multiplier
 };
 
-struct SpotLightData
-{
-    float3 position;
-    float intensity;
-    float3 direction;
-    float innerCutoff;
-    float3 color;
-    float outerCutoff;
-    float attenuationConstant;
-    float attenuationLinear;
-    float attenuationQuadratic;
-};
+#include "spot_light.hlsli"
 
 struct PointLightData
 {
@@ -42,7 +31,6 @@ struct PointLightData
 };
 
 // As they come: float4 only, which every compiler lays out in the same way.
-struct SpotLightRows  { float4 positionIntensity, directionInner, colorOuter, attenuation; };
 struct PointLightRows { float4 positionIntensity, colorRadius, attenuationShadow; };
 
 // Must match LightingConstants in ZNLighting.cpp.
@@ -82,6 +70,8 @@ TextureCubeArray lampDepth : register(t9);     // depth around each lamp, see ZN
 TextureCubeArray lampShadows : register(t10);  // tells reading and comparing apart
 StructuredBuffer<SpotLightRows> spotLights : register(t11);
 StructuredBuffer<PointLightRows> pointLights : register(t12);
+TextureCubeArray spotDepth : register(t13);    // the same of spotlights, see ZNSpotShadows
+TextureCubeArray spotShadows : register(t14);
 
 SamplerState sampler0 : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
@@ -89,18 +79,7 @@ SamplerState clamped : register(s2);
 
 SpotLightData GetSpotLight(int index)
 {
-    const SpotLightRows rows = spotLights[index];
-    SpotLightData light;
-    light.position = rows.positionIntensity.xyz;
-    light.intensity = rows.positionIntensity.w;
-    light.direction = rows.directionInner.xyz;
-    light.innerCutoff = rows.directionInner.w;
-    light.color = rows.colorOuter.xyz;
-    light.outerCutoff = rows.colorOuter.w;
-    light.attenuationConstant = rows.attenuation.x;
-    light.attenuationLinear = rows.attenuation.y;
-    light.attenuationQuadratic = rows.attenuation.z;
-    return light;
+    return ReadSpotLight(spotLights[index]);
 }
 
 PointLightData GetPointLight(int index)
@@ -290,6 +269,57 @@ float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, f
     return light / kSamples;
 }
 
+// The same for a spotlight, which has a flat picture of what it sees.
+float SpotLight(float3 at, float3 normal, SpotLightData light, float noise)
+{
+    static const float kLamp = 0.06f;       // its radius, m
+    static const float kTexel = 2.f / 1024; // of ZNSpotShadows::kSize
+    static const int   kSearch = 8, kSamples = 16;
+
+    const float  scale = light.range / (light.range - kSpotNear);   // depth = scale * (1 - kSpotNear / metres)
+    const float3 away = at - light.position;
+    const float  texel = kTexel * light.spread * max(dot(away, light.direction), kSpotNear);
+    const float3 ray = normalize(away);
+    const float  facing = max(-dot(ray, normal), 0.12f);
+    const float3 to = away + normal * (0.004f + 1.5f * texel);
+    const float3 side = normalize(cross(ray, abs(ray.y) < 0.9f ? float3(0.f, 1.f, 0.f) : float3(1.f, 0.f, 0.f)));
+    const float3 up = cross(side, ray);
+
+    float found = 0.f, total = 0.f;
+    [loop] for (int i = 0; i < kSearch; ++i)
+    {
+        const float angle = i * 2.39996323f + noise * 6.2831853f;
+        float3 off = 1.6f * kLamp * sqrt((i + 0.5f) / kSearch) * (cos(angle) * side + sin(angle) * up);
+        off += ray * dot(off, normal) / facing;
+        const float3 way = to + off;
+        const float  mine = max(dot(way, light.direction), kSpotNear);
+        const float2 place = float2(dot(way, light.right), dot(way, light.up)) / (mine * light.spread);
+        const float  there = kSpotNear / max(1.f - spotDepth.SampleLevel(clamped, InSpotShadow(light.shadow, place), 0).r / scale, 1e-4f);
+        if (there < mine - 0.01f)
+        {
+            total += there / mine;
+            found += 1.f;
+        }
+    }
+    [branch] if (found < 0.5f)
+        return 1.f;
+    const float part = max(total / found, 0.05f);
+    const float radius = clamp(kLamp * (1.f - part) / part, 1.2f * texel, 0.25f);
+
+    float seen = 0.f;
+    [loop] for (int j = 0; j < kSamples; ++j)
+    {
+        const float angle = j * 2.39996323f + noise * 6.2831853f;
+        float3 off = radius * sqrt((j + 0.5f) / kSamples) * (cos(angle) * side + sin(angle) * up);
+        off += ray * dot(off, normal) / facing;
+        const float3 way = to + off;
+        const float  mine = max(dot(way, light.direction), kSpotNear);
+        const float2 place = float2(dot(way, light.right), dot(way, light.up)) / (mine * light.spread);
+        seen += spotShadows.SampleCmpLevelZero(shadowSampler, InSpotShadow(light.shadow, place), scale * (1.f - kSpotNear / max(mine - 0.004f, kSpotNear)));
+    }
+    return seen / kSamples;
+}
+
 float4 PS_Main(VS_OUT input) : SV_Target
 {
     const int3 pixel = int3(input.pos.xy, 0);
@@ -352,6 +382,13 @@ float4 PS_Main(VS_OUT input) : SV_Target
         float theta = dot(L_spot, normalize(-spot.direction));
         float epsilon = spot.innerCutoff - spot.outerCutoff;
         float spotIntensity = clamp((theta - spot.outerCutoff) / epsilon, 0.0f, 1.0f);
+
+        [branch] if (spot.shadow >= 0)
+        {
+            spotIntensity *= SpotFade(spot, spotDistance);
+            [branch] if (spotIntensity > 0.0f && dot(N, L_spot) > 0.0f)
+                spotIntensity *= SpotLight(worldPos, N, spot, PixelNoise(input.pos.xy));
+        }
 
         float3 radiance_spot = spot.color * spot.intensity * attenuation * spotIntensity;
         Lo += CalculatePBR(N, V, L_spot, radiance_spot, albedo, metallic, roughness);

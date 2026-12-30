@@ -15,6 +15,7 @@
 #define SURFACE_CEILING_TILES 11
 #define SURFACE_CARPET   12
 #define SURFACE_LAMINATE 13
+#define SURFACE_ASPHALT  14
 
 struct Pattern
 {
@@ -164,6 +165,20 @@ Pattern PatternAt(int kind, float2 at, float pixel)
         // Printed wood: fine straight grain, smooth.
         const float grain = Fbm(float2(at.x * 1.6f, at.y * 70.f), pixel * 70.f), wide = Fbm(float2(at.x * 0.7f, at.y * 11.f), pixel * 11.f);
         p.tint = 1.f + 0.16f * grain + 0.12f * wide;
+    }
+    else if (kind == SURFACE_ASPHALT)
+    {
+        // Small stones, worn patches, and cracks where two soft noises are equal.
+        const float stones = Fbm(at * 85.f, pixel * 85.f), worn = Fbm(at * 0.6f + 3.f, pixel * 0.6f);
+        const float2 bent = at + 0.10f * float2(Noise(at * 7.f), Noise(at * 7.f + 31.f));
+        const float off = abs(Noise(bent * 0.85f + 11.f) - Noise(bent * 0.85f + 57.f)) / 0.85f;
+        const float some = smoothstep(0.52f, 0.70f, Noise(at * 0.55f + 71.f));
+        const float width = 0.012f * some;
+        p.tint = 1.f + 0.75f * stones + 0.5f * worn;
+        p.joint = 0.012f;
+        p.jointPart = width > 0.f ? saturate((width - off) / max(0.006f, pixel) + 0.5f) * some : 0.f;
+        p.height = 0.0022f * stones - 0.004f * p.jointPart;
+        p.roughness = -0.22f * worn;
     }
     return p;
 }

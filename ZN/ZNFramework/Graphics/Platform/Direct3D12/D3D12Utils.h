@@ -69,6 +69,8 @@ enum class SRV_REGISTER : uint8
 	t10,
 	t11,
 	t12,
+	t13,
+	t14,
 
 	END
 };

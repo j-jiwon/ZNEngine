@@ -5,6 +5,7 @@
 #include "ZNFramework/Graphics/Effects/ZNLighting.h"
 #include "ZNFramework/Graphics/Effects/ZNOcclusion.h"
 #include "ZNFramework/Graphics/Effects/ZNSky.h"
+#include "ZNFramework/Graphics/Effects/ZNSpotShadows.h"
 #include "ZNFramework/Graphics/Lights/ForwardLight.h"
 #include "ZNFramework/Graphics/ZNCubeTexture.h"
 #include "ZNFramework/Graphics/ZNPipeline.h"
@@ -109,6 +110,7 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	, black(Platform::CreateTexture())
 	, white(Platform::CreateTexture())
 	, lampShadows(std::make_unique<ZNLampShadows>())
+	, spotShadows(std::make_unique<ZNSpotShadows>())
 	, imageLight(std::make_unique<ZNImageLight>())
 	, occlusion(std::make_unique<ZNOcclusion>(width, height))
 	, lighting(std::make_unique<ZNLighting>())
@@ -151,6 +153,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 
 	const SurfaceTextures seenHere = GetSurfaces();
 	lampShadows->Prepare(commands);
+	spotShadows->Prepare(commands);
 	DrawShadows(commands, scene);
 	commands.StartPart("Surroundings");
 	DrawSurroundings(commands, scene);
@@ -162,7 +165,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	commands.StartPart("Occlusion");
 	occlusion->Draw(commands, seenHere.worldPosition, seenHere.normal, *shadowMap);
 	commands.StartPart("Lighting");
-	lighting->Draw(commands, seenHere, occlusion->GetResult(), *imageLight, *lampShadows, target, !ZNGraphicsContext::GetInstance().IsWireframe());
+	lighting->Draw(commands, seenHere, occlusion->GetResult(), *imageLight, *lampShadows, *spotShadows, target, !ZNGraphicsContext::GetInstance().IsWireframe());
 	commands.StartPart("Sky");
 	sky->Draw(commands, *camera, seenHere.depth, scene.GetSkybox(), target);
 	commands.StartPart("Scenery");
@@ -183,10 +186,14 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 	const auto& lights = scene.GetPointLights();
 	const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
 		return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
-	if (any)
+	const auto& spots = scene.GetSpotLights();
+	if (any || std::any_of(spots.begin(), spots.end(), ZNSpotShadows::CastsShadow))
 		scene.FindLampCasters();
 	lampShadows->Update(commands, lights, {
 		[&](const ZNPointLight& light) { return scene.GetLampShadowVersion(light); },
+		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
+		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } });
+	spotShadows->Update(commands, spots, {
 		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
 		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } });
 }
