@@ -6,6 +6,7 @@
 #include "ZNFramework/Graphics/Effects/ZNOcclusion.h"
 #include "ZNFramework/Graphics/Effects/ZNSky.h"
 #include "ZNFramework/Graphics/Effects/ZNSnowfall.h"
+#include "ZNFramework/Graphics/Effects/ZNSnowGround.h"
 #include "ZNFramework/Graphics/Effects/ZNSpotShadows.h"
 #include "ZNFramework/Graphics/Lights/ForwardLight.h"
 #include "ZNFramework/Graphics/ZNCubeTexture.h"
@@ -117,6 +118,7 @@ ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
 	, lighting(std::make_unique<ZNLighting>())
 	, sky(std::make_unique<ZNSky>())
 	, snow(std::make_unique<ZNSnowfall>())
+	, snowGround(std::make_unique<ZNSnowGround>())
 {
 	black->InitSolidColor(0, 0, 0, 0);
 	white->InitSolidColor(255, 255, 255, 255);
@@ -164,6 +166,8 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 	DrawOtherCameras(commands, scene);
 	commands.StartPart("Surfaces");
 	DrawSurfaces(commands, scene);
+	if (scene.GetSnowfall().pile > 0.0f && !ZNGraphicsContext::GetInstance().IsWireframe())
+		snowGround->Draw(commands, scene.GetSnowfall(), *snow, *camera, seenHere, *depth);
 	commands.StartPart("Occlusion");
 	occlusion->Draw(commands, seenHere.worldPosition, seenHere.normal, *shadowMap);
 	commands.StartPart("Lighting");
@@ -194,7 +198,8 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 	const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
 		return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
 	const auto& spots = scene.GetSpotLights();
-	const bool snows = scene.GetSnowfall().flakes > 0;
+	const Snowfall& falling = scene.GetSnowfall();
+	const bool snows = falling.flakes > 0 || falling.pile > 0.0f;
 	if (any || snows || std::any_of(spots.begin(), spots.end(), ZNSpotShadows::CastsShadow))
 		scene.FindLampCasters();
 	lampShadows->Update(commands, lights, {
@@ -206,7 +211,11 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } };
 	spotShadows->Update(commands, spots, inTheWay);
 	if (snows)
-		snow->Update(commands, scene.GetSnowfall(), inTheWay);
+	{
+		commands.StartPart("Snow on the ground");
+		snow->Update(commands, falling, inTheWay);
+		snowGround->Update(commands, falling, *snow, inTheWay);
+	}
 }
 
 void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp)

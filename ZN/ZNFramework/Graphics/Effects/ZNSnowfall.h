@@ -22,6 +22,9 @@ namespace ZNFramework
 
 		// Looks along the way it falls, for what keeps it off: below that there is none. Only when it changes.
 		void Update(ZNRenderCommands& commands, const Snowfall& snow, const ZNSpotShadows::Casters& casters);
+		// From Update: depth along the way it falls, and into that picture.
+		ZNRenderTexture& GetCover() const { return *cover; }
+		const ZNMatrix4& GetFall() const { return fall; }
 		// Over what is in the target, behind what is nearer in `depth`.
 		void Draw(ZNRenderCommands& commands, const Snowfall& snow, const ZNCamera& camera, ZNRenderTexture& worldPosition,
 		          const ZNSpotShadows& spots, const ZNImageLight& around, ZNRenderTexture& depth, ZNRenderTexture& target);

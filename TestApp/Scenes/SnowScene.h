@@ -23,8 +23,11 @@ private:
                                       float inner, float outer, float range);
     void ShowLights();   // what is on, and how bright
 
+    static constexpr float kFirstSnow = 0.06f;   // m, there at the start
     bool  lampOn = true, headlightsOn = true, windowsOn = true;
     float snowing = 1.0f, wind = 0.5f, gusts = 0.5f;   // how much of it, m/s, m/s
+    float pilesUp = 6.0f, deep = kFirstSnow;           // cm a minute, m on open ground
+    uint64_t lastStep = 0;                             // of the world
     float blowing = 0.0f;                              // s, for the gusts
     float lampPower = 1.0f, headlightPower = 1.0f, moonlight = 1.0f;
 

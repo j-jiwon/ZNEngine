@@ -170,6 +170,9 @@
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNSnowfall.cpp">
       <Filter>Graphics\Effects</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Graphics\Effects\ZNSnowGround.cpp">
+      <Filter>Graphics\Effects</Filter>
+    </ClCompile>
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNLampShadows.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
@@ -177,6 +180,9 @@
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Graphics\Effects\ZNSnowfall.h">
+      <Filter>Graphics\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Graphics\Effects\ZNSnowGround.h">
       <Filter>Graphics\Effects</Filter>
     </ClInclude>
     <ClCompile Include="ZNFramework\Graphics\Effects\ZNLighting.cpp">

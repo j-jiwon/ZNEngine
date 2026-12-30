@@ -57,22 +57,22 @@ Pipeline::Pipeline(const PipelineDesc& desc)
 		for (size_t i = 0; i < desc.moreTargets.size(); ++i)
 			pipeline.colorAttachments[i + 1].pixelFormat = ToMetal(desc.moreTargets[i]);
 	}
-	if (desc.blend == BlendMode::Add)
-	{
+	const auto add = [](MTLRenderPipelineColorAttachmentDescriptor* target) {
 		target.blendingEnabled = YES;
 		target.sourceRGBBlendFactor = MTLBlendFactorOne;
 		target.destinationRGBBlendFactor = MTLBlendFactorOne;
 		target.sourceAlphaBlendFactor = MTLBlendFactorOne;
 		target.destinationAlphaBlendFactor = MTLBlendFactorOne;
-	}
-	else if (desc.blend == BlendMode::Alpha)
-	{
+	};
+	const auto cover = [](MTLRenderPipelineColorAttachmentDescriptor* target) {
 		target.blendingEnabled = YES;
 		target.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
 		target.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
 		target.sourceAlphaBlendFactor = MTLBlendFactorOne;
 		target.destinationAlphaBlendFactor = MTLBlendFactorZero;
-	}
+	};
+	for (size_t i = 0; i <= desc.moreTargets.size() && desc.blend != BlendMode::None; ++i)   // all of them, as in D3D12
+		desc.blend == BlendMode::Add ? add(pipeline.colorAttachments[i]) : cover(pipeline.colorAttachments[i]);
 
 	// Shaders over the whole picture take no vertices.
 	if (pipeline.vertexFunction.vertexAttributes.count > 0)

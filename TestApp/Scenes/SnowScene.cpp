@@ -236,13 +236,18 @@ void SnowScene::Update(float deltaTime)
     snow.middle = ZNVector3(0.0f, 0.5f * kHigh, 0.0f);
     snow.size = ZNVector3(2.0f * kHalf, kHigh, 2.0f * kHalf);
     snow.velocity = ZNVector3(-0.8f * wind, -kFalls, 0.6f * wind);
+    if (simulation && simulation->GetStepCount() < lastStep)   // back to the start
+        deep = kFirstSnow;
+    lastStep = simulation ? simulation->GetStepCount() : 0;
     if (simulation && simulation->IsPlaying())
     {
         const float seconds = (std::min)(deltaTime, 0.1f) * static_cast<float>(simulation->GetSpeed());
+        deep = (std::min)(deep + pilesUp / 6000.0f * snowing * seconds, 0.6f);
         blowing = std::fmod(blowing + seconds, 6283.1853f);
         const float along = std::sin(0.7f * blowing) + 0.5f * std::sin(1.7f * blowing + 1.0f), across = std::sin(0.5f * blowing + 2.0f);
         snow.Advance(seconds, ZNVector3(-0.6f * along - 0.4f * across, 0.15f * std::sin(1.1f * blowing), 0.4f * along - 0.6f * across) * gusts);
     }
+    snow.pile = deep;
     SetSnowfall(snow);
 }
 
@@ -279,6 +284,10 @@ bool SnowScene::RenderPanelControls(ZNSim::Simulation& sim)
     UILayout::Slider("Amount", &snowing, 0.0f, 1.0f, "%.2f");
     UILayout::Slider("Wind", &wind, 0.0f, 3.0f, "%.1f m/s");
     UILayout::Slider("Gusts", &gusts, 0.0f, 2.0f, "%.1f m/s");
+    UILayout::Slider("Piles up", &pilesUp, 0.0f, 60.0f, "%.0f cm/min");
+    UILayout::Value("On the ground", "%.1f cm", 100.0f * deep);
+    if (ImGui::Button("Clear the snow"))
+        deep = 0.0f;
     UILayout::Section("Light");
     UILayout::Checkbox("Street lamp (L)", &lampOn);
     UILayout::Slider("Lamp", &lampPower, 0.1f, 3.0f, "%.1f");
