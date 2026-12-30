@@ -55,6 +55,12 @@ void StyleDoorScene::Initialize()
                           look(ZNVector4(0.90f, 0.55f, 0.08f, 1.0f), 0.25f, SurfacePattern::Plain), look(ZNVector4(0.70f, 0.85f, 0.05f, 1.0f), 0.12f),
                           look(ZNVector4(0.55f, 0.13f, 0.13f, 1.0f), 0.40f), look(ZNVector4(0.60f, 0.010f, 0.016f, 1.0f), 0.80f, SurfacePattern::Fabric) });
 
+    glow = Platform::CreatePointLight();
+    glow->SetIntensity(0.0f);
+    glow->SetRadius(6.0f);
+    AddPointLight(glow);
+    AddSound("weather", Sounds::Kind::Rain, 1.0f);   // no object looks like that
+
     SetComparable(false);
     SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
     LoadWorldFile();
@@ -134,6 +140,8 @@ void StyleDoorScene::Update(float deltaTime)
                   simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f,
                   !fewPoses || personStyle == DrawingStyle::Real ? 0.0f : personStyle == DrawingStyle::Comic ? 12.0f : 8.0f);
 
+    ShowWeather(*object, now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), deltaTime);
+
     DrawingMarks around;
     if (marks)
     {
@@ -143,17 +151,38 @@ void StyleDoorScene::Update(float deltaTime)
             around.way = ZNVector3(object->velocity.x / speed, 0.0f, object->velocity.z / speed);
         around.rush = simulation->IsPlaying() || speed > 0.1f ? std::clamp((figure.GetPace() - 1.35f) / 0.65f, 0.0f, 1.0f) : 0.0f;
         around.words = figure.GetWords();
+        around.words.insert(around.words.end(), above.GetWords().begin(), above.GetWords().end());
         if (seen != View::Walk)
             around.echoes = figure.GetEchoes();
     }
     ZNGraphicsContext::GetInstance().SetDrawingMarks(around);
 
-    above.Update(now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), object->velocity,
-                 simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f);
-    ZNGraphicsContext::GetInstance().SetLittleWeather(above.Get());
-
     // Shadows only where the person is, in steps so that their edges do not crawl.
     SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
+}
+
+void StyleDoorScene::ShowWeather(const ZNSim::Object& object, const ZNVector3& feet, float seconds)
+{
+    const bool plays = simulation->IsPlaying();
+    above.Update(feet, object.velocity, GetCamera()->GetRight(), plays ? seconds * static_cast<float>(simulation->GetSpeed()) : 0.0f);
+    const LittleWeather& weather = above.Get();
+    ZNGraphicsContext::GetInstance().SetLittleWeather(weather);
+
+    const bool strikes = weather.flash > 0.0f;
+    glow->SetPosition(weather.cloud);
+    glow->SetColor(strikes ? ZNVector3(0.75f, 0.80f, 1.0f) : ZNVector3(1.0f, 0.78f, 0.42f));
+    glow->SetIntensity(strikes ? 10.0f * weather.flash : 5.0f * weather.sun);
+    glow->SetCastShadow(strikes || weather.sun > 0.0f);
+
+    if (above.HasStruck())
+        PlaySound(Sounds::Kind::Thunder, 1.0f, weather.strike);
+    // Each piece fades in while the one before it fades out.
+    untilRain -= seconds;
+    if (plays && untilRain <= 0.0f && weather.rain > 0.2f)
+    {
+        PlaySound(Sounds::Kind::Rain, 0.35f * weather.rain, weather.cloud);
+        untilRain = 0.5f * Sounds::kRainLasts;
+    }
 }
 
 // The camera goes through the same door as the person, and until then sees them through its opening.
@@ -211,9 +240,9 @@ bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
     UILayout::Checkbox("Drawn effects", &marks);
     ImGui::SetItemTooltip("The sounds of the feet, and in the comic also echoes and speed lines");
     UILayout::Section("Weather");
-    UILayout::Checkbox("A cloud of one's own", &above.on);
+    UILayout::Checkbox("Above the tiger", &above.on);
     int kind = static_cast<int>(above.kind);
-    if (UILayout::Choose("kind", { "Rain", "Snow" }, kind))
+    if (UILayout::Choose("kind", { "Rain", "Snow", "Thunder", "Sun" }, kind))
     {
         above.kind = static_cast<CloudAbove::Kind>(kind);
         above.on = true;

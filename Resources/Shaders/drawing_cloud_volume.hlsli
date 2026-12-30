@@ -89,7 +89,7 @@ Cloud LookThrough(float3 way, float farthest, float now, float steps, float jitt
 
     float  left = 1.f;
     float3 sum = 0.f;
-    const float gloom = 0.35f * rain;
+    const float gloom = 0.35f * rain + 0.28f * storm;
     [loop] for (float at = first + step_ * jitter; at < last && left > 0.02f; at += step_)
     {
         const float3 p = from + way * at;
@@ -99,7 +99,9 @@ Cloud LookThrough(float3 way, float farthest, float now, float steps, float jitt
         // Darker the more of it is towards the sun, and below.
         const float toLight = Thickness(p + toSun * 0.13f, now, grow, solid) + 0.8f * saturate(0.10f - Outside(p + toSun * 0.28f, now, grow));
         const float light = saturate(exp(-1.1f * toLight) * 0.75f + 0.30f + 0.55f * p.y);
-        const float3 color = lerp(float3(0.47f, 0.51f, 0.59f), float3(0.985f, 0.985f, 0.99f), light) * (1.f - gloom * (1.f - 0.45f * light));
+        float3 color = lerp(float3(0.47f, 0.51f, 0.59f), float3(0.985f, 0.985f, 0.99f), light) * (1.f - gloom * (1.f - 0.45f * light));
+        // Lightning lights it from within, below.
+        color = lerp(color, float3(0.93f, 0.93f, 1.f), flash * saturate(0.75f - 1.6f * p.y));
         const float gone = left * (1.f - exp(-9.f * thick * step_ * 2.2f));
         const float before = (1.f - left) * whole, after = (1.f - left + gone) * whole;
         if (before < 0.5f && after >= 0.5f)
@@ -110,6 +112,23 @@ Cloud LookThrough(float3 way, float farthest, float now, float steps, float jitt
     seen.color = float4(sum / max(1.f - left, 1e-3f), (1.f - left) * whole);
     return seen;
 }
+
+// ---- Sun and rainbow -----------------------------------------------------------------------------------
+
+float SunSize() { return 0.15f * sun * (1.f + 0.6f * sun * (1.f - sun)); }   // swings a little over it when it comes
+
+// Where the way goes through the upright plane of the rainbow, an arch around the sun above the head: x from its left end to
+// its right one, y from its inside to its outside, both 0..1 there. z: how far away.
+float3 OnRainbow(float3 way)
+{
+    const float3 behind = normalize(float3(cameraForward.x, 0.f, cameraForward.z));
+    const float3 middle = cloud - float3(0.f, 0.04f, 0.f) + 0.06f * behind;
+    const float  ahead = dot(way, behind), away = dot(middle - cameraPosition, behind) / (ahead > 0.01f ? ahead : 0.01f);
+    const float3 from = cameraPosition + way * away - middle;
+    const float2 at = float2(dot(from, float3(behind.z, 0.f, -behind.x)), from.y);
+    return float3((atan2(at.x, at.y) + 1.57f) / 3.14f, (length(at) - 0.35f) / 0.19f, away);
+}
+bool IsOnRainbow(float3 at) { return at.x > 0.f && at.x < rainbow && at.y > 0.f && at.y < 1.f && at.z > 0.1f; }
 
 // All of it at one depth.
 int StyleOfCloud(float3 way) { return StyleAt(cameraPosition + way * dot(cloud - cameraPosition, way)); }

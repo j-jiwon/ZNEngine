@@ -1,4 +1,4 @@
-// A small cloud, its shade, and what came down from it on the ground (LittleWeather). Where the style is another one
+// A small cloud or a small sun, its shade, a rainbow, and what came down from it on the ground (LittleWeather). Where the style is another one
 // the cloud is not drawn here: drawing_cloud_solid.hlsli.
 #include "fullscreen.hlsli"
 #include "drawing_cloud_volume.hlsli"
@@ -58,12 +58,61 @@ float4 DrawnGround(Seen seen, float2 pixel, int style, float shade)
     return lerp(color, float4(lead, 1.f), saturate(drawn));
 }
 
+// Snow that stays on the head and the shoulders, where they are flat enough.
+float4 OnBody(Seen seen, float2 pixel, int style)
+{
+    const float rough = Noise((seen.at.xz - below.xz) * 34.f) + 0.5f * Noise((seen.at.xz - below.xz) * 80.f + 7.f) - 0.75f;
+    const float over = seen.normal.y + 0.16f * rough - lerp(1.05f, 0.50f, onBody), light = saturate(0.5f + 0.5f * dot(seen.normal, toSun));
+    if (style == REAL)
+        return float4(float3(0.95f, 0.965f, 1.f) * lerp(0.72f, 1.f, light), 0.96f * smoothstep(0.f, 0.10f, over));
+    const float inside = smoothstep(0.02f, 0.05f, over), edge = inside * smoothstep(0.13f, 0.08f, over);
+    if (style == COMIC)
+        return float4(lerp(lerp(1.f, float3(0.45f, 0.85f, 1.f), DotsAt(pixel / (8.f * size.y / 1080.f), 0.9f * (1.f - light), 0.07f)), INK, edge), inside);
+    return float4(lerp(float3(0.985f, 0.975f, 0.945f), float3(0.17f, 0.17f, 0.20f), 0.7f * edge), inside);
+}
+
+float4 Over(float4 front, float4 behind)
+{
+    const float all = front.a + behind.a * (1.f - front.a);
+    return float4((front.rgb * front.a + behind.rgb * behind.a * (1.f - front.a)) / max(all, 1e-3f), all);
+}
+
+// The sun with its glow and the rainbow, as they are.
+float4 SunAndRainbow(Seen seen)
+{
+    float4 color = 0.f;
+    const float3 onRainbow = OnRainbow(seen.way);
+    if (rainbow > 0.f && onRainbow.z < seen.distance && IsOnRainbow(onRainbow) && StyleAt(cameraPosition + seen.way * onRainbow.z) == REAL)
+    {
+        // Red outside. Fades at both edges and where it still grows.
+        const float  t = onRainbow.y;
+        const float3 light = saturate(float3(1.6f - abs(t - 0.98f) * 3.2f + 0.55f * smoothstep(0.22f, 0.f, t), 1.45f - abs(t - 0.55f) * 3.6f, 1.5f - abs(t - 0.20f) * 3.6f));
+        color = float4(light, 0.62f * smoothstep(0.f, 0.22f, t) * smoothstep(1.f, 0.78f, t) * smoothstep(0.f, 0.12f, rainbow - onRainbow.x) * smoothstep(0.f, 0.10f, onRainbow.x));
+    }
+    if (sun <= 0.01f || StyleOfCloud(seen.way) != REAL)
+        return color;
+    const float3 to = cloud - cameraPosition;
+    const float  middle = dot(to, seen.way), round_ = SunSize(), beside = sqrt(max(dot(to, to) - middle * middle, 0.f)) / round_;
+    if (middle < 0.f || middle > seen.distance + round_)
+        return color;
+    const float  pixel = 2.f * halfView.y / size.y * middle / round_, up = sqrt(saturate(1.f - beside * beside));
+    const float3 on = seen.way * middle - to - seen.way * round_ * up;
+    const float  boils = Noise3(on / round_ * 5.f + float3(0.f, 0.35f * seconds, 0.f)) + 0.5f * Noise3(on / round_ * 11.f - float3(0.5f * seconds, 0.f, 0.f)) - 0.75f;
+    const float3 ball = lerp(float3(1.f, 0.55f, 0.12f), float3(1.f, 0.95f, 0.70f), saturate(0.15f + 0.95f * up + 0.35f * boils));
+    const float  there = saturate((1.f - beside) / pixel + 0.5f);
+    const float  glow = sun * (0.60f * exp(-max(beside - 1.f, 0.f) * 2.6f) + 0.16f * exp(-max(beside - 1.f, 0.f) * 0.75f));
+    const float4 front = float4(lerp(float3(1.f, 0.84f, 0.50f), ball, there), max(there, glow));
+    return Over(front, color);
+}
+
 // Wet or white ground, and the shade of the cloud.
 float4 Below(Seen seen, float2 pixel_)
 {
     if (IsEmpty(seen) || length(seen.at.xz - cloud.xz) > 14.f)
         return 0.f;
     const int style = StyleAt(seen.at);
+    if (onBody > 0.f && IsPerson(seen) && seen.at.y > below.y + 1.15f && seen.at.y < below.y + 1.95f)
+        return OnBody(seen, pixel_, style);
     const float dark = cloudThere * smoothstep(1.35f, 0.5f, length(seen.at.xz - cloud.xz) / cloudSize) * step(seen.at.y, cloud.y - 0.2f);
     float4 color = 0.f;
     if (seen.normal.y > 0.9f && seen.at.y < below.y + 0.4f)
@@ -89,9 +138,8 @@ float4 Below(Seen seen, float2 pixel_)
 float4 PS_Main(VS_OUT input) : SV_Target
 {
     const Seen   seen = Look(input.pos.xy);
-    const float4 behind = Below(seen, input.pos.xy), front = CloudAt(seen, input.pos.xy);
-    const float  all = front.a + behind.a * (1.f - front.a);
-    if (all < 0.004f)
+    const float4 color = Over(CloudAt(seen, input.pos.xy), Over(SunAndRainbow(seen), Below(seen, input.pos.xy)));
+    if (color.a < 0.004f)
         discard;
-    return float4((front.rgb * front.a + behind.rgb * behind.a * (1.f - front.a)) / all, all);
+    return color;
 }

@@ -28,7 +28,7 @@ namespace
 	static_assert(sizeof(DrawingConstants) == 112);
 	struct EchoConstants { float at[3], age, turn[2], color, padding; };
 	struct Word { float at[3], size, sound, tilt, age, lasts; };
-	// These must match drawing_weather.hlsli, drawing_cloud.hlsli and drawing_drops.hlsli.
+	// These must match drawing_weather.hlsli, drawing_cloud.hlsli, drawing_drops.hlsli and drawing_bolt.hlsli.
 	struct WeatherConstants
 	{
 		float cloud[3],    size;
@@ -36,8 +36,12 @@ namespace
 		float feet[3],     seconds;
 		float toSun[3],    spots;
 		float rain,        snow, depthRow[2];
+		float storm,       sun, rainbow, flash;
+		float strike[3],   strikeNumber;
+		float onBody,      padding[3];
 	};
 	struct Spot { float at[4], wet, white, padding[2]; };
+	constexpr float  kBoltLasts = 0.30f;   // s
 	constexpr uint32 kDrops = 520 + 300;   // rain and snow
 	struct Door { float middle[3], halfWidth, across[3], halfHeight, before, beyond, padding[2]; };
 
@@ -52,6 +56,7 @@ ZNDrawing::ZNDrawing()
 	                                        { TextureFormat::RGBA8, TextureFormat::RGBA16F, TextureFormat::RGBA16F } }))
 	, cloud(Platform::CreatePipeline({ L"drawing_cloud.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
 	, drops(Platform::CreatePipeline({ L"drawing_drops.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
+	, bolt(Platform::CreatePipeline({ L"drawing_bolt.hlsli", TextureFormat::RGBA8, BlendMode::Alpha }))
 {
 }
 ZNDrawing::~ZNDrawing() = default;
@@ -113,6 +118,13 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, const
 	weatherConstants.seconds = weather.seconds;
 	weatherConstants.rain = weather.rain;
 	weatherConstants.snow = weather.snow;
+	weatherConstants.storm = weather.storm;
+	weatherConstants.sun = weather.sun;
+	weatherConstants.rainbow = weather.rainbow;
+	weatherConstants.flash = weather.flash;
+	weatherConstants.onBody = weather.onBody;
+	Put(weatherConstants.strike, weather.strike);
+	weatherConstants.strikeNumber = static_cast<float>(weather.strikes % 100);
 	ZNVector3 toSun(0.0f, 1.0f, 0.0f);
 	if (const ZNDirectionalLight* sun = context.GetDirectionalLight())
 		toSun = (sun->GetDirection() * -1.0f).Normalize();
@@ -129,7 +141,8 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, const
 		commands.SetBuffer(4, doors.data(), sizeof(Door), static_cast<uint32>(doors.size()));
 		commands.SetConstants(0, &constants, sizeof(constants));
 	};
-	if (weather.there > 0.0f)
+	const bool above = weather.there > 0.0f || weather.sun > 0.0f || weather.rainbow > 0.0f;
+	if (above)
 	{
 		commands.Begin({ &picture, &surfaces.baseColor, &surfaces.normal, &surfaces.worldPosition }, nullptr);
 		commands.SetPipeline(*solidCloud);
@@ -155,7 +168,7 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, const
 		commands.SetConstants(1, &own, sizeof(own));
 		commands.Draw(*from.mesh);
 	}
-	if (weather.there > 0.0f || !weather.spots.empty())
+	if (above || weather.onBody > 0.0f || !weather.spots.empty())
 	{
 		std::vector<Spot> spots;
 		for (const LittleWeather::Spot& from : weather.spots)
@@ -177,6 +190,12 @@ void ZNDrawing::Draw(ZNRenderCommands& commands, ZNRenderTexture& picture, const
 			commands.SetConstants(1, &weatherConstants, sizeof(weatherConstants));
 			commands.SetBuffer(5, trail.data(), sizeof(ZNVector4), static_cast<uint32>(trail.size()));
 			commands.Draw(6 * kDrops);
+		}
+		if (weather.there > 0.0f && weather.sinceStrike < kBoltLasts)
+		{
+			prepare(*bolt);
+			commands.SetConstants(1, &weatherConstants, sizeof(weatherConstants));
+			commands.Draw(6);
 		}
 	}
 	if (!marks.words.empty())
