@@ -9,7 +9,6 @@
 #include "ZNFramework/UI/GBufferPreview.h"
 #include "ZNFramework/Core/ZNLog.h"
 #include "imgui.h"
-#include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/GraphicsDevice.h"
 #include "ZNFramework/Graphics/Platform/Direct3D12/SwapChain.h"
@@ -20,7 +19,6 @@
 #include "ZNFramework/Math/ZNMatrix4.h"
 
 using namespace ZNFramework;
-using namespace ZNFramework::Platform::Direct3D;
 using namespace std;
 
 ZNApplicationContext* ZNFramework::CreateContext()
@@ -111,27 +109,12 @@ void ApplicationContext::Initialize(ZNWindow* inWindow, ZNGraphicsDevice* inDevi
 void ApplicationContext::CreateCoreResources(ZNGraphicsDevice* inDevice)
 {
     device = inDevice;
-    commandQueue = ZNFramework::Platform::CreateCommandQueue();
+    commandQueue = new CommandQueue();
     ZNGraphicsContext::GetInstance().SetCommandQueue(commandQueue);
+    swapChain = new SwapChain();
 
-    swapChain = ZNFramework::Platform::CreateSwapChain();
-    rootSignature = ZNFramework::Platform::CreateRootSignature();
-    ZNGraphicsContext::GetInstance().SetRootSignature(rootSignature);
-
-    constantBuffer = ZNFramework::Platform::CreateConstantBuffer();
-    ZNGraphicsContext::GetInstance().SetConstantBuffer(constantBuffer);
-    
-    tableDescriptorHeap = ZNFramework::Platform::CreateTableDescriptorHeap();
-    ZNGraphicsContext::GetInstance().SetTableDescriptorHeap(tableDescriptorHeap);
-
-    // Initialize graphics resources
     commandQueue->Init(swapChain);
     swapChain->Init(commandQueue);
-    rootSignature->Init();
-    // A place for the textures of each draw, and three for its constants. Enough for VehicleScene at x50
-    // with instancing off, about 25 000 draws, so that the comparison with it is right.
-    constantBuffer->Init(256, 98304);   // the most that SetConstants takes
-    tableDescriptorHeap->Init(32768);
 }
 
 void ApplicationContext::RegisterWindowEvents(ZNWindow* inWindow)
@@ -154,11 +137,10 @@ void ApplicationContext::InitializeImGui(ZNWindow* inWindow)
     ImGuiLayer* guiLayer = new ImGuiLayer();
     HWND hwnd = (HWND)inWindow->PlatformHandle();
     GraphicsDevice* gfxDevice = dynamic_cast<GraphicsDevice*>(device);
-    CommandQueue* d3dCmdQueue = dynamic_cast<CommandQueue*>(commandQueue);
-    guiLayer->Init(hwnd, gfxDevice->Device().Get(), d3dCmdQueue->Queue(), SWAP_CHAIN_BUFFER_COUNT, DXGI_FORMAT_R8G8B8A8_UNORM);
+    guiLayer->Init(hwnd, gfxDevice->Device().Get(), commandQueue->Queue(), SWAP_CHAIN_BUFFER_COUNT, DXGI_FORMAT_R8G8B8A8_UNORM);
     imguiLayer = guiLayer;
 
-    d3dCmdQueue->SetImGuiLayer(guiLayer);
+    commandQueue->SetImGuiLayer(guiLayer);
 }
 
 void ApplicationContext::OnResize(uint32 width, uint32 height)
@@ -182,8 +164,8 @@ void ApplicationContext::Render()
     imguiLayer->BeginFrame();
     commandQueue->RenderBegin();
 
-    ZNRenderCommands& commands = static_cast<CommandQueue*>(commandQueue)->GetCommands();
-    RenderTexture&    screen   = static_cast<SwapChain*>(swapChain)->GetBackBuffer();
+    ZNRenderCommands& commands = commandQueue->GetCommands();
+    RenderTexture&    screen   = swapChain->GetBackBuffer();
     drawer->Draw(commands, currentScene, screen);
 
     commands.StartPart("Panels");

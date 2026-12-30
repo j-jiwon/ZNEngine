@@ -2,13 +2,16 @@
 #include "ZNFramework/Graphics/ZNCommandQueue.h"
 #include "D3D12Utils.h"
 #include "RenderCommands.h"
+#include "ConstantBuffer.h"
+#include "RootSignature.h"
+#include "TableDescriptorHeap.h"
 #include <vector>
 
 namespace ZNFramework {
 
 class GraphicsDevice;
+class ImGuiLayer;
 class SwapChain;
-namespace Platform::Direct3D { class ImGuiLayer; }
 
 class CommandQueue : public ZNCommandQueue
 {
@@ -16,17 +19,20 @@ public:
     CommandQueue() = default;
     ~CommandQueue() noexcept = default;
 
-    void Init(class ZNSwapChain* inSwapChain) override;
+    void Init(SwapChain* inSwapChain);
     // Everything of a frame is told to GetCommands() between these two.
-    void RenderBegin() override;
-    void RenderEnd() override;
-    void FlushResourceQueue() override;
-    void WaitSync() override;
+    void RenderBegin();
+    void RenderEnd();
+    void FlushResourceQueue();
+    void WaitSync();
 
     ID3D12CommandQueue*        Queue()               const { return queue.Get(); }
     ID3D12GraphicsCommandList* CommandList()               { return commandList.Get(); }
     ID3D12GraphicsCommandList* ResourceCommandList()       { return resourceCommandList.Get(); }
     RenderCommands&            GetCommands()               { return commands; }
+    RootSignature&             GetRootSignature()          { return rootSignature; }
+    ConstantBuffer&            GetConstants()              { return constants; }
+    TableDescriptorHeap&       GetTables()                 { return tables; }
 
     float GetGpuFrameTimeMs() const override { return gpuFrameTimeMs; }
     const std::vector<GpuPassTiming>& GetGpuPassTimings() const override { return partTimings; }
@@ -36,7 +42,7 @@ public:
     // is good until it is copied into the table of a draw, the data until the end of the frame.
     D3D12_CPU_DESCRIPTOR_HANDLE PushBuffer(const void* data, uint32 stride, uint32 count);
 
-    void   SetImGuiLayer(Platform::Direct3D::ImGuiLayer* layer) { imguiLayer = layer; }
+    void   SetImGuiLayer(ImGuiLayer* layer) { imguiLayer = layer; }
     uint64 GetUIImage(ZNRenderTexture& texture, int slot);   // see Platform::GetUIImage
 
 private:
@@ -56,7 +62,13 @@ private:
     GraphicsDevice* device    = nullptr;
     SwapChain*      swapChain = nullptr;
     RenderCommands  commands;
-    Platform::Direct3D::ImGuiLayer* imguiLayer = nullptr;
+
+    // How shaders get their textures and constants, the same for all of them.
+    RootSignature       rootSignature;
+    ConstantBuffer      constants;
+    TableDescriptorHeap tables;
+
+    ImGuiLayer*     imguiLayer = nullptr;
 
     // The time on the graphics card at the start of the frame, of each part, and at the end.
     static constexpr uint32 kMaxParts = 30;

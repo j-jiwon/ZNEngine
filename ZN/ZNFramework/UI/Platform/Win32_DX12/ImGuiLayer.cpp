@@ -9,7 +9,6 @@
 #include "ZNFramework/Graphics/Platform/Direct3D12/CommandQueue.h"
 
 using namespace ZNFramework;
-using namespace ZNFramework::Platform::Direct3D;
 
 void ImGuiLayer::Init(HWND hwnd, ID3D12Device* device, ID3D12CommandQueue* commandQueue, int bufferCount, DXGI_FORMAT rtvFormat)
 {

@@ -5,7 +5,7 @@
 #include <Windows.h>
 #include "imgui.h"
 
-namespace ZNFramework::Platform::Direct3D
+namespace ZNFramework
 {
 	class ImGuiLayer : public ZNImGuiLayer
 	{

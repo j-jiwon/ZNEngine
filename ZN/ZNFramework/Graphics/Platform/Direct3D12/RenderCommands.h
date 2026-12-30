@@ -4,6 +4,7 @@
 
 namespace ZNFramework
 {
+	class CommandQueue;
 	class CubeRenderTexture;
 	class RenderTexture;
 
@@ -12,7 +13,7 @@ namespace ZNFramework
 	class RenderCommands : public ZNRenderCommands
 	{
 	public:
-		void Init(ID3D12GraphicsCommandList* list) { cmd = list; }
+		void Init(CommandQueue& owner);
 
 		void StartPart(const char* name) override;
 		void Begin(ZNRenderTexture& target, bool clear) override;
@@ -37,6 +38,7 @@ namespace ZNFramework
 		void Transition(ID3D12Resource* resource, D3D12_RESOURCE_STATES& from, D3D12_RESOURCE_STATES to);
 		void Prepare(uint32 width, uint32 height);
 
+		CommandQueue* queue = nullptr;
 		ID3D12GraphicsCommandList* cmd = nullptr;
 		CubeRenderTexture* cube = nullptr;   // the one that is drawn into
 	};

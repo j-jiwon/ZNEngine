@@ -4,14 +4,6 @@
 
 using namespace ZNFramework;
 
-namespace ZNFramework::Platform::Direct3D
-{
-	ZNRootSignature* CreateRootSignature()
-	{
-		return new RootSignature();
-	}
-}
-
 void RootSignature::Init()
 {
 	CreateSamplerDesc();

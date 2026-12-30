@@ -7,14 +7,6 @@
 
 using namespace ZNFramework;
 
-namespace ZNFramework::Platform::Direct3D
-{
-	ZNConstantBuffer* CreateConstantBuffer()
-	{
-		return new ConstantBuffer();
-	}
-}
-
 ConstantBuffer::~ConstantBuffer()
 {
 	if (cbvBuffer)

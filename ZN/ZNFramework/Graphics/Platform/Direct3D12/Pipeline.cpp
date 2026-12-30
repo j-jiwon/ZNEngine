@@ -1,6 +1,6 @@
 #include "Pipeline.h"
+#include "CommandQueue.h"
 #include "GraphicsDevice.h"
-#include "RootSignature.h"
 #include "ShaderCompiler.h"
 #include "ZNFramework.h"
 #include <sstream>
@@ -58,7 +58,7 @@ Pipeline::Pipeline(const PipelineDesc& desc)
 	}
 
 	d3d.InputLayout           = { kVertexLayout, _countof(kVertexLayout) };
-	d3d.pRootSignature        = ZNGraphicsContext::GetInstance().GetAs<RootSignature>()->GetSignature().Get();
+	d3d.pRootSignature        = ZNGraphicsContext::GetInstance().GetAs<CommandQueue>()->GetRootSignature().GetSignature().Get();
 	d3d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
 	d3d.SampleMask            = UINT_MAX;
 	d3d.SampleDesc.Count      = 1;

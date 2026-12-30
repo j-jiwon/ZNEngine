@@ -1,13 +1,12 @@
 #pragma once
-#include "ZNFramework/Graphics/ZNRootSignature.h"
 #include "D3D12Utils.h"
 
 namespace ZNFramework
 {
-	class RootSignature : public ZNRootSignature
+	class RootSignature
 	{
 	public:
-		void Init() override;
+		void Init();
 	
 		ComPtr<ID3D12RootSignature> GetSignature() { return signature; }
 

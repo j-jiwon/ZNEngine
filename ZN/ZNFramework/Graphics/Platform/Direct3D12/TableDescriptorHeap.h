@@ -1,18 +1,17 @@
 #pragma once
 #include "D3D12Utils.h"
-#include "ZNFramework/Graphics/ZNTableDescriptorHeap.h"
 
 namespace ZNFramework
 {
-	class TableDescriptorHeap : public ZNTableDescriptorHeap
+	class TableDescriptorHeap
 	{
 	public:
-		void Init(uint32 inCount) override;
+		void Init(uint32 inCount);
 
 		void Clear();
 		void SetCBV(D3D12_CPU_DESCRIPTOR_HANDLE srcHandle, CBV_REGISTER reg);
 		void SetSRV(D3D12_CPU_DESCRIPTOR_HANDLE srcHandle, SRV_REGISTER reg);
-		void CommitTable();
+		void CommitTable(ID3D12GraphicsCommandList* commandList);
 
 		ComPtr<ID3D12DescriptorHeap> GetDescriptorHeap() { return descHeap; }
 		D3D12_CPU_DESCRIPTOR_HANDLE GetCPUHandle(CBV_REGISTER reg);
