@@ -224,6 +224,15 @@ void Window::HandleMouse(NSEvent* event)
 		return;
 	}
 
+	if (event.type == NSEventTypeMagnify)
+	{
+		// Two fingers apart: closer, like a wheel. Twice as fast as the fingers, it can be a long way.
+		constexpr double kSpeed = 2.0, kNotch = 1.25;
+		if (onWheel && event.window == window && event.magnification > -0.9)
+			onWheel(0.0f, static_cast<float>(kSpeed * std::log(1.0 + event.magnification) / std::log(kNotch)));
+		return;
+	}
+
 	MouseEvent mouse = { MOUSE_TYPE::UNKNOWN, MOUSE_STATE::NONE, 0, 0 };
 	switch (event.type)
 	{

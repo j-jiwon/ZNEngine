@@ -590,7 +590,7 @@ void EarthScene::RenderView()
         UILayout::Value("Pieces", "%zu", globe->CountPatches());
     if (pictures)
         UILayout::Value("Pictures", pictures->IsOffline() ? "%zu, no connection" : pictures->CountWaiting() > 0 ? "%zu, loading" : "%zu", pictures->CountReady());
-    UILayout::Hint("Drag: turn the globe. Wheel, Q and E: closer or further.\nRight button: turn and slant the view. R: north is up.\nCloser to the sea, and on through it: down to the bottom.\nFurther out: the Moon and the planets.");
+    UILayout::Hint("Drag: turn the globe. Wheel, two fingers, Q and E: closer or further.\nRight button: turn and slant the view. R: north is up.\nCloser to the sea, and on through it: down to the bottom.\nFurther out: the Moon and the planets.");
 }
 
 void EarthScene::RenderTime()
