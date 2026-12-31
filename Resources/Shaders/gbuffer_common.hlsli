@@ -1,5 +1,5 @@
 // What is known of the surface in each pixel. For gbuffer_instanced.hlsli, which declares gView and gProjection
-// at b0 before including this.
+// at b0 before including this, and GetInstanceWorld.
 #include "surface_patterns.hlsli"
 
 cbuffer cbMaterial : register(b1)
@@ -36,16 +36,12 @@ struct VS_OUT
 {
     float4 pos : SV_Position;
     float3 worldPos : POSITION;
-    float4 color : COLOR;
     float2 uv : TEXCOORD;
     float3 normal : NORMAL;
-    // For the pattern: in metres along the object's own axes, which are given in the world.
+    // For the pattern: on the unscaled object.
     float3 ownPos : OWN0;
     float3 ownNormal : OWN1;
-    nointerpolation float3 size : OWN2;
-    nointerpolation float3 axisX : OWN3;
-    nointerpolation float3 axisY : OWN4;
-    nointerpolation float3 axisZ : OWN5;
+    nointerpolation uint instance : OWN2;   // its matrix is read again: as little as possible per corner, there are millions
 };
 
 struct PS_MRT_OUTPUT
@@ -58,23 +54,19 @@ struct PS_MRT_OUTPUT
     float4 emissive : SV_Target5;   // Self-illumination, added unlit in deferred_lighting.hlsli
 };
 
-// `world` for row vectors: mul(v, world).
-VS_OUT Place(VS_IN input, float4x4 world)
+VS_OUT Place(VS_IN input, uint instance)
 {
+    const float4x4 world = GetInstanceWorld(instance);
     VS_OUT output = (VS_OUT) 0;
     const float4 worldPos = mul(float4(input.pos, 1.f), world);
     output.pos = mul(mul(worldPos, gView), gProjection);
     output.worldPos = worldPos.xyz;
     // Transform normal to world space (assuming uniform scaling, or faces along the axes)
     output.normal = normalize(mul(input.normal, (float3x3)world));
-    output.color = input.color;
     output.uv = input.uv;
 
-    output.size = max(float3(length(world[0].xyz), length(world[1].xyz), length(world[2].xyz)), 1e-5f);
-    output.axisX = world[0].xyz / output.size.x;
-    output.axisY = world[1].xyz / output.size.y;
-    output.axisZ = world[2].xyz / output.size.z;
-    output.ownPos = input.pos * output.size;
+    output.ownPos = input.pos;
+    output.instance = instance;
     output.ownNormal = input.normal;
     return output;
 }
@@ -105,7 +97,11 @@ PS_MRT_OUTPUT PS_Main(VS_OUT input)
     float4 armSample = tex_arm.Sample(sam_0, input.uv);
     float3 arm = useARMTexture < 0.5 ? float3(ao, roughness, metallic) : armSample.rgb;
 
-    ApplyPattern((int)(surface + 0.5), input.ownPos, input.ownNormal, input.size, float3x3(input.axisX, input.axisY, input.axisZ), baseColor, arm.g, N);
+    // In metres along the object's own axes, which are given in the world.
+    const float4x4 world = GetInstanceWorld(input.instance);
+    const float3 size = max(float3(length(world[0].xyz), length(world[1].xyz), length(world[2].xyz)), 1e-5f);
+    ApplyPattern((int)(surface + 0.5), input.ownPos * size, input.ownNormal, size,
+                 float3x3(world[0].xyz / size.x, world[1].xyz / size.y, world[2].xyz / size.z), baseColor, arm.g, N);
 
     output.baseColor = float4(baseColor, albedoColor.a);
     output.normal = float4(N * 0.5 + 0.5, 1.0); // Encode [-1,1] to [0,1]

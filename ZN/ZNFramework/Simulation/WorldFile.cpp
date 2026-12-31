@@ -57,6 +57,15 @@ namespace
 		return value;
 	}
 
+	std::string ReadAll(std::ifstream& file)
+	{
+		file.seekg(0, std::ios::end);
+		std::string data(static_cast<size_t>((std::max)(std::streamoff(0), std::streamoff(file.tellg()))), '\0');
+		file.seekg(0);
+		file.read(data.data(), static_cast<std::streamsize>(data.size()));
+		return data;
+	}
+
 	using Meshes = std::unordered_map<std::string, std::shared_ptr<const std::vector<ZNVector3>>>;
 
 	// "ZNMESHES", how many, then for each: length of the name, name, corners, triangles, x y z of every
@@ -66,7 +75,7 @@ namespace
 		std::ifstream file(path, std::ios::binary);
 		if (!file)
 			Fail("meshes: cannot open '" + name + "'");
-		const std::string data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		const std::string data = ReadAll(file);
 		size_t at = 0;
 		const auto take = [&](uint64_t size) {
 			if (size > data.size() - at)
@@ -1051,6 +1060,6 @@ bool ZNSim::LoadWorld(const std::filesystem::path& path, WorldDesc& out, std::st
 		error = "cannot open the world file";
 		return false;
 	}
-	const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const std::string text = ReadAll(file);
 	return ParseWorld(text, out, error, path.parent_path());
 }

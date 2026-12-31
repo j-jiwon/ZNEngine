@@ -1,5 +1,7 @@
 #pragma once
+#include "ZNDrawList.h"
 #include "ZNFramework/Core/ZNTypes.h"
+#include "ZNFramework/Math/ZNMatrix4.h"
 #include <functional>
 #include <map>
 #include <memory>
@@ -16,7 +18,6 @@ namespace ZNFramework
 	class ZNImageLight;
 	class ZNLampShadows;
 	class ZNLighting;
-	class ZNMatrix4;
 	class ZNMirror;
 	class ZNOcclusion;
 	class ZNPipeline;
@@ -49,7 +50,7 @@ namespace ZNFramework
 
 	private:
 		void DrawShadows(ZNRenderCommands& commands, const ZNScene& scene);
-		void DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp);
+		void DrawCasters(ZNRenderCommands& commands, const ZNMatrix4& viewProjection, ZNDrawList::Kind kind);
 		// What belongs to one point of view: the eye, or the camera behind a mirror.
 		struct Seen
 		{
@@ -73,8 +74,12 @@ namespace ZNFramework
 		void DrawSimply(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, const std::function<bool(ZNGameObject&)>& isLeftOut);
 		void DrawForward(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, ZNRenderTexture& target);
 
+		std::unique_ptr<ZNDrawList>      solids;
 		std::unique_ptr<Seen>            byEye, inMirror;         // the second one is made when there is a mirror
 		std::unique_ptr<ZNRenderTexture> shadowMap, mirrorPicture;
+		ZNMatrix4                        sunView;                 // what the shadow map shows: drawn again only for another one
+		uint64                           sunVersion = 0;
+		bool                             sunDrawn = false;
 		bool                             mirrorShows = false;     // it is in this picture
 		const ZNPipeline& PipelineOf(const ZNShader& shader);
 		using Look = std::tuple<std::wstring, int, int, bool, bool>;   // shader, blend, depth, back faces hidden, wireframe

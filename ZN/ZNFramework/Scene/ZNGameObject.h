@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Math/ZNTransform.h"
 #include "ZNObjectHandle.h"
 
@@ -55,6 +56,8 @@ namespace ZNFramework
 		static int GetLastFrameVertices()   { return sLastFrameVertices; }
 
 	private:
+		void UpdateLocal() const;
+
 		static int sDrawCalls;
 		static int sLastFrameDrawCalls;
 		static int sTriangles;
@@ -81,6 +84,8 @@ namespace ZNFramework
 		// Local = this node's own Transform. World = local composed up the parent chain.
 		ZNMatrix4 GetLocalMatrix() const;
 		ZNMatrix4 GetWorldMatrix() const;
+		// Another number whenever the world matrix may be another one.
+		uint64 GetPlaceVersion() const;
 
 		const std::string& GetName() const { return name; }
 		void SetName(const std::string& newName) { name = newName; }
@@ -97,7 +102,7 @@ namespace ZNFramework
 		Transform transform;             // local transform (relative to parent)
 		mutable Transform localOf;       // what `local` was worked out from: most objects never move
 		mutable ZNMatrix4 local;
-		mutable bool      hasLocal = false;
+		mutable uint64    localVersion = 0;   // 0: not worked out yet
 		ZNGameObject* parent = nullptr;  // R1: scene-graph hierarchy
 		std::vector<ZNGameObject*> children;
 		bool isActive = true;

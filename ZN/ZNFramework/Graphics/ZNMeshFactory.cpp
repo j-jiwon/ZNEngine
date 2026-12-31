@@ -2,6 +2,62 @@
 #include "ZNMesh.h"
 #include "ZNFramework/Graphics/Platform/GraphicsAPI.h"
 #include <cmath>
+#include <cstring>
+
+namespace
+{
+	struct Corner
+	{
+		float x, y, z;
+		int   nx, ny, nz;   // of the plane it is in
+	};
+	static_assert(sizeof(Corner) == 24);
+
+	// Numbers corners in the order they come, equal ones alike. Made for hundreds of thousands of them.
+	class CornerTable
+	{
+	public:
+		explicit CornerTable(size_t most)
+		{
+			size_t size = 16;
+			while (size < most * 2)
+				size *= 2;
+			slots.assign(size, uint32(-1));
+			corners.resize(most);
+		}
+
+		uint32 Find(const Corner& corner, bool& isNew)
+		{
+			uint32 words[6];
+			std::memcpy(words, &corner, sizeof(corner));
+			uint64 hash = 14695981039346656037ull;
+			for (const uint32 word : words)
+				hash = (hash ^ word) * 1099511628211ull;
+			hash ^= hash >> 32;
+			uint32* const slot = slots.data();
+			const size_t mask = slots.size() - 1;
+			for (size_t i = hash & mask;; i = (i + 1) & mask)
+			{
+				if (slot[i] == uint32(-1))
+				{
+					corners.data()[count] = corner;
+					isNew = true;
+					return slot[i] = count++;
+				}
+				if (std::memcmp(&corners.data()[slot[i]], &corner, sizeof(corner)) == 0)
+				{
+					isNew = false;
+					return slot[i];
+				}
+			}
+		}
+
+	private:
+		std::vector<uint32> slots;
+		std::vector<Corner>              corners;
+		uint32              count = 0;
+	};
+}
 
 namespace ZNFramework
 {
@@ -131,13 +187,22 @@ namespace ZNFramework
 		std::vector<uint32> indices;
 		vertices.reserve(corners.size());
 		indices.reserve(corners.size());
+		CornerTable known(corners.size());
 		for (size_t i = 0; i + 2 < corners.size(); i += 3)
 		{
 			const ZNVector3 normal = ZNVector3::Cross(corners[i + 1] - corners[i], corners[i + 2] - corners[i]).Normalize();
-			const uint32 first = static_cast<uint32>(i);
-			for (size_t k = i; k < i + 3; ++k)
-				vertices.push_back(Vertex(corners[k], ZNVector4(1, 1, 1, 1), ZNVector2(corners[k].x, corners[k].z), normal));
-			indices.insert(indices.end(), { first, first + 2, first + 1 });   // on screen the front is counterclockwise
+			uint32 own[3];
+			for (size_t k = 0; k < 3; ++k)
+			{
+				// Triangles in the same plane share their corners: fewer to work out for the GPU.
+				const ZNVector3& at = corners[i + k];
+				const auto rounded = [](float v) { return static_cast<int>(std::lround(v * 2000.0f)); };
+				bool isNew = false;
+				own[k] = known.Find({ at.x, at.y, at.z, rounded(normal.x), rounded(normal.y), rounded(normal.z) }, isNew);
+				if (isNew)
+					vertices.push_back(Vertex(at, ZNVector4(1, 1, 1, 1), ZNVector2(at.x, at.z), normal));
+			}
+			indices.insert(indices.end(), { own[0], own[2], own[1] });   // on screen the front is counterclockwise
 		}
 
 		ZNMesh* mesh = Platform::CreateMesh();

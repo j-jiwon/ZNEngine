@@ -1,11 +1,11 @@
 #include "ShaderCompiler.h"
 #include "ZNFramework.h"
-#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 
@@ -21,32 +21,39 @@ namespace
 		return hash;
 	}
 
-	// Of every file in the folder: shaders include each other, so a change to one can change any.
-	uint64 HashShaderFolder(const std::filesystem::path& folder)
+	// Adds the file and all it includes, each once.
+	void ReadSources(const std::filesystem::path& file, std::map<std::filesystem::path, std::string>& sources)
 	{
-		static std::map<std::filesystem::path, uint64> known;
-		const auto found = known.find(folder);
-		if (found != known.end())
-			return found->second;
-		std::vector<std::filesystem::path> files;
-		for (const auto& entry : std::filesystem::directory_iterator(folder))
-			if (entry.is_regular_file())
-				files.push_back(entry.path());
-		std::sort(files.begin(), files.end());
-		uint64 hash = 14695981039346656037ull;
-		for (const auto& file : files)
+		if (sources.count(file))
+			return;
+		std::ifstream in(file, std::ios::binary);
+		const std::string text = sources[file] = std::string(std::istreambuf_iterator<char>(in), {});
+		std::istringstream lines(text);
+		for (std::string line; std::getline(lines, line);)
 		{
-			std::ifstream in(file, std::ios::binary);
-			hash = Hash(hash, file.filename().string() + '\n');
-			hash = Hash(hash, std::string(std::istreambuf_iterator<char>(in), {}));
+			const size_t at = line.find_first_not_of(" \t");
+			if (at == std::string::npos || line.compare(at, 8, "#include") != 0)
+				continue;
+			const size_t from = line.find('"'), to = line.find('"', from + 1);
+			if (from != std::string::npos && to != std::string::npos)
+				ReadSources(file.parent_path() / line.substr(from + 1, to - from - 1), sources);
 		}
-		return known[folder] = hash;
+	}
+
+	uint64 HashSources(const std::filesystem::path& file)
+	{
+		std::map<std::filesystem::path, std::string> sources;
+		ReadSources(file, sources);
+		uint64 hash = 14695981039346656037ull;
+		for (const auto& [path, text] : sources)
+			hash = Hash(Hash(hash, path.filename().string() + '\n'), text);
+		return hash;
 	}
 
 	// Compiled shaders from earlier runs, next to the executable. Safe to delete.
 	std::filesystem::path CachedShaderPath(const std::filesystem::path& source, const std::string& entry, const std::string& target, uint32 flags)
 	{
-		const uint64 hash = Hash(HashShaderFolder(source.parent_path()), "\n" + std::to_string(D3D_COMPILER_VERSION) + " " + std::to_string(flags));
+		const uint64 hash = Hash(HashSources(source), "\n" + std::to_string(D3D_COMPILER_VERSION) + " " + std::to_string(flags));
 		std::ostringstream name;
 		name << source.stem().string() << "_" << entry << "_" << target << "_" << std::hex << hash << ".cso";
 		return GetExecutablePath() / L"ShaderCache" / name.str();
@@ -58,7 +65,7 @@ namespace
 		std::error_code error;
 		std::filesystem::create_directories(file.parent_path(), error);
 		std::filesystem::path unfinished = file;   // renamed when complete, so that no half file is ever read
-		unfinished += L"." + std::to_wstring(::GetCurrentProcessId());
+		unfinished += L"." + std::to_wstring(::GetCurrentProcessId()) + L"." + std::to_wstring(::GetCurrentThreadId());
 		if (SUCCEEDED(::D3DWriteBlobToFile(blob, unfinished.c_str(), TRUE)))
 			std::filesystem::rename(unfinished, file, error);
 		if (error)
@@ -75,12 +82,23 @@ ComPtr<ID3DBlob> ZNFramework::CompileShader(const std::filesystem::path& path, c
 
 	// By file name, which holds a hash of the sources. The same shader is used by several pipelines.
 	static std::map<std::filesystem::path, ComPtr<ID3DBlob>> compiled;
+	static std::mutex mutex;   // pipelines are made on several threads
 	const std::filesystem::path cached = CachedShaderPath(path, name, version, compileFlag);
-	ComPtr<ID3DBlob>& known = compiled[cached];
-	if (known || SUCCEEDED(::D3DReadFileToBlob(cached.c_str(), &known)))
-		return known;
-
+	{
+		std::lock_guard lock(mutex);
+		const auto known = compiled.find(cached);
+		if (known != compiled.end())
+			return known->second;
+	}
+	const auto keep = [&](const ComPtr<ID3DBlob>& blob) {
+		std::lock_guard lock(mutex);
+		return compiled[cached] = blob;
+	};
 	ComPtr<ID3DBlob> blob;
+	if (SUCCEEDED(::D3DReadFileToBlob(cached.c_str(), &blob)))
+		return keep(blob);
+
+	blob.Reset();
 	ComPtr<ID3DBlob> errorBlob;
 	const HRESULT hr = ::D3DCompileFromFile(path.c_str(), nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE,
 		name.c_str(), version.c_str(), compileFlag, 0, &blob, &errorBlob);
@@ -95,7 +113,6 @@ ComPtr<ID3DBlob> ZNFramework::CompileShader(const std::filesystem::path& path, c
 		throw std::runtime_error(message.str());
 	}
 
-	known = blob;
 	SaveShader(cached, blob.Get());
-	return blob;
+	return keep(blob);
 }

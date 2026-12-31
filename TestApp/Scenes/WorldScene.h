@@ -131,6 +131,8 @@ protected:
     // For worlds with many fixed meshes: see ZNWorldView::SetMerging. Counts from the next load on.
     void MergeFixedMeshes(bool on) { view.SetMerging(on); }
     // Like a floor plan, and colors for its rooms: see ZNWorldView::SetCut and SetRoomLooks. From the next frame on.
+    // Before LoadWorldFile(): only the next Update() shows the objects.
+    void ShowObjectsLater() { wantsRebuild = true; }
     void SetCut(std::optional<ZNFramework::ZNWorldView::Cut> cut) { view.SetCut(std::move(cut)); wantsRebuild = true; }
     void SetRoomLooks(std::function<std::string(const ZNSim::Room&)> lookOf) { view.SetRoomLooks(std::move(lookOf)); wantsRebuild = true; }
     // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.

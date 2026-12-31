@@ -205,7 +205,7 @@ struct PhysicsRule::Impl
 		// Fixed ones never meet each other. Room that is not needed costs time in every step, a lot of it in Debug.
 		const JPH::uint moving = static_cast<JPH::uint>(std::count_if(world.GetObjects().begin(), world.GetObjects().end(),
 			[](const Object& object) { return object.moves || object.carried; }));
-		const JPH::uint maxPairs = (std::max)(1024u, (std::min)(count, moving * 64u) * 16u);
+		const JPH::uint maxPairs = (std::max)(1024u, (std::min)(count * 16u, moving * 32u));
 
 		links.clear();
 		walkers.clear();   // before the system they are in
