@@ -1,6 +1,6 @@
 #include "TileLoader.h"
-#include "ZNFramework/Core/ZNDownload.h"
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 
@@ -17,8 +17,8 @@ namespace
 	}
 }
 
-TileLoader::TileLoader(std::string inAddress, std::filesystem::path inFolder)
-	: address(std::move(inAddress)), folder(std::move(inFolder))
+TileLoader::TileLoader(std::vector<TileSource> inSources)
+	: sources(std::move(inSources))
 {
 	for (size_t i = 0; i < kThreads; ++i)
 		threads.emplace_back([this] { Work(); });
@@ -72,36 +72,41 @@ void TileLoader::Work()
 			tile = wanted.front();
 			wanted.pop_front();
 		}
-		Arrival arrival = { tile, {} };
-		Fetch(tile, arrival.bytes);
+		Arrival arrival = { tile, {}, DownloadResult::Failed };
+		arrival.result = Fetch(tile, arrival.bytes);
 		std::lock_guard lock(mutex);
 		arrived.push_back(std::move(arrival));
 	}
 }
 
-void TileLoader::Fetch(const TileKey& tile, std::vector<uint8>& bytes) const
+DownloadResult TileLoader::Fetch(const TileKey& tile, std::vector<uint8>& bytes) const
 {
-	const std::filesystem::path file = folder / std::to_string(tile.zoom) / (std::to_string(tile.x) + "_" + std::to_string(tile.y));
+	const TileSource& source = SourceOf(sources, tile);
+	const std::filesystem::path file = source.folder / std::to_string(tile.zoom) / (std::to_string(tile.x) + "_" + std::to_string(tile.y));
 	if (std::ifstream stored(file, std::ios::binary); stored)
 		bytes.assign(std::istreambuf_iterator<char>(stored), {});
-	if (!bytes.empty())
-		return;
+	std::error_code error;
+	const auto isOld = [&] {
+		const auto written = std::filesystem::last_write_time(file, error);
+		return !error && std::filesystem::file_time_type::clock::now() - written > std::chrono::hours(24 * source.days);
+	};
+	if (!bytes.empty() && (source.days == 0 || !isOld()))
+		return DownloadResult::Done;
 
-	std::string url = address;
+	std::string url = source.address;
 	Replace(url, "{z}", tile.zoom);
 	Replace(url, "{x}", tile.x);
 	Replace(url, "{y}", tile.y);
-	if (!Download(url, bytes))
-	{
-		bytes.clear();
-		return;
-	}
+	std::vector<uint8> fresh;
+	if (const DownloadResult result = Download(url, fresh); result != DownloadResult::Done)
+		return bytes.empty() ? result : DownloadResult::Done;   // an old one is better than none
+	bytes = std::move(fresh);
 
 	// Under another name until it is complete, so that a stop in between leaves no half picture.
-	std::error_code error;
 	std::filesystem::create_directories(file.parent_path(), error);
 	std::filesystem::path part = file;
 	part += ".part";
 	std::ofstream(part, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 	std::filesystem::rename(part, file, error);
+	return DownloadResult::Done;
 }

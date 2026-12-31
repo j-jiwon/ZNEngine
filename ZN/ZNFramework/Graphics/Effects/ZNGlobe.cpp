@@ -27,7 +27,7 @@ namespace
 	constexpr double kFadeSeconds = 0.25;   // from a coarse picture to a finer one
 
 	// Must match globe.hlsli.
-	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float padding; };
+	struct PatchConstants { ZNVector3 offset; float mix; float part[4], coarsePart[4]; ZNVector3 wave; float photo; };
 	static_assert(sizeof(PatchConstants) == 64);
 
 	// Must match season.hlsli.
@@ -216,6 +216,7 @@ void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, cons
 				{
 					picture = here.content;
 					shown = key.zoom;
+					constants.photo = shown > pictures.GetFinestEverywhere() ? 1.0f : 0.0f;
 					constants.mix = static_cast<float>(std::min(here.age / kFadeSeconds, 1.0));
 				}
 			}
@@ -268,7 +269,7 @@ void ZNGlobe::DrawGround(ZNRenderCommands& commands, const GlobeView& view, cons
 		for (size_t i = 0; i < count; ++i)
 			if (const TileKey& tile = shown[i].tile; tile.zoom < pictures.GetFinest())
 				for (uint32 child = 0; child < 4; ++child)
-					pictures.Ask({ tile.zoom + 1, tile.x * 2 + child % 2, tile.y * 2 + child / 2 }, 0);
+					pictures.AskAhead({ tile.zoom + 1, tile.x * 2 + child % 2, tile.y * 2 + child / 2 });
 	}
 	lastDistance = view.GetDistance();
 	for (int i = 0; i < 2 && patches.size() + spare.size() < kReady; ++i)

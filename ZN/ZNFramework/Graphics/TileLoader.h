@@ -1,11 +1,10 @@
 #pragma once
-#include "ZNFramework/Globe/Earth.h"
+#include "ZNFramework/Core/ZNDownload.h"
+#include "ZNFramework/Globe/TileSource.h"
 #include <condition_variable>
 #include <deque>
-#include <filesystem>
 #include <functional>
 #include <mutex>
-#include <string>
 #include <thread>
 #include <vector>
 
@@ -16,10 +15,9 @@ namespace ZNFramework
 	class TileLoader
 	{
 	public:
-		struct Arrival { TileKey tile; std::vector<uint8> bytes; };   // no bytes: it failed
+		struct Arrival { TileKey tile; std::vector<uint8> bytes; DownloadResult result; };
 
-		// The address holds {z}, {x} and {y}.
-		TileLoader(std::string address, std::filesystem::path folder);
+		explicit TileLoader(std::vector<TileSource> sources);
 		~TileLoader();
 
 		void Want(const TileKey& tile);
@@ -29,10 +27,9 @@ namespace ZNFramework
 
 	private:
 		void Work();
-		void Fetch(const TileKey& tile, std::vector<uint8>& bytes) const;
+		DownloadResult Fetch(const TileKey& tile, std::vector<uint8>& bytes) const;
 
-		std::string              address;
-		std::filesystem::path    folder;
+		std::vector<TileSource>  sources;
 		std::mutex               mutex;       // for what is below
 		std::condition_variable  news;
 		std::deque<TileKey>      wanted;

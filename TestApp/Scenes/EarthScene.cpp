@@ -1,4 +1,5 @@
 #include "EarthScene.h"
+#include "GroundSources.h"
 #include "TestApp/UI/UILayout.h"
 #include "ZNFramework/Graphics/Effects/ZNGlobe.h"
 #include "ZNFramework/Graphics/EarthTiles.h"
@@ -13,10 +14,6 @@ using namespace ZNFramework;
 
 namespace
 {
-    // Free for anything but business, with the credit on the screen (see RenderSources). About 10 m a pixel
-    // at zoom 14, as fine as the satellite sees.
-    constexpr const char* kPictures = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg";
-    constexpr uint32 kFinestPicture = 14;
     // Of the ground and of the bottom of the sea. In most countries 30 m a value, which is zoom 12.
     constexpr const char* kHeights = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
     constexpr uint32 kFinestHeights = 12;
@@ -29,8 +26,8 @@ namespace
     struct Goal { const char* name; LongitudeLatitude place; double distance; };
     constexpr Goal kGoals[] = {
         { "Whole Earth", { 127.0, 20.0 }, 1.9e7 }, { "Korea", { 127.5, 36.3 }, 1.4e6 }, { "Seoul", { 126.985, 37.54 }, 2.4e4 },
-        { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Mt. Fuji", { 138.73, 35.36 }, 2.5e4 }, { "Everest", { 86.925, 27.988 }, 3.0e4 }, { "Alps", { 9.5, 46.2 }, 1.2e6 },
-        { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 },
+        { "Jeju", { 126.55, 33.37 }, 8.0e4 }, { "Mt. Fuji", { 138.73, 35.36 }, 2.5e4 }, { "Tokyo", { 139.7454, 35.6586 }, 1.2e3 }, { "Everest", { 86.925, 27.988 }, 3.0e4 }, { "Alps", { 9.5, 46.2 }, 1.2e6 }, { "Bern", { 7.4515, 46.948 }, 7.0e2 },
+        { "Florida", { -80.4, 25.8 }, 2.0e5 }, { "New York", { -73.9857, 40.7484 }, 1.8e3 }, { "Grand Canyon", { -112.1, 36.1 }, 6.0e4 },
         // To go under water.
         { "Hawaii", { -156.75, 20.84 }, 7.0e4 }, { "Coral reef", { 145.95, -16.75 }, 1.2e4 }, { "Mariana Trench", { 142.2, 11.36 }, 2.0e3 } };
 
@@ -91,8 +88,13 @@ void EarthScene::Open()
     const std::filesystem::path textures = GetResourcePath() / L"Textures";
     globe = std::make_unique<ZNGlobe>(textures / L"earth_night.jpg", textures / L"earth_clouds.jpg", textures / L"milky_way.jpg");
     const std::filesystem::path downloads = GetResourcePath() / L"Downloads";
-    pictures = std::make_unique<GroundPictures>(GroundPictures::Options{ kPictures, downloads / L"s2cloudless-2025", kFinestPicture, 1200 });
-    heights = std::make_unique<GroundHeights>(GroundHeights::Options{ kHeights, downloads / L"terrarium", kFinestHeights, 300 });
+    pictures = std::make_unique<GroundPictures>(GroundPictures::Options{ GroundSources(downloads), 1200 });
+    heights = std::make_unique<GroundHeights>(GroundHeights::Options{ { { kHeights, downloads / L"terrarium", kFinestHeights } }, 300 });
+    // Until a point of the finest picture there is 2.5 pixels large.
+    view.SetNearestToLand([this](const LongitudeLatitude& place) {
+        const double metres = 2.0 * 3.14159265358979 * kEarthRadius * std::cos(place.latitude * 3.14159265358979 / 180.0) / std::ldexp(256.0, pictures->GetFinestAt(place));
+        return metres / 2.5 * 1080.0 / (2.0 * view.GetHalfHeight());
+    });
     view.SetHeights(heights.get());
     calculating = std::async(std::launch::async, [file = GetResourcePath() / L"Globe" / L"ground.json"] { return std::make_unique<ClimateYear>(GroundMap::Read(file)); });
 }
@@ -148,9 +150,6 @@ void EarthScene::Update(float deltaTime)
             view.Move(0.6 * sideways * deltaTime, 0.6 * ahead * deltaTime);
         if (closer != 0.0)
             view.Zoom(5.0 * closer * deltaTime);
-        // Until a point of the finest picture is 2.5 pixels large.
-        const double metres = 2.0 * 3.14159265358979 * kEarthRadius * std::cos(view.GetPlace().latitude * 3.14159265358979 / 180.0) / std::ldexp(256.0, kFinestPicture);
-        view.SetNearestToLand(std::max(metres / 2.5 * 1080.0 / (2.0 * view.GetHalfHeight()), GlobeView::kNearest));
         view.Update(deltaTime);
         const bool isOut = view.GetDistance() > 0.97 * GlobeView::kFarthest && !view.IsFlying();
         if (isOut && (chosen >= 0 || closer < 0.0))
@@ -760,16 +759,18 @@ void EarthScene::RenderNames()
 // Asked for by those who made the pictures. Also shown without the panels.
 void EarthScene::RenderSources()
 {
-    constexpr const char* kText =
-        "Ground: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025), CC BY-NC-SA 4.0\n"
-        "Heights: Mapzen Terrain Tiles (SRTM, GMTED2010, 3DEP: U.S. Geological Survey; ETOPO1: U.S. NOAA; and others, see Docs/THIRD_PARTY_LICENSES.md)\n"
+    std::string text;
+    if (pictures)
+        for (const std::string& credit : pictures->GetCredits())
+            text += credit + "\n";
+    text += "Heights: Mapzen Terrain Tiles (SRTM, GMTED2010, 3DEP: U.S. Geological Survey; ETOPO1: U.S. NOAA; and others, see Docs/THIRD_PARTY_LICENSES.md)\n"
         "Night lights, clouds and stars: Solar System Scope https://www.solarsystemscope.com, CC BY 4.0";
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImFont* font = ImGui::GetFont();
     const float size = ImGui::GetFontSize() * 0.75f;
-    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, kText);
+    const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
     const ImVec2 at(viewport->Pos.x + 10.0f, viewport->Pos.y + viewport->Size.y - extent.y - 8.0f);
     draw->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + extent.x + 4.0f, at.y + extent.y + 2.0f), IM_COL32(0, 0, 0, 110));
-    draw->AddText(font, size, at, IM_COL32(230, 230, 230, 255), kText);
+    draw->AddText(font, size, at, IM_COL32(230, 230, 230, 255), text.c_str());
 }

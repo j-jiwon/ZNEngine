@@ -5,7 +5,7 @@
 
 namespace ZNFramework
 {
-	// Pictures of the ground from space.
+	// Pictures of the ground, from space and from the air.
 	class GroundPictures : public TileStore<ZNTexture>
 	{
 	public:

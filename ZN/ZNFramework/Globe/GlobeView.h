@@ -1,5 +1,6 @@
 #pragma once
 #include "Heights.h"
+#include <functional>
 
 namespace ZNFramework
 {
@@ -14,8 +15,9 @@ namespace ZNFramework
 		static constexpr double kAboveBottom = 5.0;                    // of the sea, while it dives
 
 		void SetAspect(double widthByHeight) { aspect = widthByHeight; }
-		// No closer to land than this, for pictures that have nothing more to show. The sea can still be reached.
-		void SetNearestToLand(double metres) { nearestToLand = metres; }
+		// No closer to the land at a place than this, for pictures that have nothing more to show. The sea can
+		// still be reached.
+		void SetNearestToLand(std::function<double(const LongitudeLatitude&)> metres) { nearestToLand = std::move(metres); }
 		// Then it looks at the ground instead of the level of the sea, and the eye stays above it.
 		void     SetHeights(Heights* found) { heights = found; }
 		Heights* GetHeights() const { return heights; }
@@ -74,7 +76,7 @@ namespace ZNFramework
 		double  heading = 0.0, tilt = 0.0;
 		double  aspect = 16.0 / 9.0;
 
-		double   nearestToLand = kNearest;
+		std::function<double(const LongitudeLatitude&)> nearestToLand;
 		Heights* heights = nullptr;
 		double   level = 0.0;               // of the ground where it looks, follows slowly
 		double   clearance = 0.0;

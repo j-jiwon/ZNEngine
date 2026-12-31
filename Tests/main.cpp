@@ -21,6 +21,7 @@
 #include "ZNFramework/Simulation/WorldFile.h"
 #include "ZNFramework/Globe/Climate.h"
 #include "ZNFramework/Globe/GlobePatches.h"
+#include "ZNFramework/Globe/TileSource.h"
 #include "ZNFramework/Globe/SpaceView.h"
 #include "ZNFramework/Globe/WeatherAhead.h"
 #include "ZNFramework/Globe/WindLines.h"
@@ -3921,6 +3922,26 @@ namespace
 		}
 	}
 
+	void TestTileSources()
+	{
+		using namespace ZNFramework;
+		// Everything, and a triangle with finer ones.
+		const std::vector<TileSource> sources = {
+			{ "all", {}, 14 }, { "some", {}, 18, 15, { { { 10.0, 10.0 }, { 14.0, 10.0 }, { 10.0, 14.0 } } } } };
+		const auto at = [&](double longitude, double latitude, uint32 zoom) {
+			double x, y;
+			return SourceOf(sources, TileAt({ longitude, latitude }, zoom, x, y)).address; };
+		CHECK(at(11.0, 11.0, 17) == "some" && at(11.0, 11.0, 15) == "some");
+		CHECK(at(11.0, 11.0, 14) == "all" && at(13.0, 13.0, 17) == "all" && at(9.0, 11.0, 17) == "all" && at(-11.0, -11.0, 17) == "all");
+		// Across the edge: a square of the coarsest zoom is not shared by two.
+		for (double longitude = 11.9; longitude < 12.1; longitude += 0.0007)
+		{
+			double x, y;
+			const TileKey fine = TileAt({ longitude, 12.0 }, 18, x, y);
+			CHECK(&SourceOf(sources, fine) == &SourceOf(sources, fine.Above(15)));
+		}
+	}
+
 	void TestGlobePatches()
 	{
 		using namespace ZNFramework;
@@ -4143,12 +4164,21 @@ namespace
 
 		// No closer to land than the pictures are good for, but still down into the sea, and up again from
 		// there to land.
-		view.SetNearestToLand(3000.0);
+		view.SetNearestToLand([](const LongitudeLatitude& place) { return place.longitude < 32.0 ? 3000.0 : 400.0; });
 		view.LookAt({ 30.0, 40.0 }, 1.0e5);
 		view.Zoom(100.0);
 		for (int i = 0; i < 300; ++i)
 			view.Update(dt);
 		CHECK(std::fabs(view.GetDistance() / 3000.0 - 1.0) < 1e-3);
+		view.FlyTo({ 30.0, 40.0 }, 500.0);
+		for (int i = 0; i < 600; ++i)
+			view.Update(dt);
+		CHECK(std::fabs(view.GetDistance() / 3000.0 - 1.0) < 1e-3);
+		// Where there are better pictures, closer, and higher again on the way back.
+		view.FlyTo({ 35.0, 40.0 }, 500.0);
+		for (int i = 0; i < 600; ++i)
+			view.Update(dt);
+		CHECK(std::fabs(view.GetDistance() / 500.0 - 1.0) < 1e-3);
 		view.FlyTo({ 30.0, 40.0 }, 500.0);
 		for (int i = 0; i < 600; ++i)
 			view.Update(dt);
@@ -4160,7 +4190,7 @@ namespace
 			view.Update(dt);
 		}
 		CHECK(view.IsDiving());
-		view.SetNearestToLand(GlobeView::kNearest);
+		view.SetNearestToLand({});
 
 		// The bottom instead of the flat sea.
 		const TileKey key = { 12, 1800, 1900 };
@@ -4232,6 +4262,7 @@ int main(int argc, char** argv)
 		TestSpaceView();
 		TestClimate(resources);
 		TestWeather(resources);
+		TestTileSources();
 		TestGlobeView();
 		TestGlobeIsSteady();
 		TestGlobePatches();

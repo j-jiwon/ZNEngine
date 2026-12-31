@@ -7,7 +7,8 @@ cbuffer cbPatch : register(b1)
 {
     float3 offset; float mix;            // from the eye to the middle of the patch, metres
     float4 part, coarsePart;             // of the pictures: corner and size
-    float3 waveMiddle; float padding2;   // the middle of the patch, for the waves
+    float3 waveMiddle;                   // the middle of the patch, for the waves
+    float photo;                         // 1: from a plane
 };
 
 Texture2D   picture : register(t0);
@@ -228,6 +229,10 @@ float4 PS_Main(VS_OUT input) : SV_Target
     float sea = isBottom ? smoothstep(0.f, -0.5f, input.height) : (1.f - smoothstep(-1.f, 1.5f, input.height)) * max(blue, deep);
     if (up.y > 0.9962f)   // no picture and no heights there
         sea = 1.f;
+    // A photo from a plane shows harbours, ships and waves by itself. Drawn only on the way down into it.
+    const float water = sea;
+    if (photo > 0.f)
+        sea *= isBottom ? saturate((300.f - altitude) / 150.f) : 0.f;
 
     const float bright = saturate(4.f * dot(color, float3(0.3f, 0.6f, 0.1f)));
 
@@ -236,26 +241,26 @@ float4 PS_Main(VS_OUT input) : SV_Target
     [branch] if (seasons > 0.f || showWarmth > 0.f)
     {
         const Season season = SeasonAt(up, input.height);
-        shownWarmth = lerp(season.land, season.sea, sea);
+        shownWarmth = lerp(season.land, season.sea, water);
         const float uneven = Uneven(up, pixel);
         const float green = saturate(8.f * (color.g - 0.9f * max(color.r, color.b)) / max(color.r + color.g + color.b, 0.01f));
         // Close to the ground it would only hide what the picture shows.
         const float shown = seasons * lerp(0.15f, 1.f, smoothstep(8000.f, 120000.f, altitude));
-        const float bare = shown * (1.f - sea) * green * (1.f - smoothstep(2.f, 13.f, season.land));
+        const float bare = shown * (1.f - water) * green * (1.f - smoothstep(2.f, 13.f, season.land));
         color = lerp(color, (0.35f * dot(color, float3(0.3f, 0.6f, 0.1f)) + 0.65f * sqrt(0.09f * dot(color, float3(0.3f, 0.6f, 0.1f)))) * float3(1.28f, 1.02f, 0.72f), 0.8f * bare);
 
         // Trees stand out of it, and in dry places (brown in the picture) little falls.
         const float light = dot(color, float3(0.3f, 0.6f, 0.1f));
         const float dry = saturate(6.f * (color.r - color.g) / max(color.r + color.g + color.b, 0.01f)) * saturate(8.f * (light - 0.06f)) * (1.f - bare);
         const float amount = season.snow * (1.f - 0.93f * dry);
-        const float snow = shown * (1.f - sea) * smoothstep(0.f, 1.f, amount / 18.f + 1.3f * (uneven - 0.5f) * saturate(amount / 4.f));
+        const float snow = shown * (1.f - water) * smoothstep(0.f, 1.f, amount / 18.f + 1.3f * (uneven - 0.5f) * saturate(amount / 4.f));
         color = lerp(color, lerp(float3(0.20f, 0.22f, 0.24f), float3(0.64f, 0.68f, 0.74f), smoothstep(0.02f, 0.20f, light)), 0.93f * snow);
         ice = seasons * sea * smoothstep(0.35f, 0.65f, season.ice + 0.9f * (uneven - 0.5f)) * lerp(0.72f, 0.95f, season.ice) * saturate((altitude - 300.f) / 2000.f);
     }
 
     // The sun, and the sky, which still shines a little after sunset.
     // The picture has shadows of its own: only a part of what the slopes would do.
-    const float slope = lerp(height, dot(normal, sun), 0.75f * (1.f - sea));
+    const float slope = lerp(height, dot(normal, sun), 0.75f * (1.f - water));
     const float cloudShadow = 1.f - 0.6f * (cloudiness > 0.f ? Cloud(up + sun * 0.004f, pixel) : 0.f);
     const float3 sunlight = day.beam * saturate(slope) * cloudShadow;
     // The deep sea has no color of its own to show, only the seams between pictures of different days.

@@ -284,7 +284,10 @@ void GlobeView::Place()
 
 double GlobeView::NearestTo(const Double3& position) const
 {
-	return heights && heights->Ground(ToLongitudeLatitude(position), 12) < -2.0 * kAboveBottom ? kNearest : nearestToLand;
+	const LongitudeLatitude place = ToLongitudeLatitude(position);
+	if (!nearestToLand || (heights && heights->Ground(place, 12) < -2.0 * kAboveBottom))
+		return kNearest;
+	return std::max(nearestToLand(place), kNearest);
 }
 
 double GlobeView::HeightBelow(const Double3& position) const

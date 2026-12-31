@@ -124,6 +124,12 @@ rooms, as the files used here have none. The original files are not included.
 - Source: EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)
 - License: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) —
   **non-commercial only**, and pictures or videos of the scene need the credit too.
+- Close to the ground, photos from planes for three countries, also with the credit on the screen while they are seen:
+  - Japan: [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html) (seamlessphoto), Geospatial Information Authority of Japan,
+    [terms](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html). Shown with other light and colors.
+  - Switzerland: SWISSIMAGE, © swisstopo, [terms](https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices).
+  - United States: Imagery from [The National Map](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer),
+    U.S. Geological Survey and USDA, in the [public domain](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map). Alaska is left out.
 
 ## Heights of the Earth (not in this repository)
 
