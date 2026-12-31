@@ -1,7 +1,7 @@
 #include "ZNFramework/Core/ZNDownload.h"
 #import <Foundation/Foundation.h>
 
-DownloadResult ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
+ZNFramework::DownloadResult ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
 {
 	bytes.clear();
 	__block NSInteger status = 0;
