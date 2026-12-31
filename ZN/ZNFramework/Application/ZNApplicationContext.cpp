@@ -20,6 +20,7 @@ void ZNApplicationContext::SetScene(ZNScene* scene)
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
 	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 	ZNGraphicsContext::GetInstance().SetDrawingMarks({});
+	ZNGraphicsContext::GetInstance().SetLittleWeather({});
 	ZNGraphicsContext::GetInstance().SetMarks({});
 	ZNGraphicsContext::GetInstance().SetSelectedObject(nullptr);
 

@@ -9,7 +9,8 @@
 class Sounds
 {
 public:
-    enum class Kind { Knock, Metal, Wood, Rubber, Bumper, Bell, Flipper, Warp, Splash, Snow };
+    enum class Kind { Knock, Metal, Wood, Rubber, Bumper, Bell, Flipper, Warp, Splash, Snow, Rain, Thunder };
+    static constexpr float kRainLasts = 2.4f;   // s. Fades in and out: a new one every half of that
 
     static std::shared_ptr<Sounds> Get();
 

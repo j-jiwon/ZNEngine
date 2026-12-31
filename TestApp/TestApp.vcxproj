@@ -147,6 +147,7 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="Scenes\SantaHat.cpp" />
+    <ClCompile Include="Scenes\CloudAbove.cpp" />
     <ClCompile Include="Scenes\StyleDoorScene.cpp" />
     <ClCompile Include="Scenes\Sounds.cpp" />
     <ClCompile Include="UI\SceneDebugUI.cpp" />
@@ -180,6 +181,7 @@
     <ClInclude Include="Scenes\IndoorScene.h" />
     <ClInclude Include="Scenes\Hero.h" />
     <ClInclude Include="Scenes\SantaHat.h" />
+    <ClInclude Include="Scenes\CloudAbove.h" />
     <ClInclude Include="Scenes\Flight.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
