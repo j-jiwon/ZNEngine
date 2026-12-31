@@ -4,11 +4,14 @@
 #include "ZNFramework/Scene/ZNScene.h"
 #include "ZNFramework/Window/ZNWindow.h"
 #include <imgui.h>
+#include <utility>
 
 using namespace ZNFramework;
 
 void ZNApplicationContext::SetScene(ZNScene* scene)
 {
+	if (currentScene && currentScene != scene)
+		currentScene->Leave();
 	currentScene = scene;
 	ZNScene::SetActiveScene(scene);
 	if (!scene)
@@ -19,6 +22,7 @@ void ZNApplicationContext::SetScene(ZNScene* scene)
 	ZNGraphicsContext::GetInstance().SetUnderWater({});
 	ZNGraphicsContext::GetInstance().SetStyleDoors({});
 	ZNGraphicsContext::GetInstance().SetDrawingMarks({});
+	ZNGraphicsContext::GetInstance().SetLittleWeather({});
 	ZNGraphicsContext::GetInstance().SetMarks({});
 	ZNGraphicsContext::GetInstance().SetSelectedObject(nullptr);
 
@@ -55,6 +59,8 @@ void ZNApplicationContext::OnKeyboardEvent(KeyboardEvent event)
 
 void ZNApplicationContext::UpdateScene(float seconds)
 {
+	if (beforeNextFrame)
+		std::exchange(beforeNextFrame, nullptr)();
 	if (!currentScene)
 		return;
 

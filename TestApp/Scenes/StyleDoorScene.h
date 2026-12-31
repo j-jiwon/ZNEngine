@@ -1,4 +1,5 @@
 #pragma once
+#include "CloudAbove.h"
 #include "Hero.h"
 #include "WorldScene.h"
 #include "ZNFramework/Graphics/StyleDoors.h"
@@ -15,11 +16,16 @@ public:
 
 private:
     void AddRules(ZNSim::Simulation& simulation) override;
+    void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
+    void RenderBarExtras() override;
     bool RenderPanelControls(ZNSim::Simulation& simulation) override;
     void FindDoors();
+    void ShowWeather(const ZNSim::Object& object, const ZNFramework::ZNVector3& feet, float seconds);
     void KeepBehind(const ZNFramework::ZNVector3& person);
 
     Hero                    figure;
+    CloudAbove              above;              // the weather of the person alone
+    ZNFramework::ZNPointLight* glow = nullptr;  // of its sun or its lightning
     ZNFramework::StyleDoors style;
     ZNFramework::DrawingStyle personStyle = ZNFramework::DrawingStyle::Real;   // where the person is
     int                     entered = -1;       // door the person went through and the camera did not yet

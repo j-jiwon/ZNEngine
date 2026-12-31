@@ -82,6 +82,9 @@
     <ClCompile Include="Scenes\Hero.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClCompile Include="Scenes\CloudAbove.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClCompile Include="Scenes\SantaHat.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
@@ -95,6 +98,9 @@
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClInclude Include="Scenes\Hero.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\CloudAbove.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClInclude Include="Scenes\SantaHat.h">
@@ -121,7 +127,13 @@
     <ClCompile Include="Scenes\Sounds.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClCompile Include="Scenes\WeatherSounds.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClInclude Include="Scenes\Sounds.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\WeatherSounds.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClCompile Include="Scenes\TestGameScene.cpp">

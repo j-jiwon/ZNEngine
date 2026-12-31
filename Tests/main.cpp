@@ -3030,6 +3030,28 @@ namespace
 			mixer.Play(low, 1.0f, 0.0f, 1.0f);
 		mixer.Play(99, 1.0f, 0.0f, 1.0f);
 		CHECK(loudness(mixer).left <= 1.0f);
+
+		// Round and round: still there long after its end, louder and softer without a jump, then gone.
+		SoundMixer round;
+		const int always = round.Add(std::vector<float>(1000, 0.5f));
+		round.SetLoop(always, 1.0f, -1.0f);
+		std::vector<float> out(2 * kFrames);
+		const auto steepest = [&] {
+			round.Fill(out.data(), kFrames);
+			float most = 0.0f;
+			for (size_t i = 1; i < kFrames; ++i)
+				most = std::max(most, std::fabs(out[2 * i] - out[2 * i - 2]));
+			return most;
+		};
+		CHECK(steepest() < 0.001f && out[2 * kFrames - 2] > 0.45f);
+		CHECK(steepest() < 0.001f && std::fabs(out[2 * kFrames - 2] - 0.5f) < 0.01f && std::fabs(out[2 * kFrames - 1]) < 0.01f);
+		round.SetLoop(always, 0.0f, -1.0f);
+		CHECK(steepest() < 0.001f && out[2 * kFrames - 2] < 0.01f);
+		steepest();
+		CHECK(out[0] < 0.001f && std::fabs(out[2 * kFrames - 2]) < 1e-6f);
+		round.SetLoop(99, 1.0f, 0.0f);   // not there
+		steepest();
+		CHECK(std::fabs(out[0]) < 1e-6f);
 	}
 
 	void TestStyleDoors(const std::filesystem::path& resources)

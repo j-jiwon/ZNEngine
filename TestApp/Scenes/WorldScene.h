@@ -26,6 +26,7 @@ public:
     ~WorldScene() override;
 
     void Update(float deltaTime) override;
+    void Leave() override;
     void RenderUI() override;
     void OnKeyboardEvent(const ZNFramework::KeyboardEvent& event) override;
     void OnMouseEvent(const ZNFramework::MouseEvent& event) override;
@@ -80,6 +81,7 @@ protected:
     // What is heard when something with this look is hit, or hits. Full volume from `loud` m/s on.
     void AddSound(const char* look, Sounds::Kind kind, float loud);
     void PlaySound(Sounds::Kind kind, float volume, const ZNFramework::ZNVector3& where);
+    void LoopSound(Sounds::Kind kind, float volume, const ZNFramework::ZNVector3& where, float seconds);   // every frame
     // Nobody is typing, and this key is down.
     static bool IsHeld(ZNFramework::KEY_TYPE key);
 
@@ -131,6 +133,8 @@ protected:
     // For worlds with many fixed meshes: see ZNWorldView::SetMerging. Counts from the next load on.
     void MergeFixedMeshes(bool on) { view.SetMerging(on); }
     // Like a floor plan, and colors for its rooms: see ZNWorldView::SetCut and SetRoomLooks. From the next frame on.
+    // Before LoadWorldFile(): only the next Update() shows the objects.
+    void ShowObjectsLater() { wantsRebuild = true; }
     void SetCut(std::optional<ZNFramework::ZNWorldView::Cut> cut) { view.SetCut(std::move(cut)); wantsRebuild = true; }
     void SetRoomLooks(std::function<std::string(const ZNSim::Room&)> lookOf) { view.SetRoomLooks(std::move(lookOf)); wantsRebuild = true; }
     // How much each see-through wall hides of what is behind it: 0 nothing, 1 everything.
@@ -193,6 +197,7 @@ private:
     const char*            names[2] = { "First", "Second" };
     ZNSim::HitRule*        hits[2] = {};        // owned by the simulations; null in scenes without sounds
     std::shared_ptr<Sounds> sounds;
+    bool Hear(Sounds::Kind kind, const ZNFramework::ZNVector3& where, float& volume, float& pan) const;
     struct HitSound { Sounds::Kind kind; float loud; };
     std::unordered_map<std::string, HitSound> hitSounds;   // by look
 

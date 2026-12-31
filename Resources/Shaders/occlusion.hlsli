@@ -3,50 +3,17 @@
 //   g: how much of the sun reaches it, sharp close to what casts the shadow and softer further away
 // Both with few samples that differ per pixel; occlusion_blur.hlsli evens them out.
 #include "fullscreen.hlsli"
-#include "noise.hlsli"
-
-cbuffer cbOcclusion : register(b0)
-{
-    row_major float4x4 view;
-    row_major float4x4 projection;
-    row_major float4x4 lightViewProj;
-    float3 cameraPosition; float shadowMapSize;   // 0: no shadow map
-    float3 toLight;        float softCorners;     // m, how far from corners of rooms it still gets darker. 0: not at all
-};
+#include "occlusion_common.hlsli"
 
 Texture2D worldPosTexture : register(t0);
 Texture2D normalTexture   : register(t1);
 Texture2D shadowDepth     : register(t2);   // both are the shadow map: Metal tells reading and
 Texture2D shadowMap       : register(t3);   // comparing apart
 SamplerComparisonState shadowSampler : register(s1);
-SamplerState clamped : register(s2);
-
-static const float GOLDEN = 2.39996323f;
-
-// Looks `reach` metres around, but at most `most` of the picture.
-float Openness(float3 at, float3 normal, float2 uv, float noise, float reach, float most, float strength)
-{
-    static const int kSamples = 18;
-    const float distance = length(at - cameraPosition);
-    const float3 inView = mul(float4(at, 1.f), view).xyz;
-    const bool  flat = projection._44 > 0.5f;   // orthographic
-    const float2 spread = min(0.5f * reach * float2(projection._11, projection._22) / (flat ? 1.f : max(inView.z, 0.05f)), most);
-
-    float hidden = 0.f;
-    [loop] for (int i = 0; i < kSamples; ++i)
-    {
-        const float part = (i + noise) / kSamples, angle = i * GOLDEN + noise * 6.2831853f;
-        const float2 where = uv + spread * part * float2(cos(angle), sin(angle));
-        const float4 other = worldPosTexture.SampleLevel(clamped, where, 0);
-        if (other.w < 0.99f)
-            continue;
-        const float3 to = other.xyz - at;
-        const float  square = dot(to, to);
-        const float  above = dot(to, normal) - (0.004f + 0.003f * distance);
-        hidden += max(above, 0.f) / sqrt(square + 1e-5f) * saturate(1.f - square / (reach * reach));
-    }
-    return pow(saturate(1.f - strength * hidden / kSamples), 1.4f);
-}
+// For wide corners, a quarter as wide and high: see occlusion_wide.hlsli.
+Texture2D wideTexture   : register(t4);
+Texture2D smallPosition : register(t5);
+Texture2D smallNormal   : register(t6);
 
 float Sunlight(float3 at, float3 normal, float noise)
 {
@@ -90,6 +57,10 @@ float Sunlight(float3 at, float3 normal, float noise)
     }
     if (found < 0.5f)
         return 1.f;
+    // Fades out where the map ends.
+    const float inside = saturate(20.f * (1.f - max(abs(clip.x), abs(clip.y))));
+    if (found > kSearch - 0.5f)
+        return 1.f - inside;
     const float radius = clamp(0.013f * total / found, 1.3f * texel, kWidest);
 
     static const int kSamples = 20;
@@ -101,8 +72,32 @@ float Sunlight(float3 at, float3 normal, float noise)
         const float  mine = clip.z + (dot(off, rise) - bias) * scale.z;
         sun += shadowMap.SampleCmpLevelZero(shadowSampler, uv + off * metre * float2(1.f, -1.f), mine);
     }
-    // Fades out where the map ends.
-    return lerp(1.f, sun / kSamples, saturate(20.f * (1.f - max(abs(clip.x), abs(clip.y)))));
+    return lerp(1.f, sun / kSamples, inside);
+}
+
+// From the four closest of the small picture that show the same surface.
+float Wide(int2 pixel, float3 at, float3 normal)
+{
+    int2 size;
+    wideTexture.GetDimensions(size.x, size.y);
+    const float2 where = (float2(pixel) + 0.5f) / SMALLER - 0.5f;
+    const int2 first = int2(floor(where));
+    const float2 part = where - float2(first);
+    const float same = 0.02f + 0.01f * length(at - cameraPosition);
+    float sum = 0.f, weights = 0.f;
+    [unroll] for (int i = 0; i < 4; ++i)
+    {
+        const int2 off = int2(i & 1, i >> 1);
+        const int3 there = int3(clamp(first + off, 0, size - 1), 0);
+        const float2 near = lerp(1.f - part, part, float2(off));
+        const float4 other = smallPosition.Load(there);
+        const float3 facing = smallNormal.Load(there).xyz * 2.f - 1.f;
+        const float  weight = (near.x * near.y + 0.01f) * (other.w > 0.5f ? 1.f : 0.f)
+                            * (saturate(1.f - abs(dot(other.xyz - at, normal)) / same) * saturate(4.f * dot(facing, normal) - 3.f) + 0.001f);
+        sum += weight * wideTexture.Load(there).r;
+        weights += weight;
+    }
+    return weights > 0.f ? sum / weights : 1.f;
 }
 
 float4 PS_Main(VS_OUT input) : SV_Target
@@ -113,8 +108,8 @@ float4 PS_Main(VS_OUT input) : SV_Target
     const float3 normal = normalize(normalTexture.Load(int3(input.pos.xy, 0)).xyz * 2.f - 1.f);
     const float  noise = PixelNoise(input.pos.xy);
     const float  sun = dot(normal, toLight) > 0.f ? Sunlight(at.xyz, normal, noise) : 0.f;
-    float open = Openness(at.xyz, normal, input.uv, noise, clamp(0.14f * length(at.xyz - cameraPosition), 0.12f, 0.9f), 0.2f, 2.1f);
+    float open = Openness(worldPosTexture, smallPosition, at.xyz, normal, input.uv, noise, clamp(0.14f * length(at.xyz - cameraPosition), 0.12f, 0.9f), 0.2f, 2.1f, 18);
     [branch] if (softCorners > 0.f)
-        open *= Openness(at.xyz, normal, input.uv, frac(noise + 0.5f), softCorners, 0.35f, 1.5f);
+        open *= Wide(int2(input.pos.xy), at.xyz, normal);
     return float4(open, sun, 0.f, 1.f);
 }

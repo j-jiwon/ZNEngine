@@ -125,7 +125,13 @@
     <ClCompile Include="Scenes\CCTVScene.cpp" />
     <ClCompile Include="Scenes\FallingBallScene.cpp" />
     <ClCompile Include="Scenes\ElectricRoomScene.cpp" />
-    <ClCompile Include="Scenes\BuildingScene.cpp" />
+    <ClCompile Include="Scenes\BuildingScene.cpp">
+      <!-- Bends thousands of points for every picture: slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="Scenes\VolumeScene.cpp" />
     <ClCompile Include="Scenes\MirrorBallScene.cpp" />
     <ClCompile Include="Scenes\PinballScene.cpp" />
@@ -149,8 +155,16 @@
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
     <ClCompile Include="Scenes\SantaHat.cpp" />
+    <ClCompile Include="Scenes\CloudAbove.cpp" />
     <ClCompile Include="Scenes\StyleDoorScene.cpp" />
     <ClCompile Include="Scenes\Sounds.cpp" />
+    <ClCompile Include="Scenes\WeatherSounds.cpp">
+      <!-- Calculates half a minute of sound when a scene opens -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="UI\SceneDebugUI.cpp" />
     <ClCompile Include="UI\UILayout.cpp" />
     <ClCompile Include="Scenes\SceneModels.cpp" />
@@ -185,9 +199,11 @@
     <ClInclude Include="Scenes\ParkedCar.h" />
     <ClInclude Include="Scenes\Wrap.h" />
     <ClInclude Include="Scenes\SantaHat.h" />
+    <ClInclude Include="Scenes\CloudAbove.h" />
     <ClInclude Include="Scenes\Flight.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
+    <ClInclude Include="Scenes\WeatherSounds.h" />
     <ClInclude Include="UI\SceneDebugUI.h" />
     <ClInclude Include="Scenes\SceneManager.h" />
     <ClInclude Include="Scenes\SceneModels.h" />

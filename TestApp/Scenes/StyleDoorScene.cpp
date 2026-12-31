@@ -55,6 +55,13 @@ void StyleDoorScene::Initialize()
                           look(ZNVector4(0.90f, 0.55f, 0.08f, 1.0f), 0.25f, SurfacePattern::Plain), look(ZNVector4(0.70f, 0.85f, 0.05f, 1.0f), 0.12f),
                           look(ZNVector4(0.55f, 0.13f, 0.13f, 1.0f), 0.40f), look(ZNVector4(0.60f, 0.010f, 0.016f, 1.0f), 0.80f, SurfacePattern::Fabric) });
 
+    glow = Platform::CreatePointLight();
+    glow->SetIntensity(0.0f);
+    glow->SetRadius(6.0f);
+    AddPointLight(glow);
+    AddSound("rain", Sounds::Kind::Rain, 1.0f);   // no object looks like these
+    AddSound("thunder", Sounds::Kind::Thunder, 1.0f);
+
     SetComparable(false);
     SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
     LoadWorldFile();
@@ -103,6 +110,7 @@ void StyleDoorScene::Update(float deltaTime)
     {
         personStyle = DrawingStyle::Real;
         entered = -1;
+        above.Reset();
         person = now;
         eye = cam->GetPosition();
         style.camera = DrawingStyle::Real;
@@ -133,6 +141,8 @@ void StyleDoorScene::Update(float deltaTime)
                   simulation->IsPlaying() ? deltaTime * static_cast<float>(simulation->GetSpeed()) : 0.0f,
                   !fewPoses || personStyle == DrawingStyle::Real ? 0.0f : personStyle == DrawingStyle::Comic ? 12.0f : 8.0f);
 
+    ShowWeather(*object, now - ZNVector3(0.0f, object->shape.halfLength, 0.0f), deltaTime);
+
     DrawingMarks around;
     if (marks)
     {
@@ -142,6 +152,7 @@ void StyleDoorScene::Update(float deltaTime)
             around.way = ZNVector3(object->velocity.x / speed, 0.0f, object->velocity.z / speed);
         around.rush = simulation->IsPlaying() || speed > 0.1f ? std::clamp((figure.GetPace() - 1.35f) / 0.65f, 0.0f, 1.0f) : 0.0f;
         around.words = figure.GetWords();
+        around.words.insert(around.words.end(), above.GetWords().begin(), above.GetWords().end());
         if (seen != View::Walk)
             around.echoes = figure.GetEchoes();
     }
@@ -149,6 +160,24 @@ void StyleDoorScene::Update(float deltaTime)
 
     // Shadows only around the person, as far as they can be made out.
     SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f), 38.0f, 100.0f);
+}
+
+void StyleDoorScene::ShowWeather(const ZNSim::Object& object, const ZNVector3& feet, float seconds)
+{
+    const bool plays = simulation->IsPlaying();
+    above.Update(feet, object.velocity, GetCamera()->GetRight(), plays ? seconds * static_cast<float>(simulation->GetSpeed()) : 0.0f);
+    const LittleWeather& weather = above.Get();
+    ZNGraphicsContext::GetInstance().SetLittleWeather(weather);
+
+    const bool strikes = weather.flash > 0.0f;
+    glow->SetPosition(weather.cloud);
+    glow->SetColor(strikes ? ZNVector3(0.75f, 0.80f, 1.0f) : ZNVector3(1.0f, 0.78f, 0.42f));
+    glow->SetIntensity(strikes ? 10.0f * weather.flash : 5.0f * weather.sun);
+    glow->SetCastShadow(strikes || weather.sun > 0.0f);
+
+    if (above.HasStruck())
+        PlaySound(Sounds::Kind::Thunder, 1.0f, weather.strike);
+    LoopSound(Sounds::Kind::Rain, plays ? 0.55f * weather.rain : 0.0f, weather.cloud, seconds);
 }
 
 // The camera goes through the same door as the person, and until then sees them through its opening.
@@ -183,6 +212,21 @@ void StyleDoorScene::KeepBehind(const ZNVector3& now)
     cam.SetPosition(at);
 }
 
+void StyleDoorScene::OnKeyboardEvent(const KeyboardEvent& event)
+{
+    if (event.state != KEY_STATE::DOWN || event.type != KEY_TYPE::KEY_T)
+        return WorldScene::OnKeyboardEvent(event);
+    above.on = !above.on;
+}
+
+void StyleDoorScene::RenderBarExtras()
+{
+    ImGui::SameLine();
+    if (UILayout::Toggle("Weather", above.on))
+        above.on = !above.on;
+    ImGui::SetItemTooltip("T");
+}
+
 bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
 {
     UILayout::Value("Here", "%s", personStyle == DrawingStyle::Real ? "as it is" : personStyle == DrawingStyle::Comic ? "comic" : "sketch");
@@ -190,6 +234,14 @@ bool StyleDoorScene::RenderPanelControls(ZNSim::Simulation& sim)
     ImGui::SetItemTooltip("12 a second in the comic, 8 in the sketch, as in a film made by hand");
     UILayout::Checkbox("Drawn effects", &marks);
     ImGui::SetItemTooltip("The sounds of the feet, and in the comic also echoes and speed lines");
+    UILayout::Section("Weather");
+    UILayout::Checkbox("Above the tiger", &above.on);
+    int kind = static_cast<int>(above.kind);
+    if (UILayout::Choose("kind", { "Rain", "Snow", "Thunder", "Sun" }, kind))
+    {
+        above.kind = static_cast<CloudAbove::Kind>(kind);
+        above.on = true;
+    }
     RenderWalkHelp();
     return false;
 }

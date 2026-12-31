@@ -354,7 +354,10 @@ void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
         second = create(*other, 1);
     simulation = create(std::move(desc), 0);
     view.SetSpillLights(other ? lamps / 2 : lamps);
-    view.Build(simulation->GetWorld());
+    if (wantsRebuild)
+        view.Clear();   // the next Update() builds it. A large building takes seconds, so not twice
+    else
+        view.Build(simulation->GetWorld());
     if (second)
     {
         secondView = std::make_unique<ZNWorldView>(*this);
@@ -696,14 +699,15 @@ void WorldScene::AddSound(const char* look, Sounds::Kind kind, float loud)
     if (!sounds)
         sounds = Sounds::Get();
     hitSounds[look] = { kind, loud };
+    sounds->Prepare(kind);
 }
 
-// Quieter from further away, from the side it is on, and lower while time is slow.
-void WorldScene::PlaySound(Sounds::Kind kind, float volume, const ZNVector3& where)
+// Quieter from further away, and from the side it is on.
+bool WorldScene::Hear(Sounds::Kind kind, const ZNVector3& where, float& volume, float& pan) const
 {
     const ZNCamera* cam = GetCamera();
     if (!sounds || !simulation || !cam)
-        return;
+        return false;
     const ZNVector3 to = where - cam->GetPosition();
     const float distance = to.Length();
     constexpr float kNear = 5.0f;
@@ -711,9 +715,28 @@ void WorldScene::PlaySound(Sounds::Kind kind, float volume, const ZNVector3& whe
     const ZNSim::World& world = simulation->GetWorld();
     const bool through = kind != Sounds::Kind::Splash &&
                          (ZNSim::WaterAt(world, where) == nullptr) != (ZNSim::WaterAt(world, cam->GetPosition()) == nullptr);
-    sounds->Play(kind, (through ? 0.4f : 1.0f) * volume * (std::min)(1.0f, kNear / (std::max)(distance, 0.01f)),
-                 0.8f * ZNVector3::Dot(to, cam->GetRight()) / (std::max)(distance, 1.0f),
-                 std::clamp(static_cast<float>(simulation->GetSpeed()), 0.25f, 1.0f));
+    volume *= (through ? 0.4f : 1.0f) * (std::min)(1.0f, kNear / (std::max)(distance, 0.01f));
+    pan = 0.8f * ZNVector3::Dot(to, cam->GetRight()) / (std::max)(distance, 1.0f);
+    return true;
+}
+
+// Lower while time is slow.
+void WorldScene::PlaySound(Sounds::Kind kind, float volume, const ZNVector3& where)
+{
+    if (float pan; Hear(kind, where, volume, pan))
+        sounds->Play(kind, volume, pan, std::clamp(static_cast<float>(simulation->GetSpeed()), 0.25f, 1.0f));
+}
+
+void WorldScene::LoopSound(Sounds::Kind kind, float volume, const ZNVector3& where, float seconds)
+{
+    if (float pan; Hear(kind, where, volume, pan))
+        sounds->Loop(kind, volume, pan, seconds);
+}
+
+void WorldScene::Leave()
+{
+    if (sounds)
+        sounds->StopLoops();
 }
 
 void WorldScene::PlayHits()

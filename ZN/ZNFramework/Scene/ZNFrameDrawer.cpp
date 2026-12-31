@@ -57,7 +57,7 @@ void ZNFrameDrawer::Draw(ZNRenderCommands& commands, ZNScene* scene, ZNRenderTex
 	if (drawn)
 	{
 		commands.StartPart("Drawing");
-		drawing->Draw(commands, *picture, surfaces.baseColor, surfaces.normal, surfaces.worldPosition, *drawnPicture);
+		drawing->Draw(commands, *picture, surfaces, *drawnPicture);
 	}
 	commands.StartPart("Antialiasing");
 	antialias->Draw(commands, drawn ? *drawnPicture : *picture, screen);

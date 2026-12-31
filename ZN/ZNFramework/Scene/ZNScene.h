@@ -35,14 +35,8 @@ namespace ZNFramework
 
 		virtual void Initialize() {}
 		virtual void Update(float deltaTime);
+		virtual void Leave() {}        // another scene is shown from now on
 		void SyncGraphicsContext();    // hands camera and lights to ZNGraphicsContext
-		// What is in the way of lamps: once a frame, before those below.
-		void FindLampCasters() const;
-		// Another number when the shadows may look different: of this lamp, and in this view.
-		uint64 GetLampShadowVersion(const ZNPointLight& light) const;
-		uint64 GetLampShadowVersion(const ZNMatrix4& viewProjection) const;
-		// Those that can be in this view: by mesh, with all places it is at.
-		void ForEachLampCaster(const ZNMatrix4& viewProjection, const std::function<void(ZNMesh&, const std::vector<ZNMatrix4>&)>& draw) const;
 		// Drawn by the scene itself with the shared commands: behind all objects, over the sky.
 		virtual void DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target) const {}
 		virtual void RenderUI() {}     // the scene's own panel, and its part of the shared ones
@@ -204,10 +198,6 @@ namespace ZNFramework
 					action(slot.obj.get());
 		}
 		void RebuildEnumeration(std::vector<ZNGameObject*>& out, bool forward) const;
-
-		struct LampCaster { ZNMesh* mesh; ZNMatrix4 world; ZNVector3 middle; float radius; uint64 version; };
-		mutable std::vector<LampCaster> lampCasters;
-		mutable bool lampCastersSorted = false;
 
 		std::vector<DebugCameraEntry> debugCameras;
 

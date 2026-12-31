@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include "ZNFramework/Graphics/DrawingMarks.h"
+#include "ZNFramework/Graphics/LittleWeather.h"
 #include "ZNFramework/Graphics/StyleDoors.h"
 #include "ZNFramework/Math/ZNVector3.h"
 
@@ -119,6 +120,8 @@ namespace ZNFramework
         // Echoes, speed lines and sounds where the style is Comic. The meshes stay with the scene.
         void SetDrawingMarks(const DrawingMarks& marks) { drawingMarks = marks; }
         const DrawingMarks& GetDrawingMarks() const { return drawingMarks; }
+        void SetLittleWeather(const LittleWeather& weather) { littleWeather = weather; }
+        const LittleWeather& GetLittleWeather() const { return littleWeather; }
 
         // How far from corners of rooms and below furniture it still gets darker, m. Set per scene by ZNScene::SetSoftCorners.
         void  SetSoftCorners(float metres) { softCorners = metres; }
@@ -137,6 +140,7 @@ namespace ZNFramework
         UnderWater underWater;
         StyleDoors styleDoors;
         DrawingMarks drawingMarks;
+        LittleWeather littleWeather;
         float waterTime = 0.f;
         float softCorners = 0.0f;
         bool instancingEnabled = true;

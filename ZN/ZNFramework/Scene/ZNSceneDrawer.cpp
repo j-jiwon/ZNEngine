@@ -15,6 +15,7 @@
 #include "ZNFramework/Graphics/ZNRenderCommands.h"
 #include "ZNFramework/Graphics/ZNRenderTexture.h"
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <utility>
 
@@ -101,7 +102,8 @@ namespace
 }
 
 ZNSceneDrawer::ZNSceneDrawer(uint32 width, uint32 height)
-	: byEye(std::make_unique<Seen>(width, height))
+	: solids(std::make_unique<ZNDrawList>())
+	, byEye(std::make_unique<Seen>(width, height))
 	, shadowMap(Platform::CreateRenderTexture(ZNDirectionalLight::kShadowMapSize, ZNDirectionalLight::kShadowMapSize, TextureFormat::Depth))
 	, casters(Platform::CreatePipeline({ L"shadow_depth_instanced.hlsli", TextureFormat::Depth, BlendMode::None, DepthMode::Write }))
 	, solid(Platform::CreatePipeline(SurfacePipeline(false, false)))
@@ -172,6 +174,7 @@ void ZNSceneDrawer::Draw(ZNRenderCommands& commands, const ZNScene& scene, ZNRen
 		return;
 	}
 
+	solids->Collect(scene.GetGameObjects());
 	lampShadows->Prepare(commands);
 	spotShadows->Prepare(commands);
 	DrawShadows(commands, scene);
@@ -254,28 +257,34 @@ void ZNSceneDrawer::DrawSeen(ZNRenderCommands& commands, const ZNScene& scene, Z
 
 void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene)
 {
+	using Kind = ZNDrawList::Kind;
 	commands.StartPart("Shadow of the sun");
-	commands.Begin({}, shadowMap.get(), true);
-	if (const ZNDirectionalLight* sun = scene.GetDirectionalLight())
-		DrawCasters(commands, scene, sun->GetLightViewProjectionMatrix(), false);
-	commands.End();
+	const ZNDirectionalLight* const sun = scene.GetDirectionalLight();
+	const ZNMatrix4 bySun = sun ? sun->GetLightViewProjectionMatrix() : ZNMatrix4();
+	const uint64 inSun = sun ? solids->GetVersion(Kind::BlocksSun, bySun) : 0;
+	if (!sunDrawn || inSun != sunVersion || memcmp(&bySun, &sunView, sizeof(bySun)) != 0)
+	{
+		commands.Begin({}, shadowMap.get(), true);
+		if (sun)
+			DrawCasters(commands, bySun, Kind::BlocksSun);
+		commands.End();
+		sunDrawn = true;
+		sunVersion = inSun;
+		sunView = bySun;
+	}
 
 	commands.StartPart("Shadows of lamps");
 	const auto& lights = scene.GetPointLights();
-	const bool any = std::any_of(lights.begin(), lights.end(), [](const ZNPointLight* light) {
-		return light && light->GetCastShadow() && light->GetIntensity() > 0.0f; });
 	const auto& spots = scene.GetSpotLights();
 	const Snowfall& falling = scene.GetSnowfall();
 	const bool snows = falling.flakes > 0 || falling.pile > 0.0f;
-	if (any || snows || std::any_of(spots.begin(), spots.end(), ZNSpotShadows::CastsShadow))
-		scene.FindLampCasters();
 	lampShadows->Update(commands, lights, {
-		[&](const ZNPointLight& light) { return scene.GetLampShadowVersion(light); },
-		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
-		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } });
+		[&](const ZNPointLight& light) { return solids->GetVersion(light); },
+		[&](const ZNMatrix4& viewProjection) { return solids->GetVersion(Kind::BlocksLamps, viewProjection); },
+		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, viewProjection, Kind::BlocksLamps); } });
 	const ZNSpotShadows::Casters inTheWay = {
-		[&](const ZNMatrix4& viewProjection) { return scene.GetLampShadowVersion(viewProjection); },
-		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, scene, viewProjection, true); } };
+		[&](const ZNMatrix4& viewProjection) { return solids->GetVersion(Kind::BlocksLamps, viewProjection); },
+		[&](const ZNMatrix4& viewProjection) { DrawCasters(commands, viewProjection, Kind::BlocksLamps); } };
 	spotShadows->Update(commands, spots, inTheWay);
 	if (snows)
 	{
@@ -285,35 +294,16 @@ void ZNSceneDrawer::DrawShadows(ZNRenderCommands& commands, const ZNScene& scene
 	}
 }
 
-void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNScene& scene, const ZNMatrix4& viewProjection, bool ofLamp)
+void ZNSceneDrawer::DrawCasters(ZNRenderCommands& commands, const ZNMatrix4& viewProjection, ZNDrawList::Kind kind)
 {
 	commands.SetPipeline(*casters);
-	const auto draw = [&](const ZNMesh& mesh, const std::vector<ZNMatrix4>& worlds) {
-		::Draw(commands, mesh, worlds, 3, [&] { commands.SetConstants(0, &viewProjection, sizeof(viewProjection)); });
-	};
-	if (ofLamp)
-	{
-		scene.ForEachLampCaster(viewProjection, draw);
-		return;
-	}
-	std::map<const ZNMesh*, std::vector<ZNMatrix4>> groups;
-	for (const ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object) && object->GetCastShadow())
-			groups[object->GetMesh()].push_back(object->GetWorldMatrix());
-	for (const auto& [mesh, worlds] : groups)
-		draw(*mesh, worlds);
+	solids->ForEach(kind, viewProjection, nullptr, 0.0f, [&](const ZNDrawList::Batch& batch) {
+		::Draw(commands, *batch.mesh, batch.worlds, 3, [&] { commands.SetConstants(0, &viewProjection, sizeof(viewProjection)); });
+	});
 }
 
 void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scene, ZNCamera& camera, Seen& seen, bool worn)
 {
-	// What looks the same is drawn together.
-	std::map<std::tuple<const ZNMesh*, const ZNMaterial*, bool>, std::vector<ZNMatrix4>> groups;
-	for (const ZNGameObject* object : scene.GetGameObjects())
-		if (IsShown(*object) && object->IsOnlyInMirrors() == worn)
-			groups[{ object->GetMesh(), object->GetMaterial(), IsSelected(*object) }].push_back(object->GetWorldMatrix());
-	if (worn && groups.empty())
-		return;
-
 	const ViewConstants view = { camera.ViewMatrix(), camera.ProjectionMatrix() };
 	std::vector<ZNRenderTexture*> targets;
 	for (const auto& surface : seen.surfaces)
@@ -321,15 +311,17 @@ void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scen
 
 	commands.Begin(targets, seen.depth.get(), !worn);
 	commands.SetPipeline(ZNGraphicsContext::GetInstance().IsWireframe() ? *wires : scene.HidesBackFaces() ? *solidFront : *solid);
-	for (const auto& [look, worlds] : groups)
-	{
-		const ZNMaterial& material = *std::get<1>(look);
-		const MaterialParams params = ParamsOf(material, std::get<2>(look));
+	const ZNVector3 eye = camera.GetPosition();
+	const bool flat = view.projection._44 > 0.5f;   // orthographic: nothing gets smaller further away
+	const float pixel = flat ? 0.0f : 1.0f / (view.projection._22 * seen.depth->GetHeight());   // half of one, 1 m away
+	solids->ForEach(worn ? ZNDrawList::Kind::OnlyInMirrors : ZNDrawList::Kind::Seen, view.view * view.projection, &eye, pixel, [&](const ZNDrawList::Batch& batch) {
+		const ZNMaterial& material = *batch.material;
+		const MaterialParams params = ParamsOf(material, batch.selected);
 		const auto setTexture = [&](uint32 slot, TextureType type, const ZNTexture& otherwise) {
 			const ZNTexture* texture = material.GetTexture(type);
 			commands.SetTexture(slot, texture ? *texture : otherwise);
 		};
-		::Draw(commands, *std::get<0>(look), worlds, 3, [&] {
+		::Draw(commands, *batch.mesh, batch.worlds, 3, [&] {
 			commands.SetConstants(0, &view, sizeof(view));
 			commands.SetConstants(1, &params, sizeof(params));
 			SetAlbedo(commands, material, *black);
@@ -337,7 +329,7 @@ void ZNSceneDrawer::DrawSurfaces(ZNRenderCommands& commands, const ZNScene& scen
 			setTexture(2, TextureType::ARM, *black);
 			setTexture(4, TextureType::Emissive, *white);   // so that a color alone is enough
 		});
-	}
+	});
 	commands.End();
 }
 
