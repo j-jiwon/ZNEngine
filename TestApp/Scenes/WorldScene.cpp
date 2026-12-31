@@ -354,7 +354,10 @@ void WorldScene::Start(ZNSim::WorldDesc desc, const ZNSim::WorldDesc* other)
         second = create(*other, 1);
     simulation = create(std::move(desc), 0);
     view.SetSpillLights(other ? lamps / 2 : lamps);
-    view.Build(simulation->GetWorld());
+    if (wantsRebuild)
+        view.Clear();   // the next Update() builds it. A large building takes seconds, so not twice
+    else
+        view.Build(simulation->GetWorld());
     if (second)
     {
         secondView = std::make_unique<ZNWorldView>(*this);

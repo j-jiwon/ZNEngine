@@ -253,6 +253,8 @@ float LampLight(float3 at, float3 normal, PointLightData lamp, float distance, f
     }
     [branch] if (found < 0.5f)
         return 1.f;
+    [branch] if (found > kSearch - 0.5f)
+        return 0.f;   // nothing but shade around: another room, mostly
     const float part = max(total / found, 0.05f);   // of the way, where the thing in between is
     const float radius = clamp(kLamp * (1.f - part) / part, 1.2f * texel, 0.25f);
 
@@ -413,7 +415,7 @@ float4 PS_Main(VS_OUT input) : SV_Target
                                     pt.attenuationQuadratic * ptDist * ptDist);
 
         // Really skipped where no light arrives: looking for shadows takes far longer than all the rest.
-        [branch] if (falloff > 0.0f && dot(N, L_pt) > 0.0f)
+        [branch] if (falloff * atten * pt.intensity > 0.002f && dot(N, L_pt) > 0.0f)
         {
             [branch] if (pt.shadow >= 0)
                 atten *= LampLight(worldPos, N, pt, ptDist, PixelNoise(input.pos.xy));

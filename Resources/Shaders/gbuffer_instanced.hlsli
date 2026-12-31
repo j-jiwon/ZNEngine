@@ -11,5 +11,5 @@ cbuffer cbViewProj : register(b0)
 
 VS_OUT VS_Main(VS_IN input, uint instanceID : SV_InstanceID)
 {
-    return Place(input, GetInstanceWorld(instanceID));
+    return Place(input, instanceID);
 }

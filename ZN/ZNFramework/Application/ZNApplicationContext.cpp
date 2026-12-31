@@ -4,6 +4,7 @@
 #include "ZNFramework/Scene/ZNScene.h"
 #include "ZNFramework/Window/ZNWindow.h"
 #include <imgui.h>
+#include <utility>
 
 using namespace ZNFramework;
 
@@ -58,6 +59,8 @@ void ZNApplicationContext::OnKeyboardEvent(KeyboardEvent event)
 
 void ZNApplicationContext::UpdateScene(float seconds)
 {
+	if (beforeNextFrame)
+		std::exchange(beforeNextFrame, nullptr)();
 	if (!currentScene)
 		return;
 

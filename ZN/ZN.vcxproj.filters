@@ -545,12 +545,18 @@
     <ClInclude Include="ZNFramework\Scene\ZNScene.h">
       <Filter>Scene</Filter>
     </ClInclude>
+    <ClCompile Include="ZNFramework\Scene\ZNDrawList.cpp">
+      <Filter>Scene</Filter>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Scene\ZNSceneDrawer.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
     <ClCompile Include="ZNFramework\Scene\ZNFrameDrawer.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClInclude Include="ZNFramework\Scene\ZNDrawList.h">
+      <Filter>Scene</Filter>
+    </ClInclude>
     <ClInclude Include="ZNFramework\Scene\ZNSceneDrawer.h">
       <Filter>Scene</Filter>
     </ClInclude>

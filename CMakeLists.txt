@@ -40,6 +40,7 @@ endfunction()
 file(GLOB_RECURSE JOLT_FILES CONFIGURE_DEPENDS ZN/ZNFramework/ThirdParty/Jolt/*.cpp ZN/ZNFramework/ThirdParty/Jolt/*.h ZN/ZNFramework/ThirdParty/Jolt/*.inl)
 list(FILTER JOLT_FILES EXCLUDE REGEX "/Jolt/(Compute/(DX12|VK|MTL)|Shaders)/")
 add_library(Jolt STATIC ${JOLT_FILES})
+optimize_always(${JOLT_FILES})
 target_include_directories(Jolt PUBLIC ZN/ZNFramework/ThirdParty)
 target_compile_definitions(Jolt PUBLIC JPH_CROSS_PLATFORM_DETERMINISTIC $<$<CONFIG:Debug>:JPH_DEBUG>)
 
@@ -79,7 +80,7 @@ if(APPLE)
 	set(SHADERS "${CMAKE_SOURCE_DIR}/Resources/Shaders")
 	file(GLOB SHADER_FILES CONFIGURE_DEPENDS "${SHADERS}/*.hlsli")
 	set(METAL_FILES)
-	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_blur deferred_lighting water volume
+	foreach(name shadow_depth_instanced gbuffer_instanced occlusion occlusion_small occlusion_wide occlusion_blur deferred_lighting water volume
 			skybox_resolve skybox_background ibl_irradiance ibl_prefilter ibl_brdf_lut
 			bloom_threshold bloom_downsample bloom_upsample tonemap drawing drawing_echo drawing_words drawing_cloud drawing_cloud_solid drawing_drops drawing_bolt antialias globe globe_sky globe_sea season planet orbit weather_air weather_step wind_lines mirror snowfall snow_haze snow_haze_blur snow_open snow_settle snow_press snow_dust snow_ground
 			forward_pbr_instanced forward_lit forward_unlit screen_unlit grid)
@@ -131,6 +132,12 @@ optimize_always(
 	ZN/ZNFramework/Graphics/ZNMeshFactory.cpp
 	ZN/ZNFramework/Scene/WaterMesh.cpp
 	ZN/ZNFramework/Scene/BasinMesh.cpp
+	ZN/ZNFramework/Scene/ZNDrawList.cpp
+	ZN/ZNFramework/Scene/ZNGameObject.cpp
+	ZN/ZNFramework/Scene/ZNScene.cpp
+	ZN/ZNFramework/Scene/ZNSceneDrawer.cpp
+	ZN/ZNFramework/Scene/ZNWorldView.cpp
+	TestApp/Scenes/BuildingScene.cpp
 	TestApp/Scenes/Hero.cpp
 	TestApp/Scenes/WeatherSounds.cpp)
 
