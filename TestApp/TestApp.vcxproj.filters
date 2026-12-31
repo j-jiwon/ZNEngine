@@ -112,7 +112,13 @@
     <ClCompile Include="Scenes\Sounds.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClCompile Include="Scenes\WeatherSounds.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClInclude Include="Scenes\Sounds.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\WeatherSounds.h">
       <Filter>Scenes</Filter>
     </ClInclude>
     <ClCompile Include="Scenes\TestGameScene.cpp">

@@ -138,7 +138,8 @@ optimize_always(
 	ZN/ZNFramework/Scene/ZNSceneDrawer.cpp
 	ZN/ZNFramework/Scene/ZNWorldView.cpp
 	TestApp/Scenes/BuildingScene.cpp
-	TestApp/Scenes/Hero.cpp)
+	TestApp/Scenes/Hero.cpp
+	TestApp/Scenes/WeatherSounds.cpp)
 
 # ---- TestApp: the scenes.
 file(GLOB_RECURSE APP_FILES CONFIGURE_DEPENDS TestApp/*.cpp TestApp/*.h)

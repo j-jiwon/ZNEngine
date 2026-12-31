@@ -35,6 +35,7 @@ namespace ZNFramework
 
 		virtual void Initialize() {}
 		virtual void Update(float deltaTime);
+		virtual void Leave() {}        // another scene is shown from now on
 		void SyncGraphicsContext();    // hands camera and lights to ZNGraphicsContext
 		// Drawn by the scene itself with the shared commands: behind all objects, over the sky.
 		virtual void DrawScenery(ZNRenderCommands& commands, ZNRenderTexture& target) const {}

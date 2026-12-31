@@ -150,6 +150,13 @@
     <ClCompile Include="Scenes\CloudAbove.cpp" />
     <ClCompile Include="Scenes\StyleDoorScene.cpp" />
     <ClCompile Include="Scenes\Sounds.cpp" />
+    <ClCompile Include="Scenes\WeatherSounds.cpp">
+      <!-- Calculates half a minute of sound when a scene opens -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="UI\SceneDebugUI.cpp" />
     <ClCompile Include="UI\UILayout.cpp" />
     <ClCompile Include="Scenes\SceneModels.cpp" />
@@ -185,6 +192,7 @@
     <ClInclude Include="Scenes\Flight.h" />
     <ClInclude Include="Scenes\StyleDoorScene.h" />
     <ClInclude Include="Scenes\Sounds.h" />
+    <ClInclude Include="Scenes\WeatherSounds.h" />
     <ClInclude Include="UI\SceneDebugUI.h" />
     <ClInclude Include="Scenes\SceneManager.h" />
     <ClInclude Include="Scenes\SceneModels.h" />

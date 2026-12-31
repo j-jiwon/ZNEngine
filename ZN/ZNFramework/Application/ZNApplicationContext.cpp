@@ -10,6 +10,8 @@ using namespace ZNFramework;
 
 void ZNApplicationContext::SetScene(ZNScene* scene)
 {
+	if (currentScene && currentScene != scene)
+		currentScene->Leave();
 	currentScene = scene;
 	ZNScene::SetActiveScene(scene);
 	if (!scene)
