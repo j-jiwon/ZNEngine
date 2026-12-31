@@ -57,9 +57,11 @@ float Sunlight(float3 at, float3 normal, float noise)
     }
     if (found < 0.5f)
         return 1.f;
+    // Fades out where the map ends.
+    const float inside = saturate(20.f * (1.f - max(abs(clip.x), abs(clip.y))));
     if (found > kSearch - 0.5f)
-        return 0.f;
-    const float radius = clamp(0.035f * total / found, 1.3f * texel, kWidest);
+        return 1.f - inside;
+    const float radius = clamp(0.013f * total / found, 1.3f * texel, kWidest);
 
     static const int kSamples = 20;
     float sun = 0.f;
@@ -70,7 +72,7 @@ float Sunlight(float3 at, float3 normal, float noise)
         const float  mine = clip.z + (dot(off, rise) - bias) * scale.z;
         sun += shadowMap.SampleCmpLevelZero(shadowSampler, uv + off * metre * float2(1.f, -1.f), mine);
     }
-    return sun / kSamples;
+    return lerp(1.f, sun / kSamples, inside);
 }
 
 // From the four closest of the small picture that show the same surface.

@@ -5,7 +5,8 @@
 
 namespace ZNFramework
 {
+	enum class DownloadResult { Done, NotThere, Failed };   // failed: another time it may work
+
 	// What is at this address (https). Waits for it, some seconds at most: not for the thread that draws.
-	// False when it cannot be reached or is not there.
-	bool Download(const std::string& url, std::vector<uint8>& bytes);
+	DownloadResult Download(const std::string& url, std::vector<uint8>& bytes);
 }

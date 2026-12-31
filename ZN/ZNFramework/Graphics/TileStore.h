@@ -16,17 +16,17 @@ namespace ZNFramework
 	public:
 		struct Options
 		{
-			std::string           address;       // see TileLoader
-			std::filesystem::path folder;
-			uint32                finest;        // zoom
-			size_t                most;          // to keep in memory
+			std::vector<TileSource> sources;   // see SourceOf
+			size_t                  most;      // to keep in memory
 		};
-		// Throws when the bytes are of no use.
-		using Make = std::function<std::unique_ptr<Content>(const TileKey&, const std::vector<uint8>&)>;
+		// Throws when the bytes are of no use. Nothing: a part of the square is missing in it.
+		using Make = std::function<std::unique_ptr<Content>(const TileSource&, const TileKey&, const std::vector<uint8>&)>;
 
 		TileStore(const Options& inOptions, Make inMake)
-			: finest(inOptions.finest), most(inOptions.most), make(std::move(inMake)), loader(inOptions.address, inOptions.folder)
+			: sources(inOptions.sources), most(inOptions.most), make(std::move(inMake)), loader(inOptions.sources)
 		{
+			for (const TileSource& source : sources)
+				finest = std::max(finest, source.finest);
 		}
 
 		struct Found { const Content* content = nullptr; double age = 0.0; };   // seconds it has been there
@@ -38,22 +38,35 @@ namespace ZNFramework
 		// Asks for the best one for this square, and for some between it and the zoom that is there, so that
 		// there is something soon and also when the view moves away.
 		void AskFor(const TileKey& tile, bool isAny, uint32 zoomThere);
+		// Asks for one that will be needed soon, after all others.
+		void AskAhead(const TileKey& tile);
 		// Once a frame, before Find: takes a few of what came in, so that no frame takes long, and forgets
 		// what is no longer looked at. The graphics card must be done with the last frame.
 		void Update(double seconds);
 
 		uint32 GetFinest() const    { return finest; }
+		uint32 GetFinestEverywhere() const { return sources.front().finest; }
+		// How fine it gets at this place, as far as is known.
+		uint32 GetFinestAt(const LongitudeLatitude& place) const;
+		// Of those whose tiles were found in the last frame.
+		std::vector<std::string> GetCredits() const;
 		size_t CountReady() const   { return ready; }
-		size_t CountWaiting() const { return tiles.size() - ready; }
+		size_t CountWaiting() const
+		{
+			return std::count_if(tiles.begin(), tiles.end(), [](const auto& entry) { return entry.second.state == State::Waiting || entry.second.state == State::Failed; });
+		}
 		bool   IsOffline() const    { return offline; }
 
 	private:
 		static constexpr double kRetrySeconds = 15.0;
 		static constexpr double kSecondsPerFrame = 0.003;
 
+		enum class State { Waiting, Failed, Ready, Incomplete, NotThere };
 		struct Tile
 		{
 			std::unique_ptr<Content> content;
+			const TileSource* source = nullptr;
+			State  state = State::Waiting;
 			double since = 0.0;      // when it came
 			double retry = 0.0;      // when to ask again after it failed
 			uint64 asked = 0;        // the last frame
@@ -61,8 +74,12 @@ namespace ZNFramework
 		};
 		void Take(const TileLoader::Arrival& arrival);
 		void Forget();
+		// The finest one there is for this square. While it is not known whether a source has anything here,
+		// asks for its coarsest one first: outside of a country none of the many finer ones is there.
+		TileKey Best(const TileKey& tile);
 
-		uint32 finest;
+		std::vector<TileSource> sources;
+		uint32 finest = 0;
 		size_t most;
 		Make   make;
 		std::map<TileKey, Tile> tiles;
@@ -80,6 +97,8 @@ namespace ZNFramework
 		if (found == tiles.end() || !found->second.content)
 			return {};
 		found->second.asked = frame;
+		if (!found->second.source)
+			found->second.source = &SourceOf(sources, key);
 		return { found->second.content.get(), time - found->second.since };
 	}
 
@@ -90,19 +109,65 @@ namespace ZNFramework
 		Tile& tile = found->second;
 		tile.urgency = tile.asked == frame ? std::max(tile.urgency, urgency) : urgency;
 		tile.asked = frame;
-		if (isNew || (!tile.content && tile.retry > 0.0 && time >= tile.retry))
+		if (isNew || (tile.state == State::Failed && time >= tile.retry))
 		{
-			tile.retry = 0.0;
+			tile.state = State::Waiting;
 			loader.Want(key);
 		}
 	}
 
 	template <typename Content>
+	TileKey TileStore<Content>::Best(const TileKey& tile)
+	{
+		const TileSource& source = SourceOf(sources, tile);
+		if (source.first == 0)
+			return tile.Above(source.finest);
+		const TileKey first = tile.Above(source.first);
+		const auto state = [this](const TileKey& key) {
+			const auto found = tiles.find(key);
+			return found == tiles.end() ? State::Waiting : found->second.state;
+		};
+		if (const State there = state(first); there == State::Ready || there == State::Incomplete)
+			for (TileKey key = tile.Above(source.finest); key.zoom >= source.first; key = key.Parent())
+				if (const State of = state(key); of != State::NotThere && of != State::Incomplete)
+					return key;
+		Ask(first, 1);   // also so that it is not forgotten
+		return tile.Above(std::min(sources.front().finest, source.first - 1));
+	}
+
+	template <typename Content>
+	void TileStore<Content>::AskAhead(const TileKey& tile)
+	{
+		if (Best(tile) == tile)
+			Ask(tile, 0);
+	}
+
+	template <typename Content>
+	uint32 TileStore<Content>::GetFinestAt(const LongitudeLatitude& place) const
+	{
+		double x, y;
+		const TileKey tile = TileAt(place, finest, x, y);
+		const TileSource& source = SourceOf(sources, tile);
+		const auto found = source.first == 0 ? tiles.end() : tiles.find(tile.Above(source.first));
+		const bool isNone = found != tiles.end() && (found->second.state == State::NotThere || found->second.state == State::Failed);
+		return isNone ? sources.front().finest : source.finest;
+	}
+
+	template <typename Content>
+	std::vector<std::string> TileStore<Content>::GetCredits() const
+	{
+		std::vector<std::string> credits;
+		for (const TileSource& source : sources)
+			if (std::any_of(tiles.begin(), tiles.end(), [&](const auto& entry) {
+				return entry.second.source == &source && entry.second.content && entry.second.asked + 1 >= frame; }))
+				credits.push_back(source.credit);
+		return credits;
+	}
+
+	template <typename Content>
 	void TileStore<Content>::AskFor(const TileKey& tile, bool isAny, uint32 zoomThere)
 	{
-		TileKey best = tile;
-		while (best.zoom > finest)
-			best = best.Parent();
+		const TileKey best = Best(tile);
 		for (TileKey key = best; !isAny || key.zoom > zoomThere; key = key.Parent())
 		{
 			if (key.zoom == best.zoom || key.zoom % 3 == 0)
@@ -142,7 +207,12 @@ namespace ZNFramework
 		if (found == tiles.end())
 			return;
 		Tile& tile = found->second;
-		offline = arrival.bytes.empty();
+		offline = arrival.result == DownloadResult::Failed;
+		if (arrival.result == DownloadResult::NotThere)
+		{
+			tile.state = State::NotThere;
+			return;
+		}
 		if (!offline && tile.asked + 1 < frame)   // looked past already, but it is in the folder now
 		{
 			tiles.erase(found);
@@ -151,12 +221,14 @@ namespace ZNFramework
 		if (!offline)
 			try
 			{
-				tile.content = make(arrival.tile, arrival.bytes);
+				tile.content = make(SourceOf(sources, arrival.tile), arrival.tile, arrival.bytes);
 				tile.since = time;
-				++ready;
+				tile.state = tile.content ? State::Ready : State::Incomplete;
+				ready += tile.content ? 1 : 0;
 				return;
 			}
 			catch (const std::exception&) {}
+		tile.state = State::Failed;
 		tile.retry = time + kRetrySeconds;
 	}
 

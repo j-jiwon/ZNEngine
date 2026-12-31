@@ -18,6 +18,9 @@
     <ClCompile Include="ZNFramework\Globe\Earth.cpp">
       <Filter>Globe</Filter>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\TileSource.cpp">
+      <Filter>Globe</Filter>
+    </ClCompile>
     <ClCompile Include="ZNFramework\Globe\GlobePatches.cpp">
       <Filter>Globe</Filter>
     </ClCompile>
@@ -70,6 +73,9 @@
       <Filter>Globe</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Globe\Earth.h">
+      <Filter>Globe</Filter>
+    </ClInclude>
+    <ClInclude Include="ZNFramework\Globe\TileSource.h">
       <Filter>Globe</Filter>
     </ClInclude>
     <ClInclude Include="ZNFramework\Globe\GlobePatches.h">

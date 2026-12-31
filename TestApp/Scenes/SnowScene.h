@@ -1,4 +1,5 @@
 #pragma once
+#include "ParkedCar.h"
 #include "SantaHat.h"
 #include "WorldScene.h"
 #include "ZNFramework/Graphics/Snowfall.h"
@@ -46,8 +47,6 @@ private:
     ZNFramework::ZNSpotLight* lamp = nullptr;
     std::vector<ZNFramework::ZNSpotLight*> headlights, windows;
 
-    std::vector<std::unique_ptr<ZNFramework::ZNMesh>>     carMeshes;
-    std::vector<std::unique_ptr<ZNFramework::ZNMaterial>> carMaterials;
-    ZNFramework::ZNMaterial*                              carGlass[2] = {};   // headlights, tail lights; in carMaterials
-    std::unique_ptr<ZNFramework::ZNShader>                carShader;
+    ParkedCar car;
+    ZNFramework::ZNMaterial *headlightGlass = nullptr, *tailGlass = nullptr;
 };

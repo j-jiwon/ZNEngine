@@ -158,8 +158,8 @@ void StyleDoorScene::Update(float deltaTime)
     }
     ZNGraphicsContext::GetInstance().SetDrawingMarks(around);
 
-    // Shadows only where the person is, in steps so that their edges do not crawl.
-    SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f + 4.0f), 14.0f, 60.0f);
+    // Shadows only around the person, as far as they can be made out.
+    SetShadowArea(ZNVector3(std::round(now.x / 2.0f) * 2.0f, 0.0f, std::round(now.z / 2.0f) * 2.0f), 38.0f, 100.0f);
 }
 
 void StyleDoorScene::ShowWeather(const ZNSim::Object& object, const ZNVector3& feet, float seconds)

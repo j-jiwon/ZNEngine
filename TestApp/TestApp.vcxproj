@@ -139,6 +139,14 @@
     <ClCompile Include="Scenes\EarthScene.cpp" />
     <ClCompile Include="Scenes\SnowScene.cpp" />
     <ClCompile Include="Scenes\IndoorScene.cpp" />
+    <ClCompile Include="Scenes\GroundSources.cpp" />
+    <ClCompile Include="Scenes\ParkedCar.cpp">
+      <!-- Its shape is worked out when the scene opens: slow without optimization -->
+      <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">Default</BasicRuntimeChecks>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
+      <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
+    </ClCompile>
     <ClCompile Include="Scenes\Hero.cpp">
       <!-- Bends thousands of points for every picture: slow without optimization -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -187,6 +195,9 @@
     <ClInclude Include="Scenes\SnowScene.h" />
     <ClInclude Include="Scenes\IndoorScene.h" />
     <ClInclude Include="Scenes\Hero.h" />
+    <ClInclude Include="Scenes\GroundSources.h" />
+    <ClInclude Include="Scenes\ParkedCar.h" />
+    <ClInclude Include="Scenes\Wrap.h" />
     <ClInclude Include="Scenes\SantaHat.h" />
     <ClInclude Include="Scenes\CloudAbove.h" />
     <ClInclude Include="Scenes\Flight.h" />

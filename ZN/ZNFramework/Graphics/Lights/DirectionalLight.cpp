@@ -97,6 +97,10 @@ ZNMatrix4 DirectionalLight::GetLightViewMatrix() const
 	float tx = -(xAxis.x * lightPos.x + xAxis.y * lightPos.y + xAxis.z * lightPos.z);
 	float ty = -(yAxis.x * lightPos.x + yAxis.y * lightPos.y + yAxis.z * lightPos.z);
 	float tz = -(zAxis.x * lightPos.x + zAxis.y * lightPos.y + zAxis.z * lightPos.z);
+	// In whole points of the map, so that edges of shadows do not crawl when its middle moves.
+	const float point = shadowOrthoSize / kShadowMapSize;
+	tx = std::round(tx / point) * point;
+	ty = std::round(ty / point) * point;
 
 	// Row-major view matrix for mul(v, M) in HLSL
 	// For row-vector multiplication: result[j] = sum_i(v[i] * M[i][j])

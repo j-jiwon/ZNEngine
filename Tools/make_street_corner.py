@@ -176,6 +176,10 @@ def post(name, look, x, z, bottom, top, radius, **more):
 
 def base():
     box("table", "table", (-40, -1.5, -40), (40, -1.1, 40))
+    for edge in (1, 2):   # to step up from the table, in front and on the right
+        out = HALF + 0.35 + 0.35 * edge
+        box(f"step_front_{edge}", "base", (-1.6, -1.1, -out), (1.6, -0.22 - 0.29 * edge, -out + 0.35))
+        box(f"step_right_{edge}", "base", (out - 0.35, -1.1, -1.6), (out, -0.22 - 0.29 * edge, 1.6))
     box("base", "base", (-HALF - 0.35, -1.1, -HALF - 0.35), (HALF + 0.35, -0.22, HALF + 0.35))
     box("road", "asphalt", (-HALF, -0.22, -HALF), (HALF, 0, HALF))
 
@@ -467,7 +471,7 @@ def around():
     # Nobody falls off, and nobody walks through the car, which the scene adds.
     for name, low, high in (("end_front", (-HALF, 0, -HALF - 0.2), (HALF, 3, -HALF)), ("end_back", (-HALF, 0, HALF), (HALF, 3, HALF + 0.2)),
                             ("end_left", (-HALF - 0.2, 0, -HALF), (-HALF, 3, HALF)), ("end_right", (HALF, 0, -HALF), (HALF + 0.2, 3, HALF)),
-                            ("car_body", (-5.75, 0.15, -7.47), (-1.75, 1.0, -5.43)), ("car_top", (-5.2, 1.0, -7.3), (-2.8, 1.7, -5.6))):
+                            ("car_body", (-5.8, 0.15, -7.25), (-1.7, 0.85, -5.65)), ("car_top", (-5.0, 0.85, -7.1), (-3.1, 1.4, -5.8))):
         box(name, None, low, high)
     objects.append({"name": "person", "shape": {"cylinder": {"radius": 0.25, "height": 1.7}}, "position": [-0.9, PAVEMENT + 0.86, 1.0], "walk": {}})
 

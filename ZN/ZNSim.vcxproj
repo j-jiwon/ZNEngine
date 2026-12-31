@@ -219,6 +219,7 @@
       <InlineFunctionExpansion Condition="'$(Configuration)'=='Debug'">AnySuitable</InlineFunctionExpansion>
       <DebugInformationFormat Condition="'$(Configuration)'=='Debug'">ProgramDatabase</DebugInformationFormat>
     </ClCompile>
+    <ClCompile Include="ZNFramework\Globe\TileSource.cpp" />
     <ClCompile Include="ZNFramework\Globe\GlobePatches.cpp">
       <!-- Looks at every patch of the ground each frame -->
       <Optimization Condition="'$(Configuration)'=='Debug'">MaxSpeed</Optimization>
@@ -292,6 +293,7 @@
     <ClInclude Include="ZNFramework\Math\ZNMeshCut.h" />
     <ClInclude Include="ZNFramework\Globe\Double3.h" />
     <ClInclude Include="ZNFramework\Globe\Earth.h" />
+    <ClInclude Include="ZNFramework\Globe\TileSource.h" />
     <ClInclude Include="ZNFramework\Globe\GlobePatches.h" />
     <ClInclude Include="ZNFramework\Globe\GlobeView.h" />
     <ClInclude Include="ZNFramework\Globe\Heights.h" />

@@ -13,7 +13,7 @@ namespace
 	constexpr int kWait = 8000;   // milliseconds
 }
 
-bool ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
+DownloadResult ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
 {
 	bytes.clear();
 	// Keeps its connections open for the next ones. Many threads may use it.
@@ -25,7 +25,7 @@ bool ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
 		return made;
 	}();
 	if (!session)
-		return false;
+		return DownloadResult::Failed;
 
 	const std::wstring wide(url.begin(), url.end());   // addresses are plain letters
 	wchar_t host[256] = {};
@@ -34,29 +34,31 @@ bool ZNFramework::Download(const std::string& url, std::vector<uint8>& bytes)
 	parts.dwHostNameLength = ARRAYSIZE(host);
 	parts.dwUrlPathLength = parts.dwExtraInfoLength = static_cast<DWORD>(-1);
 	if (!::WinHttpCrackUrl(wide.c_str(), 0, 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS)
-		return false;
+		return DownloadResult::Failed;
 
 	const Handle server(::WinHttpConnect(session.get(), host, parts.nPort, 0));
 	const Handle request(server ? ::WinHttpOpenRequest(server.get(), L"GET", parts.lpszUrlPath, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE) : nullptr);
 	if (!request || !::WinHttpSetTimeouts(request.get(), kWait, kWait, kWait, kWait)
 		|| !::WinHttpSendRequest(request.get(), nullptr, 0, nullptr, 0, 0, 0) || !::WinHttpReceiveResponse(request.get(), nullptr))
-		return false;
+		return DownloadResult::Failed;
 
 	DWORD status = 0, size = sizeof(status);
-	if (!::WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr) || status != 200)
-		return false;
+	if (!::WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr))
+		return DownloadResult::Failed;
+	if (status != 200)
+		return status == 404 ? DownloadResult::NotThere : DownloadResult::Failed;
 
 	for (;;)
 	{
 		DWORD waiting = 0, read = 0;
 		if (!::WinHttpQueryDataAvailable(request.get(), &waiting))
-			return false;
+			return DownloadResult::Failed;
 		if (waiting == 0)
-			return !bytes.empty();
+			return bytes.empty() ? DownloadResult::Failed : DownloadResult::Done;
 		const size_t before = bytes.size();
 		bytes.resize(before + waiting);
 		if (!::WinHttpReadData(request.get(), bytes.data() + before, waiting, &read))
-			return false;
+			return DownloadResult::Failed;
 		bytes.resize(before + read);
 	}
 }

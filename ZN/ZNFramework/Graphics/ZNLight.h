@@ -1,4 +1,5 @@
 #pragma once
+#include "ZNFramework/Core/ZNTypes.h"
 #include "ZNFramework/Math/ZNMatrix4.h"
 #include "ZNFramework/Math/ZNVector3.h"
 
@@ -77,6 +78,7 @@ namespace ZNFramework
 		virtual ZNVector3 GetDirection() const = 0;
 
 		// Shadow mapping
+		static constexpr uint32 kShadowMapSize = 4096;   // points across
 		virtual void SetShadowFocusPoint(const ZNVector3& focusPoint) = 0;
 		virtual void SetShadowBounds(float orthoSize, float nearPlane, float farPlane) = 0;
 		virtual ZNMatrix4 GetLightViewProjectionMatrix() const = 0;

@@ -73,6 +73,12 @@
     <ClInclude Include="Scenes\IndoorScene.h">
       <Filter>Scenes</Filter>
     </ClInclude>
+    <ClCompile Include="Scenes\GroundSources.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
+    <ClCompile Include="Scenes\ParkedCar.cpp">
+      <Filter>Scenes</Filter>
+    </ClCompile>
     <ClCompile Include="Scenes\Hero.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
@@ -82,6 +88,15 @@
     <ClCompile Include="Scenes\SantaHat.cpp">
       <Filter>Scenes</Filter>
     </ClCompile>
+    <ClInclude Include="Scenes\GroundSources.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\ParkedCar.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
+    <ClInclude Include="Scenes\Wrap.h">
+      <Filter>Scenes</Filter>
+    </ClInclude>
     <ClInclude Include="Scenes\Hero.h">
       <Filter>Scenes</Filter>
     </ClInclude>

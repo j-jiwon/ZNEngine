@@ -139,6 +139,7 @@ optimize_always(
 	ZN/ZNFramework/Scene/ZNWorldView.cpp
 	TestApp/Scenes/BuildingScene.cpp
 	TestApp/Scenes/Hero.cpp
+	TestApp/Scenes/ParkedCar.cpp
 	TestApp/Scenes/WeatherSounds.cpp)
 
 # ---- TestApp: the scenes.

@@ -66,7 +66,7 @@ void GlobeView::FlyTo(const LongitudeLatitude& place, double from)
 	flight.from = focus;
 	flight.to = ToPosition(place);
 	flight.fromDistance = distance;
-	flight.toDistance = std::clamp(from, kNearest, kFarthest);
+	flight.toDistance = std::clamp(from, NearestTo(flight.to), kFarthest);
 	const double way = (flight.to - flight.from).Length();
 	flight.highest = std::max({ flight.fromDistance, flight.toDistance, std::min(way * 1.2, 1.2e7) });
 	flight.seconds = 1.5 + 1.2 * std::log10(1.0 + way / 1.0e5);
@@ -107,8 +107,8 @@ void GlobeView::Zoom(double notches, double x, double y)
 		return;
 	}
 	flight.done = 1.0;
-	wanted = std::clamp(wanted * std::pow(0.8, notches), kNearest, kFarthest);
 	keeping = FindGround(x, y, held);
+	wanted = std::clamp(wanted * std::pow(0.8, notches), std::min(NearestTo(keeping ? held : focus), distance), kFarthest);
 	holding = false;
 	lastX = x;
 	lastY = y;
@@ -161,6 +161,8 @@ void GlobeView::Update(double seconds)
 		Place();
 		return;
 	}
+	if (!holding)   // from the sea over to land
+		wanted = std::max(wanted, NearestTo(focus));
 	if (distance == wanted)
 		return;
 	distance = wanted + (distance - wanted) * std::exp(-10.0 * seconds);
@@ -278,6 +280,14 @@ void GlobeView::Place()
 		eye = eye.Normalized() * (kEarthRadius + ground + least);
 		clearance = least;
 	}
+}
+
+double GlobeView::NearestTo(const Double3& position) const
+{
+	const LongitudeLatitude place = ToLongitudeLatitude(position);
+	if (!nearestToLand || (heights && heights->Ground(place, 12) < -2.0 * kAboveBottom))
+		return kNearest;
+	return std::max(nearestToLand(place), kNearest);
 }
 
 double GlobeView::HeightBelow(const Double3& position) const

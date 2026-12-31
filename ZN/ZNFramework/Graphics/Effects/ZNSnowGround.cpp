@@ -15,25 +15,25 @@ using namespace ZNFramework;
 
 namespace
 {
-	constexpr uint32 kSize = 1024;        // of the map. Must match snow_map.hlsli
+	constexpr uint32 kSize = 2048;        // of the map. Must match snow_map.hlsli
 	constexpr float  kStep = 0.00025f;    // m, falls at once
-	constexpr int    kStepsAtOnce = 40;   // in a frame, when there is much to make up for
+	constexpr int    kStepsAtOnce = 16;   // in a frame, when there is much to make up for
 	constexpr int    kSlides = 3;         // per step
 	constexpr uint32 kPressedSize = 2048; // of the map of footprints. Must match snow_map.hlsli
 	constexpr float  kFills = 0.05f;      // m of new snow until about a third of a print is left
-	constexpr int    kFineSize = 192;     // places of the map, near the eye. Must match snow_ground.hlsli
+	constexpr int    kFineSize = 384;     // places of the map, near the eye. Must match snow_ground.hlsli
 	constexpr size_t kShoes = 8;          // at once
 	constexpr float  kNarrow = 0.17f;     // m, half as wide as what is too narrow to carry snow of its own
 
 	// These must match snow_map.hlsli and what includes it.
 	struct MapConstants    { float low[3], top, size[3], pile; };
-	struct OpenConstants   { MapConstants map; int reach, how, unused[2]; };
+	struct OpenConstants   { MapConstants map; int reach, how, stride, unused; };
 	struct SettleConstants { MapConstants map; ZNMatrix4 fall; float falls, steepest, creep, seed; };
 	struct ViewConstants   { ZNMatrix4 view, projection; };
 	struct Shoe            { float place[2], ahead[2]; float left, depth, unused[2]; };
 	struct PressConstants  { MapConstants map; float stays, evens; int shoes, unused; Shoe shoe[kShoes]; };
 	struct GroundConstants { MapConstants map; int traces, fine, fineFirst[2]; };
-	struct DustConstants   { MapConstants map; ZNMatrix4 fall; };
+	struct DustConstants   { MapConstants map; ZNMatrix4 fall; float eye[3], unused; };
 
 	MapConstants MapOf(const Snowfall& snow)
 	{
@@ -75,13 +75,13 @@ void ZNSnowGround::LookDown(ZNRenderCommands& commands, const Snowfall& snow, co
 
 	// Joints between stones close: the highest close by. Then what is narrow goes: the lowest within reach, and of
 	// that the highest.
-	const int joint = 2, narrow = static_cast<int>(kNarrow / snow.size.x * kSize);
+	const int joint = 4, narrow = static_cast<int>(kNarrow / snow.size.x * kSize);
 	const int reach[] = { joint, joint + narrow, narrow };
 	ZNRenderTexture* from = above.get();
 	for (int pass = 0; pass < 3; ++pass)
 	{
 		ZNRenderTexture* to = pass % 2 ? spare.get() : ground.get();
-		const OpenConstants constants = { MapOf(snow), reach[pass], pass };
+		const OpenConstants constants = { MapOf(snow), reach[pass], pass, 2 };
 		commands.Begin({ to }, nullptr);
 		commands.SetPipeline(*open);
 		commands.SetConstants(0, &constants, sizeof(constants));
@@ -134,6 +134,7 @@ void ZNSnowGround::Update(ZNRenderCommands& commands, const Snowfall& snow, cons
 			commands.SetTexture(0, *deep[0]);
 			commands.SetTexture(1, *ground);
 			commands.SetTexture(2, falling.GetCover());
+			commands.SetTexture(3, *above);
 			commands.Draw(3);
 			commands.End();
 			std::swap(deep[0], deep[1]);
@@ -171,7 +172,7 @@ void ZNSnowGround::Press(ZNRenderCommands& commands, const Snowfall& snow, bool 
 	{
 		const Footstep& step = snow.steps[i];
 		constants.shoe[i] = { { step.at.x, step.at.z }, { std::sin(step.yaw), std::cos(step.yaw) }, step.left ? 1.0f : -1.0f,
-			(std::min)(0.72f * snow.pile, 0.2f) * step.weight };
+			(std::min)(0.35f * snow.pile, 0.05f) * step.weight };
 	}
 	commands.Begin({ pressed[1].get() }, nullptr);
 	commands.SetPipeline(*press);
@@ -188,7 +189,8 @@ void ZNSnowGround::Press(ZNRenderCommands& commands, const Snowfall& snow, bool 
 void ZNSnowGround::Draw(ZNRenderCommands& commands, const Snowfall& snow, const ZNSnowfall& falling, const ZNCamera& camera,
                         const SurfaceTextures& surfaces, ZNRenderTexture& sceneDepth, const ZNVector3* nearest)
 {
-	const DustConstants thin = { MapOf(snow), falling.GetFall() };
+	const ZNVector3 eyeAt = camera.GetPosition();
+	const DustConstants thin = { MapOf(snow), falling.GetFall(), { eyeAt.x, eyeAt.y, eyeAt.z } };
 	commands.Begin({ &surfaces.baseColor, &surfaces.arm }, nullptr);
 	commands.SetPipeline(*dust);
 	commands.SetConstants(0, &thin, sizeof(thin));
@@ -202,21 +204,21 @@ void ZNSnowGround::Draw(ZNRenderCommands& commands, const Snowfall& snow, const 
 	commands.Begin({ &surfaces.baseColor, &surfaces.normal, &surfaces.depth, &surfaces.worldPosition, &surfaces.arm, &surfaces.emissive }, &sceneDepth);
 	commands.SetPipeline(*surface);
 	GroundConstants constants = { thin.map, snow.pile < tracesUntil };
-	const auto start = [](float part) { return std::clamp(static_cast<int>(part * kSize) - kFineSize / 2, 0, static_cast<int>(kSize) - kFineSize) / 2 * 2; };
+	const auto start = [](float part) { return std::clamp(static_cast<int>(part * kSize) - kFineSize / 2, 0, static_cast<int>(kSize) - kFineSize) / 4 * 4; };
 	// Where the eye looks at the ground, if that is near.
-	const ZNVector3 eyeAt = camera.GetPosition(), ahead = camera.GetForward();
+	const ZNVector3 ahead = camera.GetForward();
 	const float far = ahead.y < -0.05f ? (std::min)((eyeAt.y - thin.map.low[1]) / -ahead.y, 2.5f) : 2.5f;
 	const ZNVector3 seen = nearest ? *nearest : eyeAt + ahead * far;
 	constants.fineFirst[0] = start((seen.x - thin.map.low[0]) / snow.size.x);
 	constants.fineFirst[1] = start(1.0f - (seen.z - thin.map.low[2]) / snow.size.z);
-	for (constants.fine = 0; constants.fine <= constants.traces; ++constants.fine)
+	for (constants.fine = 0; constants.fine <= 1; ++constants.fine)
 	{
 		commands.SetConstants(0, &constants, sizeof(constants));
 		commands.SetConstants(1, &eye, sizeof(eye));
 		commands.SetTexture(0, *deep[0]);
 		commands.SetTexture(1, *ground);
 		commands.SetTexture(2, *pressed[0]);
-		commands.Draw(constants.fine ? 6 * 4 * kFineSize * kFineSize : 6 * (kSize / 2) * (kSize / 2));
+		commands.Draw(constants.fine ? 6 * kFineSize * kFineSize : 6 * (kSize / 4) * (kSize / 4));
 	}
 	commands.End();
 }
