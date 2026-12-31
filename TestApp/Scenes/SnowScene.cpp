@@ -101,7 +101,8 @@ void SnowScene::Initialize()
     hat.Build(*this, CreateMaterial(ZNVector4(0.62f, 0.02f, 0.025f, 1.0f), 0.90f, SurfacePattern::Fabric),
               CreateMaterial(ZNVector4(0.86f, 0.85f, 0.82f, 1.0f), 1.00f, SurfacePattern::Plain));
 
-    AddSound("snow", Sounds::Kind::Snow, 1.0f);   // no object looks like that: only for the steps
+    AddSound("snow", Sounds::Kind::Snow, 1.0f);   // no object looks like these
+    AddSound("wind", Sounds::Kind::Wind, 1.0f);
     SetComparable(false);
     SetWalkingYaw(170.0f);
     SetFlying(true);
@@ -258,6 +259,9 @@ void SnowScene::Update(float deltaTime)
         const float along = std::sin(0.7f * blowing) + 0.5f * std::sin(1.7f * blowing + 1.0f), across = std::sin(0.5f * blowing + 2.0f);
         snow.Advance(seconds, ZNVector3(-0.6f * along - 0.4f * across, 0.15f * std::sin(1.1f * blowing), 0.4f * along - 0.6f * across) * gusts);
     }
+    // A quiet night: the air can just be heard, more of it in a wind.
+    const bool blows = simulation && simulation->IsPlaying();
+    LoopSound(Sounds::Kind::Wind, blows ? (std::min)(0.10f + 0.12f * wind + 0.05f * gusts, 0.6f) : 0.0f, GetCamera()->GetPosition(), deltaTime);
     LeaveTracks(snow.steps, deltaTime);
     snow.pile = deep;
     SetSnowfall(snow);

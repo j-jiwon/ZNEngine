@@ -46,6 +46,11 @@ namespace
 		~Audio() override { Close(); }
 
 		int  AddSound(std::vector<float> samples) override { return mixer.Add(std::move(samples)); }
+		void SetLoop(int sound, float volume, float pan) override
+		{
+			if (output)
+				mixer.SetLoop(sound, volume, pan);
+		}
 		void SetMuffled(float amount) override { mixer.SetMuffled(amount); }
 		void Play(int sound, float volume, float pan, float pitch) override
 		{

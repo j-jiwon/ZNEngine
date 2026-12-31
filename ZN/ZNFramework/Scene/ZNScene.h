@@ -35,6 +35,7 @@ namespace ZNFramework
 
 		virtual void Initialize() {}
 		virtual void Update(float deltaTime);
+		virtual void Leave() {}        // another scene is shown from now on
 		void SyncGraphicsContext();    // hands camera and lights to ZNGraphicsContext
 		// What is in the way of lamps: once a frame, before those below.
 		void FindLampCasters() const;

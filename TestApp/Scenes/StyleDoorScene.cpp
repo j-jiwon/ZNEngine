@@ -59,7 +59,8 @@ void StyleDoorScene::Initialize()
     glow->SetIntensity(0.0f);
     glow->SetRadius(6.0f);
     AddPointLight(glow);
-    AddSound("weather", Sounds::Kind::Rain, 1.0f);   // no object looks like that
+    AddSound("rain", Sounds::Kind::Rain, 1.0f);   // no object looks like these
+    AddSound("thunder", Sounds::Kind::Thunder, 1.0f);
 
     SetComparable(false);
     SetViews({ View::Follow, View::Walk, View::Free }, "person", kDistance);
@@ -176,13 +177,7 @@ void StyleDoorScene::ShowWeather(const ZNSim::Object& object, const ZNVector3& f
 
     if (above.HasStruck())
         PlaySound(Sounds::Kind::Thunder, 1.0f, weather.strike);
-    // Each piece fades in while the one before it fades out.
-    untilRain -= seconds;
-    if (plays && untilRain <= 0.0f && weather.rain > 0.2f)
-    {
-        PlaySound(Sounds::Kind::Rain, 0.35f * weather.rain, weather.cloud);
-        untilRain = 0.5f * Sounds::kRainLasts;
-    }
+    LoopSound(Sounds::Kind::Rain, plays ? 0.55f * weather.rain : 0.0f, weather.cloud, seconds);
 }
 
 // The camera goes through the same door as the person, and until then sees them through its opening.

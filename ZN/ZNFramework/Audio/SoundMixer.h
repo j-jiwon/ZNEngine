@@ -30,13 +30,26 @@ namespace ZNFramework
 			{
 				if (voice.samples)
 					continue;
-				// Equally loud wherever it is.
-				constexpr float kQuarter = 0.785398f;
-				const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * kQuarter, loud = std::clamp(volume, 0.0f, 1.0f);
-				voice = { &sounds[sound], 0.0, std::clamp(pitch, 0.1f, 8.0f), { loud * std::cos(angle), loud * std::sin(angle) } };
+				const Sides sides = Place(volume, pan);
+				voice = { &sounds[sound], 0.0, std::clamp(pitch, 0.1f, 8.0f), { sides.left, sides.right } };
 				return;
 			}
 			// All busy: one more would not be heard among them.
+		}
+
+		void SetLoop(int sound, float volume, float pan)
+		{
+			const std::lock_guard guard(lock);
+			if (sound < 0 || sound >= static_cast<int>(sounds.size()) || sounds[sound].empty())
+				return;
+			auto loop = std::find_if(loops.begin(), loops.end(), [&](const Loop& one) { return one.samples == &sounds[sound]; });
+			if (loop == loops.end())
+			{
+				if (volume <= 0.0f)
+					return;
+				loop = loops.insert(loop, { &sounds[sound] });
+			}
+			loop->wanted = Place(volume, pan);
 		}
 
 		// Only the low part of a sound is left under water. At kClear the filter lets nearly everything through.
@@ -64,6 +77,20 @@ namespace ZNFramework
 					if (voice.at >= static_cast<double>(voice.samples->size()))
 						voice.samples = nullptr;
 				}
+			for (Loop& loop : loops)
+			{
+				// Evenly to the new volume, or it would crackle.
+				const Sides from = loop.now, step = { (loop.wanted.left - from.left) / frames, (loop.wanted.right - from.right) / frames };
+				for (size_t i = 0; i < frames; ++i)
+				{
+					const float sample = (*loop.samples)[loop.at];
+					out[2 * i] += sample * (from.left + step.left * i);
+					out[2 * i + 1] += sample * (from.right + step.right * i);
+					loop.at = (loop.at + 1) % loop.samples->size();
+				}
+				loop.now = loop.wanted;
+			}
+			std::erase_if(loops, [](const Loop& loop) { return loop.now.left + loop.now.right <= 0.0f; });
 			for (size_t i = 0; i < 2 * frames; ++i)
 			{
 				Filter& filter = filters[i % 2];
@@ -74,12 +101,23 @@ namespace ZNFramework
 		}
 
 	private:
+		struct Sides { float left = 0.0f, right = 0.0f; };
+		// Equally loud wherever it is.
+		static Sides Place(float volume, float pan)
+		{
+			constexpr float kQuarter = 0.785398f;
+			const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * kQuarter, loud = std::clamp(volume, 0.0f, 1.0f);
+			return { loud * std::cos(angle), loud * std::sin(angle) };
+		}
+
 		struct Voice { const std::vector<float>* samples = nullptr; double at = 0.0; float pitch = 1.0f; float sides[2] = {}; };
+		struct Loop { const std::vector<float>* samples = nullptr; size_t at = 0; Sides now, wanted; };
 		struct Filter { float low = 0.0f, band = 0.0f; };
 
 		std::mutex                     lock;
 		std::deque<std::vector<float>> sounds;   // stay where they are when there are more
 		std::array<Voice, kVoices>     voices;
+		std::vector<Loop>              loops;
 		Filter                         filters[2];
 		float                          opening = 1.0f;
 	};
